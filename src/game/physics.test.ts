@@ -1,21 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ANIME_LIST,
   ARCHETYPES,
   ARCHETYPE_LIST,
-  DBZ_LIST,
-  KOMBAT_LIST,
   MONSTER_LIST,
+  NEW_BLOOD_LIST,
   NIGHTMARE_LIST,
   WARRIOR_LIST,
 } from './archetypes';
+import { getChoreography, NATIVE_SPECIAL_STYLES, SPECIAL_CHOREOGRAPHY } from './specialChoreography';
 import { BOSS_BATTLES, computeBossStars, getUnitCost } from './bossBattles';
 import { pickDialogueLine } from './dialogue';
 import {
   EVOLUTION_PATHS,
   getActiveEvolutionDef,
   getFighterEffectiveSpecials,
+  getSpecialsForStage,
 } from './evolutions';
 import { computeMissionStars, MISSIONS } from './missions';
 import {
@@ -41,34 +41,29 @@ const TEST_BOUNDS: ArenaBounds = {
   floorY: 680,
 };
 
-test('all 60 entities (34 warriors + 26 monsters) have unique specials, combo chains, and lore', () => {
-  assert.ok(ARCHETYPE_LIST.length >= 100, `Expected >= 60 archetypes, got ${ARCHETYPE_LIST.length}`);
-  assert.ok(MONSTER_LIST.length >= 16, `Expected >= 26 monsters, got ${MONSTER_LIST.length}`);
-  assert.ok(WARRIOR_LIST.length >= 20, `Expected >= 34 warriors, got ${WARRIOR_LIST.length}`);
+test('roster of 30-36 original fighters with unique ids, full combos, 3-4 specials, ultimate and finisher', () => {
+  assert.ok(ARCHETYPE_LIST.length >= 30 && ARCHETYPE_LIST.length <= 36, `Expected 30-36 fighters, got ${ARCHETYPE_LIST.length}`);
+  assert.ok(MONSTER_LIST.length >= 6, `Expected >= 6 monsters, got ${MONSTER_LIST.length}`);
+  assert.ok(WARRIOR_LIST.length >= 12, `Expected >= 12 warriors, got ${WARRIOR_LIST.length}`);
+  assert.ok(NEW_BLOOD_LIST.length >= 6 && NEW_BLOOD_LIST.length <= 8, `Expected 6-8 new fighters, got ${NEW_BLOOD_LIST.length}`);
 
   const ids = new Set(ARCHETYPE_LIST.map((a) => a.id));
   assert.equal(ids.size, ARCHETYPE_LIST.length);
-
-  const basicUnits = ARCHETYPE_LIST.filter((a) => a.tier === 'basic');
-  assert.ok(basicUnits.length >= 0, `Expected at least 18 basic/swarm units, got ${basicUnits.length}`);
+  const names = new Set(ARCHETYPE_LIST.map((a) => a.name));
+  assert.equal(names.size, ARCHETYPE_LIST.length, 'Fighter names must be unique');
 
   for (const arch of ARCHETYPE_LIST) {
-    assert.ok(
-      arch.specials.length >= 2 && arch.specials.length <= 6,
-      `${arch.name} should have 2-6 specials, got ${arch.specials.length}`
-    );
-    assert.ok(arch.basicCombo.length >= 2, `${arch.name} should have >= 2 basic combo steps`);
+    assert.ok(arch.specials.length >= 3 && arch.specials.length <= 4, `${arch.name} should have 3-4 specials, got ${arch.specials.length}`);
+    assert.ok(arch.basicCombo.length >= 4 && arch.basicCombo.length <= 5, `${arch.name} should have a 4-5 hit combo`);
     assert.ok(arch.about.length > 15, `${arch.name} should have descriptive lore`);
+    assert.ok(arch.ultimate && arch.ultimate.isUltimate, `${arch.name} must define an ultimate`);
+    assert.ok(arch.finisher && arch.finisher.name.length > 2, `${arch.name} must define a finisher`);
+    assert.ok(/^#[0-9a-f]{6}$/i.test(arch.auraColor), `${arch.name} needs an aura colour`);
+    assert.ok(arch.accessories.length >= 2, `${arch.name} should wear at least two accessories`);
     const spIds = new Set(arch.specials.map((s) => s.id));
     assert.equal(spIds.size, arch.specials.length, `${arch.name} special ids must be unique`);
-    if (arch.tier === 'basic') {
-      assert.ok(arch.maxHp >= 65 && arch.maxHp <= 210, `${arch.name} basic HP expected 65..210, got ${arch.maxHp}`);
-    } else {
-      assert.ok(arch.maxHp >= 290, `${arch.name} champion/boss HP expected >= 290, got ${arch.maxHp}`);
-    }
-    if (arch.isMonster) {
-      assert.ok(arch.monsterBody, `${arch.name} monster must define monsterBody`);
-    }
+    assert.ok(arch.maxHp >= 290, `${arch.name} HP expected >= 290, got ${arch.maxHp}`);
+    if (arch.isMonster) assert.ok(arch.monsterBody, `${arch.name} monster must define monsterBody`);
     assert.ok(arch.basicCooldown >= 0.75, `${arch.name} basicCooldown should be deliberate, got ${arch.basicCooldown}`);
     assert.ok(arch.moveSpeed > 0);
   }
@@ -188,7 +183,7 @@ test('AI retreats when ranged kiter is pressured closely, and blocks incoming me
 test('checkTeamVictory detects last surviving team and checkFfaVictory detects last fighter standing', () => {
   const red = createFighter('ronin', 'crimson', 200, 600, 1);
   const blue = createFighter('valkyrie', 'azure', 500, 600, -1);
-  const red2 = createFighter('samurai', 'crimson', 650, 600, -1);
+  const red2 = createFighter('rime', 'crimson', 650, 600, -1);
 
   assert.equal(checkTeamVictory([red, blue]), null);
   assert.equal(checkFfaVictory([red, red2]), null);
@@ -239,7 +234,7 @@ test('progressive injury stages track HP thresholds and knockback impulses trigg
 });
 
 test('freeze shatter deals 1.35x bonus damage and poison corrosion deals 1.2x damage', () => {
-  const attacker = createFighter('orc_brute', 'crimson', 300, 600, 1);
+  const attacker = createFighter('minotaur', 'crimson', 300, 600, 1);
   const frozenTarget = createFighter('paladin', 'azure', 350, 600, -1);
   frozenTarget.freezeTimer = 2.0;
   frozenTarget.action = 'block'; // Frozen fighters cannot block
@@ -257,9 +252,9 @@ test('freeze shatter deals 1.35x bonus damage and poison corrosion deals 1.2x da
 });
 
 test('status effects (freeze, fear, root) govern AI and fighters evade incoming projectiles/hazards', () => {
-  const ninja = createFighter('assassin', 'crimson', 500, 640, 1);
+  const ninja = createFighter('umbra', 'crimson', 500, 640, 1);
   ninja.grounded = true;
-  const enemy = createFighter('orc_brute', 'azure', 720, 640, -1);
+  const enemy = createFighter('minotaur', 'azure', 720, 640, -1);
   enemy.grounded = true;
 
   // Frozen -> zero movement, zero attacks
@@ -333,52 +328,41 @@ test('status effects (freeze, fear, root) govern AI and fighters evade incoming 
   assert.equal(evadeHazardCmd.wantEvade, true);
 });
 
-test('all 20 Mortal Kombat & Horror legends exist with signature specials, combos, and surface textures', () => {
-  assert.equal(KOMBAT_LIST.length, 20);
-  assert.equal(NIGHTMARE_LIST.length, 22);
-  assert.equal(DBZ_LIST.length, 12);
-  assert.equal(ANIME_LIST.length, 16);
-  assert.equal(ARCHETYPE_LIST.length, 110);
-  assert.equal(STATUS_EFFECT_LIST.length, 32);
-
-  const expectedLegends: ArchetypeId[] = [
-    'mk_scorpion',
-    'mk_subzero',
-    'mk_raiden',
-    'mk_liukang',
-    'mk_kitana',
-    'mk_shaokahn',
-    'mk_shangtsung',
-    'mk_jade',
-    'mk_scorpion_hellspawn',
-    'mk_sindel',
-    'mk_shinnok',
-    'mk_reptile',
-    'mk_noobsaibot',
-    'mk_kenshi',
-    'mk_kano',
-    'mk_johnnycage',
-    'guest_jason',
-    'mk_erronblack',
-    'mk_fujin',
-    'guest_freddy',
-  ];
-
-  for (const id of expectedLegends) {
-    const def = ARCHETYPES[id];
-    assert.ok(def, `Missing legend ${id}`);
-    assert.equal(def.isKombat, true);
-    assert.ok(def.specials.length >= 3 && def.specials.length <= 6);
-    assert.ok(def.basicCombo.length >= 3);
-    assert.ok(def.surfaceTexture, `${def.name} should define surfaceTexture`);
+test('no franchise characters remain and every special style is executable', () => {
+  const banned = /^(mk_|dbz_|op_|csm_|opm_|jjk_|guest_)/;
+  for (const arch of ARCHETYPE_LIST) {
+    assert.ok(!banned.test(arch.id), `Franchise id leaked: ${arch.id}`);
+    for (const sp of [...arch.specials, arch.ultimate]) {
+      assert.ok(!banned.test(sp.style), `Franchise style leaked: ${sp.style}`);
+      assert.ok(
+        NATIVE_SPECIAL_STYLES.has(sp.style) || !!getChoreography(sp.style),
+        `${arch.name}: style ${sp.style} has neither a bespoke handler nor a choreography`
+      );
+    }
   }
-
-  assert.ok(ARCHETYPES.mk_scorpion.specials.some((s) => s.style === 'mk_spear_pull'));
-  assert.ok(ARCHETYPES.mk_subzero.specials.some((s) => s.style === 'mk_ice_ball' && s.status === 'freeze'));
-  assert.ok(ARCHETYPES.mk_shangtsung.specials.some((s) => s.style === 'mk_soul_steal'));
-  assert.ok(ARCHETYPES.mk_kenshi.specials.some((s) => s.style === 'mk_tele_slam'));
-  assert.ok(ARCHETYPES.guest_jason.specials.some((s) => s.style === 'guest_machete_cleave'));
-  assert.ok(ARCHETYPES.guest_freddy.specials.some((s) => s.style === 'guest_dream_shift'));
+  assert.equal(STATUS_EFFECT_LIST.length, 32);
+  // Choreographies are well formed: sorted beats in [0, 1] and damage shares that add up sensibly
+  for (const [style, entry] of Object.entries(SPECIAL_CHOREOGRAPHY)) {
+    assert.ok(entry && entry.beats.length > 0, `${style} needs beats`);
+    let prev = -1;
+    let total = 0;
+    for (const beat of entry!.beats) {
+      assert.ok(beat.at >= 0 && beat.at <= 1, `${style} beat out of range`);
+      assert.ok(beat.at >= prev, `${style} beats must be sorted`);
+      prev = beat.at;
+      total += beat.damageShare;
+    }
+    assert.ok(total <= 1.6, `${style} damage shares too high (${total})`);
+    assert.ok(NATIVE_SPECIAL_STYLES.has(entry!.poseAs), `${style} must borrow a bespoke pose`);
+  }
+  // Signature kits of the new fighters
+  assert.ok(ARCHETYPES.umbra.specials.some((s) => s.style === 'void_clone_tag'));
+  assert.ok(ARCHETYPES.umbra.specials.some((s) => s.style === 'umbral_drop'));
+  assert.ok(ARCHETYPES.umbra.specials.some((s) => s.style === 'void_portal'));
+  assert.ok(ARCHETYPES.harrow.specials.some((s) => s.style === 'chain_hook'));
+  assert.ok(ARCHETYPES.rime.specials.some((s) => s.style === 'frost_riposte'));
+  assert.ok(ARCHETYPES.zephyra.weaponType === 'steel_fans');
+  assert.ok(ARCHETYPES.vharos.maxHp >= 900, 'Vharos is a boss');
 });
 
 test('Fight Missions campaign defines 16 valid matches and grades star ratings accurately', () => {
@@ -403,8 +387,8 @@ test('Fight Missions campaign defines 16 valid matches and grades star ratings a
   assert.equal(computeMissionStars(1, 40, 500, 125), 1);
 });
 
-test('combat mechanics support Guard Crush, Counter-Hit, Air Juggle, Sleep/Mark detonation, and Krushing Blow', () => {
-  const attacker = createFighter('mk_scorpion', 'crimson', 300, 600, 1);
+test('combat mechanics support Guard Crush, Counter-Hit, Air Juggle, Sleep/Mark detonation, and Breaker Blow', () => {
+  const attacker = createFighter('harrow', 'crimson', 300, 600, 1);
 
   // Guard Crush when guardMeter hits 0
   const blocker = createFighter('paladin', 'azure', 360, 600, -1);
@@ -424,23 +408,23 @@ test('combat mechanics support Guard Crush, Counter-Hit, Air Juggle, Sleep/Mark 
   assert.equal(counterRes.finalDamage, 50);
 
   // Air juggle keeps airborne victim aloft & increments counter
-  const juggled = createFighter('mk_reptile', 'azure', 360, 500, -1);
+  const juggled = createFighter('zephyra', 'azure', 360, 500, -1);
   juggled.grounded = false;
   const juggleRes = resolveHit(attacker, juggled, 30, 150, -60, 0.2, attacker.x, false);
   assert.equal(juggleRes.airJuggle, 1);
   assert.ok(juggleRes.knockbackY <= -185);
 
-  // Sleep wake-up (1.4x) + Krushing Blow (1.45x)
-  const sleeper = createFighter('mk_kano', 'azure', 360, 600, -1);
+  // Sleep wake-up (1.4x) + Breaker Blow (1.45x)
+  const sleeper = createFighter('engineer', 'azure', 360, 600, -1);
   sleeper.statusEffects.sleep = 3.0;
   const wakeRes = resolveHit(attacker, sleeper, 40, 200, -100, 0.3, attacker.x, false, true);
   assert.equal(wakeRes.wokeFromSleep, true);
-  assert.equal(wakeRes.krushingBlow, true);
+  assert.equal(wakeRes.breakerBlow, true);
   assert.equal(sleeper.statusEffects.sleep, undefined);
   assert.equal(wakeRes.finalDamage, Math.round(40 * 1.45 * 1.4));
 
   // Death Mark detonation (1.35x)
-  const marked = createFighter('mk_erronblack', 'azure', 360, 600, -1);
+  const marked = createFighter('sniper', 'azure', 360, 600, -1);
   marked.statusEffects.mark = 4.0;
   const markRes = resolveHit(attacker, marked, 40, 120, -60, 0.2, attacker.x, false);
   assert.equal(markRes.detonatedMark, true);
@@ -448,25 +432,18 @@ test('combat mechanics support Guard Crush, Counter-Hit, Air Juggle, Sleep/Mark 
   assert.equal(markRes.finalDamage, Math.round(40 * 1.35));
 });
 
-test('all 22 Nightmare entities have horror specials, custom dialogue, and combat viability', () => {
-  assert.equal(NIGHTMARE_LIST.length, 22);
-  const nightmareIds = new Set(NIGHTMARE_LIST.map((n) => n.id));
-  assert.equal(nightmareIds.size, 22);
-
+test('Nightmare entities have horror specials, custom dialogue, and combat viability', () => {
+  assert.ok(NIGHTMARE_LIST.length >= 4 && NIGHTMARE_LIST.length <= 8);
   for (const nm of NIGHTMARE_LIST) {
     assert.equal(nm.isNightmare, true);
     assert.ok(nm.id.startsWith('nm_'), `Nightmare id should start with nm_: ${nm.id}`);
     assert.ok(nm.specials.length >= 3, `${nm.name} must have >= 3 specials`);
-    assert.ok(nm.basicCombo.length >= 3, `${nm.name} must have >= 3 basic combo hits`);
-    assert.ok(nm.surfaceTexture, `${nm.name} must have realistic surface texture`);
+    assert.ok(nm.surfaceTexture, `${nm.name} must have a surface texture`);
     const chatLine = pickDialogueLine(nm.id, nm.personality, 'chat', () => 0.25);
-    assert.ok(chatLine.length > 6, `${nm.name} missing horror dialogue`);
+    assert.ok(chatLine.length > 2, `${nm.name} missing dialogue`);
   }
-
-  const leviathan = createFighter('nm_dread_leviathan', 'crimson', 400, 620, 1);
-  const butcher = createFighter('nm_pale_butcher', 'azure', 490, 620, -1);
-  assert.ok(leviathan.maxHp >= 1100);
-  assert.ok(butcher.maxHp >= 900);
+  const maw = createFighter('nm_hungry_maw', 'crimson', 400, 620, 1);
+  assert.ok(maw.maxHp >= 1000);
 });
 
 test('all 10 Boss Battles define valid bosses, team unit caps, gold limits, and star grading', () => {
@@ -493,83 +470,76 @@ test('all 10 Boss Battles define valid bosses, team unit caps, gold limits, and 
   assert.equal(computeBossStars(100, 1000, 140), 1);
 });
 
-test('all 12 DBZ warriors have canFly, >=4 combo hits, and 48 zero-duplicate signature special styles', () => {
-  assert.equal(DBZ_LIST.length, 12);
-  const specialStyles: string[] = [];
-
-  for (const dbz of DBZ_LIST) {
-    assert.equal(dbz.isDbz, true, `${dbz.name} must have isDbz = true`);
-    assert.equal(dbz.canFly, true, `${dbz.name} must have canFly = true`);
-    assert.ok(dbz.basicCombo.length >= 4, `${dbz.name} should have >= 4 basic combo hits`);
-    assert.equal(dbz.specials.length, 4, `${dbz.name} should have 4 base specials`);
-    for (const sp of dbz.specials) {
-      specialStyles.push(sp.style);
+test('every fighter has a combo sequence and special-style set no other fighter shares', () => {
+  const comboSeqs = new Map<string, string>();
+  const styleOwner = new Map<string, string>();
+  for (const arch of ARCHETYPE_LIST) {
+    const seq = arch.basicCombo.map((c) => c.animStyle).join('>');
+    assert.ok(!comboSeqs.has(seq), `${arch.name} shares combo sequence ${seq} with ${comboSeqs.get(seq)}`);
+    comboSeqs.set(seq, arch.name);
+    assert.ok(new Set(arch.basicCombo.map((c) => c.animStyle)).size >= 3, `${arch.name} combo needs >= 3 distinct animStyles`);
+    for (const sp of [...arch.specials, arch.ultimate]) {
+      assert.ok(!styleOwner.has(sp.style), `${arch.name} reuses style ${sp.style} from ${styleOwner.get(sp.style)}`);
+      styleOwner.set(sp.style, arch.name);
     }
   }
-
-  const uniqueStyles = new Set(specialStyles);
-  assert.equal(
-    uniqueStyles.size,
-    48,
-    `Expected 48 completely unique DBZ SpecialVisualStyle values, got ${uniqueStyles.size}`
-  );
 });
 
 test('bounded flight drains flightEnergy, auto-lands at 0, and recharges while grounded', () => {
-  const goku = createFighter('dbz_goku', 'crimson', 500, 610, 1);
-  assert.equal(goku.flightEnergy, 100);
-  assert.equal(goku.chargePower, 0);
+  const flyer = createFighter('gargoyle', 'crimson', 500, 610, 1);
+  assert.equal(ARCHETYPES.gargoyle.canFly, true);
+  assert.equal(flyer.flightEnergy, 100);
 
-  goku.isFlying = true;
-  goku.grounded = false;
-  goku.y = 540;
+  flyer.isFlying = true;
+  flyer.grounded = false;
+  flyer.y = 540;
 
   // Step 5 seconds of continuous flight -> energy drains to 0 and flight ends automatically
   let minEnergy = 100;
   for (let i = 0; i < 300; i++) {
-    stepFighterPhysics(goku, 1 / 60, TEST_BOUNDS, false);
-    minEnergy = Math.min(minEnergy, goku.flightEnergy);
+    stepFighterPhysics(flyer, 1 / 60, TEST_BOUNDS, false);
+    minEnergy = Math.min(minEnergy, flyer.flightEnergy);
   }
   assert.equal(minEnergy, 0);
-  assert.equal(goku.isFlying, false);
+  assert.equal(flyer.isFlying, false);
 
   // Let fighter fall onto floor and stand grounded to recharge
   for (let i = 0; i < 180; i++) {
-    stepFighterPhysics(goku, 1 / 60, TEST_BOUNDS, false);
+    stepFighterPhysics(flyer, 1 / 60, TEST_BOUNDS, false);
   }
-  assert.equal(goku.grounded, true);
-  assert.ok(goku.flightEnergy > 50, `Expected grounded flightEnergy to recharge, got ${goku.flightEnergy}`);
+  assert.equal(flyer.grounded, true);
+  assert.ok(flyer.flightEnergy > 50, `Expected grounded flightEnergy to recharge, got ${flyer.flightEnergy}`);
 
-  // AI can trigger charging & flying decisions
-  const vegeta = createFighter('dbz_vegeta', 'azure', 860, 610, -1);
-  goku.chargePower = 10;
-  goku.action = 'charge';
-  stepFighterPhysics(goku, 0.016, TEST_BOUNDS, false);
-  assert.ok(Number.isFinite(goku.x) && Number.isFinite(goku.y));
-  const aiCmd = decideFighterAi(vegeta, [goku, vegeta], 1200, () => 0.01);
+  // AI can make flying decisions
+  const rival = createFighter('abyss_demon', 'azure', 860, 610, -1);
+  stepFighterPhysics(flyer, 0.016, TEST_BOUNDS, false);
+  assert.ok(Number.isFinite(flyer.x) && Number.isFinite(flyer.y));
+  const aiCmd = decideFighterAi(rival, [flyer, rival], 1200, () => 0.01);
   assert.equal(typeof aiCmd.wantFly, 'boolean');
-  assert.equal(typeof aiCmd.wantCharge, 'boolean');
 });
 
-test('all 12 DBZ warriors have 3-stage evolution paths unlocking stronger specials per stage', () => {
-  for (const dbz of DBZ_LIST) {
-    const stages = EVOLUTION_PATHS[dbz.id];
-    assert.ok(stages && stages.length === 3, `${dbz.name} must define 3 evolution stages`);
-    const fighter = createFighter(dbz.id, 'crimson', 400, 600, 1);
-    assert.equal(getFighterEffectiveSpecials(fighter).length, 4);
-
+test('evolutions upgrade a fighter\'s own specials in place and the ultimate is always last', () => {
+  for (const arch of ARCHETYPE_LIST) {
+    const fighter = createFighter(arch.id, 'crimson', 400, 600, 1);
+    const base = getFighterEffectiveSpecials(fighter);
+    assert.equal(base.length, arch.specials.length + 1);
+    assert.equal(base[base.length - 1].isUltimate, true);
     for (const s of [1, 2, 3] as const) {
       fighter.evolutionStage = s;
-      const activeEvo = getActiveEvolutionDef(dbz.id, s);
+      const list = getFighterEffectiveSpecials(fighter);
+      assert.equal(list.length, arch.specials.length + 1, `${arch.name} keeps its kit size at stage ${s}`);
+      assert.ok(list.filter((sp) => sp.evolved).length >= Math.min(s, arch.specials.length), `${arch.name} stage ${s} should upgrade specials`);
+      const activeEvo = getActiveEvolutionDef(arch.id, s);
       assert.ok(activeEvo && activeEvo.stage === s);
-      assert.equal(getFighterEffectiveSpecials(fighter).length, 4 + s);
+      for (const sp of list) assert.ok(arch.specials.some((b) => b.style === sp.style) || sp.isUltimate, 'upgrades keep the original style');
     }
+    assert.equal(getSpecialsForStage(arch.id, 0), getSpecialsForStage(arch.id, 0), 'effective specials are cached');
   }
 });
 
 test('all >=45 evolution paths define 3 progressive stages and human-speed basic attacks', () => {
   const pathKeys = Object.keys(EVOLUTION_PATHS) as ArchetypeId[];
-  assert.ok(pathKeys.length >= 45, `Expected >= 45 evolution paths, got ${pathKeys.length}`);
+  assert.equal(pathKeys.length, ARCHETYPE_LIST.length, 'every fighter has an evolution path');
 
   for (const id of pathKeys) {
     const stages = EVOLUTION_PATHS[id];
@@ -590,43 +560,20 @@ test('all >=45 evolution paths define 3 progressive stages and human-speed basic
   }
 });
 
-test('zero duplicate special styles across all 110 characters, >=3 varied combo moves, and DBZ-only Ki charging', () => {
-  const allStyles: string[] = [];
-  for (const arch of ARCHETYPE_LIST) {
-    assert.ok(arch.basicCombo.length >= 3, `${arch.name} must have >= 3 combo moves, got ${arch.basicCombo.length}`);
-    const distinctAnimStyles = new Set(arch.basicCombo.map((c) => c.animStyle));
-    assert.ok(distinctAnimStyles.size >= 2, `${arch.name} combo must use >= 2 distinct animStyles`);
-    for (const sp of arch.specials) {
-      allStyles.push(sp.style);
-    }
-  }
-  const uniqueStyles = new Set(allStyles);
-  assert.equal(
-    uniqueStyles.size,
-    allStyles.length,
-    `Expected zero duplicate SpecialVisualStyle across all ${allStyles.length} specials, got ${uniqueStyles.size}`
-  );
-
-  // Verify Anime roster coverage & dialogue
-  assert.equal(ANIME_LIST.length, 16);
-  for (const anime of ANIME_LIST) {
-    assert.equal(anime.isAnime, true);
-    assert.ok(!anime.isDbz, `${anime.name} must NOT be marked isDbz`);
-    assert.ok(anime.basicCombo.length >= 3, `${anime.name} should have >= 3 basic combo hits`);
-    assert.equal(anime.specials.length, 4, `${anime.name} should have 4 signature specials`);
-    const line = pickDialogueLine(anime.id, anime.personality, 'chat', () => 0.1);
-    assert.ok(line.length > 3, `${anime.name} missing dialogue`);
-  }
-
-  // Non-DBZ fighters never decide to charge Ki (wantCharge === false)
-  const nonDbzIds: ArchetypeId[] = ['op_luffy', 'jjk_gojo', 'csm_denji', 'opm_saitama', 'ronin'];
-  for (const id of nonDbzIds) {
+test('AI fires the ultimate once the super meter is full and never charges energy', () => {
+  for (const id of ['umbra', 'rime', 'ronin', 'vharos'] as ArchetypeId[]) {
     const f = createFighter(id, 'crimson', 350, 640, 1);
-    const enemy = createFighter('titan', 'azure', 900, 640, -1);
+    const enemy = createFighter('titan', 'azure', 470, 640, -1);
     f.grounded = true;
-    f.specialCooldowns = f.specialCooldowns.map(() => 5);
-    f.basicCooldownTimer = 3;
+    enemy.grounded = true;
+    f.specialGlobalCooldown = 0;
+    f.specialCooldowns = getFighterEffectiveSpecials(f).map(() => 0);
+    f.superMeter = 100;
     const cmd = decideFighterAi(f, [f, enemy], 1200, () => 0.01);
-    assert.equal(cmd.wantCharge, false, `Non-DBZ fighter ${id} must never charge Ki`);
+    assert.equal(cmd.wantCharge, false);
+    assert.equal(cmd.triggerSpecialIndex, getFighterEffectiveSpecials(f).length - 1, `${id} should unleash its ultimate`);
+    f.superMeter = 20;
+    const cmd2 = decideFighterAi(f, [f, enemy], 1200, () => 0.01);
+    assert.notEqual(cmd2.triggerSpecialIndex, getFighterEffectiveSpecials(f).length - 1, `${id} must not ultimate without meter`);
   }
 });

@@ -1,6 +1,7 @@
 import { ARCHETYPES } from './archetypes';
 import { getSurfacePattern, inferSurfaceTexture } from './characterTextures';
 import { getActiveEvolutionDef, getFighterEffectiveSpecials, getFighterScaleMultiplier } from './evolutions';
+import { drawNewHeadgear, drawNewWeapon, renderAccessoriesBack, renderAccessoriesFront, renderAccessoriesTorso, renderRimAndAura } from './characterDetail';
 import {
   NODE_ELBOW_L,
   NODE_ELBOW_R,
@@ -372,33 +373,41 @@ export function renderFullCharacter(
   ctx.save();
   ctx.globalAlpha = baseAlpha;
 
-  // 0. Additive Dual-Core Weapon Swing Trail Ribbon behind character
-  if (!isDead && f.weaponTrail && f.weaponTrail.length >= 2) {
+  // 0. Weapon / limb motion trail: tapered filled ribbon (soft glow pass + coloured body + hot white core)
+  if (!isDead && f.weaponTrail && f.weaponTrail.length >= 3) {
+    const tr = f.weaponTrail;
+    const n2 = tr.length;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.lineCap = 'round';
-    for (let i = 1; i < f.weaponTrail.length; i++) {
-      const a = f.weaponTrail[i - 1];
-      const b = f.weaponTrail[i];
-      const frac = i / f.weaponTrail.length;
-      ctx.strokeStyle = b.color;
-      ctx.globalAlpha = frac * 0.56 * baseAlpha;
-      ctx.lineWidth = (3 + frac * 11) * s;
+    const pass = (widthMul: number, alpha: number, color: string | null) => {
       ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
-
-      if (frac > 0.35) {
-        ctx.strokeStyle = '#ffffff';
-        ctx.globalAlpha = (frac - 0.35) * 0.72 * baseAlpha;
-        ctx.lineWidth = (1 + frac * 3.2) * s;
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.stroke();
+      const left: { x: number; y: number }[] = [];
+      const right: { x: number; y: number }[] = [];
+      for (let i = 0; i < n2; i++) {
+        const p0 = tr[Math.max(0, i - 1)];
+        const p1 = tr[Math.min(n2 - 1, i + 1)];
+        const ang = Math.atan2(p1.y - p0.y, p1.x - p0.x) + Math.PI / 2;
+        const w = (i / (n2 - 1)) ** 1.4 * widthMul * s;
+        left.push({ x: tr[i].x + Math.cos(ang) * w, y: tr[i].y + Math.sin(ang) * w });
+        right.push({ x: tr[i].x - Math.cos(ang) * w, y: tr[i].y - Math.sin(ang) * w });
       }
-    }
+      ctx.moveTo(left[0].x, left[0].y);
+      for (let i = 1; i < n2; i++) ctx.lineTo(left[i].x, left[i].y);
+      for (let i = n2 - 1; i >= 0; i--) ctx.lineTo(right[i].x, right[i].y);
+      ctx.closePath();
+      const head = tr[n2 - 1];
+      const tail = tr[0];
+      const g = ctx.createLinearGradient(tail.x, tail.y, head.x, head.y);
+      const c = color ?? head.color;
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(1, c);
+      ctx.globalAlpha = alpha * baseAlpha;
+      ctx.fillStyle = g;
+      ctx.fill();
+    };
+    pass(12, 0.22, null);
+    pass(6.5, 0.6, null);
+    pass(2.2, 0.85, '#ffffff');
     ctx.restore();
   }
 
@@ -433,24 +442,6 @@ export function renderFullCharacter(
     ctx.setLineDash([]);
   }
 
-  // Noob Saibot Living Shadow Clone Echo
-  if (!isDead && f.archetypeId === 'mk_noobsaibot' && !isFlash) {
-    ctx.save();
-    ctx.globalAlpha = 0.32 * baseAlpha;
-    ctx.fillStyle = '#090d16';
-    ctx.strokeStyle = '#6366f1';
-    ctx.lineWidth = 1.6;
-    const offX = -f.facing * 15 * s;
-    ctx.beginPath();
-    ctx.ellipse(f.x + offX, f.y - 14 * s, 12 * s, 22 * s, -f.facing * 0.14, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(n[NODE_HEAD].x + offX, n[NODE_HEAD].y + 2 * s, 7.5 * s, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
   // Running / Dashing speed lines
   if (f.action === 'retreat' || f.action === 'evade' || (f.action === 'special_active' && Math.abs(f.vx) > 330)) {
     ctx.strokeStyle = f.action === 'evade' ? 'rgba(125, 211, 252, 0.72)' : 'rgba(255,255,255,0.34)';
@@ -475,33 +466,20 @@ export function renderFullCharacter(
   } else {
     // 2. Smooth Flowing Rigged Cape / Duster Coat / Hero Cloak / Scarf
     const hasCustomCape =
-      f.archetypeId === 'opm_saitama' ||
-      f.archetypeId === 'op_kaido' ||
-      f.archetypeId === 'op_zoro' ||
-      f.archetypeId === 'csm_makima' ||
-      f.archetypeId === 'opm_tatsumaki' ||
-      f.archetypeId === 'jjk_sukuna' ||
-      f.archetypeId === 'assassin' ||
       f.archetypeId === 'ronin' ||
       f.archetypeId === 'valkyrie' ||
       f.archetypeId === 'pyromancer' ||
       f.archetypeId === 'reaper' ||
       f.archetypeId === 'frost_mage' ||
-      f.archetypeId === 'storm_caller' ||
-      f.archetypeId === 'necromancer' ||
       f.archetypeId === 'vampire' ||
-      f.archetypeId === 'mk_erronblack' ||
-      f.archetypeId === 'mk_shangtsung' ||
-      (!def.isDbz && !def.isAnime);
+      true;
     if (f.capeNodes.length >= 3 && hasCustomCape) {
       ctx.save();
       ctx.beginPath();
-      const isScarf = f.archetypeId === 'assassin' || f.archetypeId === 'ronin';
+      const isScarf = f.archetypeId === 'ronin';
       const widths = isScarf
         ? [3.5 * s, 5.2 * s, 6.8 * s, 8.2 * s]
-        : f.archetypeId === 'opm_saitama'
-          ? [6.5 * s, 11.5 * s, 16 * s, 19.5 * s]
-          : [5 * s, 9.2 * s, 13 * s, 16 * s];
+        : [5 * s, 9.2 * s, 13 * s, 16 * s];
       ctx.moveTo(f.capeNodes[0].x - f.facing * 2, f.capeNodes[0].y - 2);
       for (let i = 1; i < f.capeNodes.length; i++) {
         const prev = f.capeNodes[i - 1];
@@ -528,17 +506,7 @@ export function renderFullCharacter(
         ctx.fill();
       } else {
         const capeMain =
-          f.archetypeId === 'opm_saitama'
-            ? '#f8fafc'
-            : f.archetypeId === 'op_kaido'
-              ? '#581c87'
-              : f.archetypeId === 'op_zoro'
-                ? '#052e16'
-                : f.archetypeId === 'csm_makima'
-                  ? '#1e293b'
-                  : f.archetypeId === 'jjk_sukuna'
-                    ? '#e2e8f0'
-                    : f.archetypeId === 'assassin' || f.archetypeId === 'ronin'
+          f.archetypeId === 'ronin'
                       ? glow
                       : secondary;
         const capeGrad = ctx.createLinearGradient(
@@ -553,16 +521,8 @@ export function renderFullCharacter(
         ctx.fillStyle = capeGrad;
         ctx.fill();
 
-        if (f.archetypeId === 'op_kaido' && !isFlash) {
-          // Purple feather trim along Kaido's beast shoulder cloak
-          ctx.strokeStyle = '#c084fc';
-          ctx.lineWidth = 3.2 * s;
-          ctx.beginPath();
-          ctx.moveTo(f.capeNodes[0].x, f.capeNodes[0].y);
-          ctx.quadraticCurveTo(f.capeNodes[1].x, f.capeNodes[1].y, f.capeNodes[2].x, f.capeNodes[2].y);
-          ctx.stroke();
-        } else {
-          ctx.strokeStyle = f.archetypeId === 'opm_saitama' ? '#cbd5e1' : teamColor;
+        {
+          ctx.strokeStyle = teamColor;
           ctx.lineWidth = 2.0 * s;
           ctx.lineCap = 'round';
           ctx.beginPath();
@@ -577,45 +537,26 @@ export function renderFullCharacter(
       ctx.restore();
     }
 
-    // Back gear behind torso (DBZ Ki Auras, Evolution Halos, Flight Thruster Rings)
+    // Back accessories: wings, packs, rear halves of orbiting objects, extra capes
+    renderAccessoriesBack(ctx, f, s, isFlash, primary, secondary);
+
+    // Evolution aura behind torso (ascended forms flare with flame tongues, arcs and a hover ring)
     const neck = n[NODE_NECK];
     const pelvis = n[NODE_PELVIS];
-    const isActivelyCharging = Boolean(def.isDbz) && (f.action === 'charge' || f.chargePower >= 18);
-    const hasKiAura = Boolean(def.isDbz) || f.evolutionStage > 0;
-    if (!isFlash && !isDead && hasKiAura) {
+    const isActivelyCharging = false;
+    const hasEvoAura = f.evolutionStage > 0;
+    if (!isFlash && !isDead && hasEvoAura) {
       const auraNow = performance.now() * 0.014 + f.id * 1.7;
-      const isPowering =
-        Boolean(def.isDbz) &&
-        (f.action === 'charge' ||
-          f.action === 'special_windup' ||
-          f.action === 'special_active' ||
-          f.superMeter >= 70 ||
-          f.chargePower >= 40);
-      const chargeBoost = Boolean(def.isDbz)
-        ? f.action === 'charge'
-          ? 0.32 + (f.chargePower / 100) * 0.28
-          : (f.chargePower / 100) * 0.22
-        : 0;
+      const isPowering = f.action === 'special_windup' || f.action === 'special_active' || f.superMeter >= 100;
+      const chargeBoost = 0;
       const auraScale = (isPowering ? 1.28 : 1.0) + chargeBoost + f.evolutionStage * 0.08;
-      const defaultDbzAura =
-        f.archetypeId === 'dbz_frieza'
-          ? '#a855f7'
-          : f.archetypeId === 'dbz_buu'
-            ? '#f472b6'
-            : f.archetypeId === 'dbz_broly'
-              ? '#4ade80'
-              : f.archetypeId === 'dbz_piccolo'
-                ? '#a3e635'
-                : f.archetypeId === 'dbz_cell'
-                  ? '#fde047'
-                  : '#facc15';
-      const auraColor = evo?.auraColor ?? (def.isDbz ? defaultDbzAura : glow);
+      const auraColor = evo?.auraColor ?? def.auraColor ?? glow;
       const centerX = (neck.x + pelvis.x) * 0.5;
       const centerY = (neck.y + pelvis.y) * 0.5 - 4 * s;
       const auraOuterR = Math.max(8, 42 * s * auraScale);
 
       ctx.save();
-      ctx.globalAlpha = isActivelyCharging ? 0.44 : isPowering ? 0.34 : def.isDbz ? 0.2 : 0.14;
+      ctx.globalAlpha = isPowering ? 0.3 : 0.14;
       const auraGrad = ctx.createRadialGradient(centerX, centerY, Math.max(2, 4 * s), centerX, centerY, auraOuterR);
       auraGrad.addColorStop(0, '#ffffff');
       auraGrad.addColorStop(0.42, auraColor);
@@ -625,9 +566,9 @@ export function renderFullCharacter(
       ctx.ellipse(centerX, centerY, Math.max(4, 27 * s * auraScale), Math.max(6, 40 * s * auraScale), 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Flickering jagged ki flame tongues rising upward (DBZ / Ascended forms)
-      if (def.isDbz || f.evolutionStage >= 1) {
-        ctx.globalAlpha = isActivelyCharging ? 0.65 : isPowering ? 0.52 : def.isDbz ? 0.32 : 0.18;
+      // Flickering flame tongues rising upward on ascended forms
+      if (f.evolutionStage >= 1) {
+        ctx.globalAlpha = isPowering ? 0.45 : 0.18;
         ctx.fillStyle = auraColor;
         ctx.beginPath();
         ctx.moveTo(pelvis.x - 16 * s * auraScale, pelvis.y + 12 * s);
@@ -642,27 +583,7 @@ export function renderFullCharacter(
         ctx.fill();
       }
 
-      // Ground shock ring + rising levitating pebbles strictly when DBZ fighter actively charges Ki
-      if (def.isDbz && f.action === 'charge') {
-        const pulse = (auraNow * 0.6) % 1;
-        ctx.globalAlpha = (1 - pulse) * 0.72;
-        ctx.strokeStyle = auraColor;
-        ctx.lineWidth = 2.6 * s;
-        ctx.beginPath();
-        ctx.ellipse(f.x, f.y + 24 * s, Math.max(4, (18 + pulse * 32) * s), Math.max(2, (5 + pulse * 8) * s), 0, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.globalAlpha = 0.85;
-        ctx.fillStyle = '#94a3b8';
-        for (let rock = 0; rock < 4; rock++) {
-          const rPhase = ((auraNow * 0.45 + rock * 0.25) % 1);
-          const rx = f.x + Math.sin(rock * 2.4 + f.id) * (18 + rock * 4) * s;
-          const ry = f.y + 22 * s - rPhase * 42 * s;
-          ctx.fillRect(rx, ry, 2.5 * s, 2.5 * s);
-        }
-      }
-
-      // Flight hover Ki cushion ring underneath feet when airborne
+      // Flight hover cushion ring underneath feet when airborne
       if (f.isFlying && !f.grounded) {
         ctx.globalAlpha = 0.48;
         ctx.strokeStyle = auraColor;
@@ -674,16 +595,11 @@ export function renderFullCharacter(
 
       // Crackling bio-electric / ascended evolution aura arcs
       if (
-        f.archetypeId === 'dbz_gohan' ||
-        f.archetypeId === 'dbz_cell' ||
-        f.archetypeId === 'dbz_vegito' ||
-        f.archetypeId === 'dbz_gogeta' ||
-        f.archetypeId === 'dbz_gotenks' ||
         f.evolutionStage >= 1 ||
         isPowering
       ) {
         ctx.globalAlpha = isPowering ? 0.85 : 0.55;
-        ctx.strokeStyle = f.archetypeId === 'dbz_broly' ? '#bbf7d0' : evo?.glowColor ?? '#7dd3fc';
+        ctx.strokeStyle = evo?.glowColor ?? '#7dd3fc';
         ctx.lineWidth = 1.5 * s;
         for (let z = 0; z < 3; z++) {
           const zAng = auraNow * 1.5 + z * 2.1;
@@ -699,50 +615,6 @@ export function renderFullCharacter(
       ctx.restore();
     }
 
-    if (!isFlash && !isDead && def.isDbz) {
-      const auraNow = performance.now() * 0.012 + f.id * 1.7;
-
-      // Frieza prehensile tail & Cell segmented bio-wings
-      if (f.archetypeId === 'dbz_frieza') {
-        ctx.save();
-        ctx.strokeStyle = '#cbd5e1';
-        ctx.lineWidth = 4.6 * s;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(pelvis.x, pelvis.y + 2 * s);
-        ctx.quadraticCurveTo(
-          pelvis.x - f.facing * 20 * s,
-          pelvis.y + 10 * s + Math.sin(auraNow * 0.4) * 4 * s,
-          pelvis.x - f.facing * 32 * s,
-          pelvis.y - 6 * s + Math.cos(auraNow * 0.4) * 5 * s
-        );
-        ctx.stroke();
-        ctx.strokeStyle = '#6b21a8';
-        ctx.lineWidth = 2.0 * s;
-        ctx.stroke();
-        ctx.restore();
-      } else if (f.archetypeId === 'dbz_cell') {
-        ctx.save();
-        for (const side of [-1, 1]) {
-          ctx.fillStyle = '#090b10';
-          ctx.strokeStyle = '#166534';
-          ctx.lineWidth = 1.6;
-          ctx.beginPath();
-          ctx.moveTo(neck.x - f.facing * 2 * s, neck.y + 3 * s);
-          ctx.quadraticCurveTo(
-            neck.x - f.facing * 24 * s,
-            neck.y - 8 * s + side * 4 * s,
-            pelvis.x - f.facing * 22 * s,
-            pelvis.y + 12 * s + side * 3 * s
-          );
-          ctx.lineTo(pelvis.x - f.facing * 4 * s, pelvis.y);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
-    }
     if (!isFlash && f.archetypeId === 'engineer') {
       ctx.save();
       ctx.translate(neck.x - f.facing * 8 * s, neck.y + 5 * s);
@@ -761,31 +633,7 @@ export function renderFullCharacter(
       ctx.arc(0, 0, 2.4 * s, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
-    } else if (!isFlash && f.archetypeId === 'mk_erronblack') {
-      ctx.save();
-      ctx.translate(neck.x - f.facing * 4 * s, neck.y + 4 * s);
-      ctx.rotate(-f.facing * 0.52);
-      ctx.fillStyle = '#78350f';
-      ctx.strokeStyle = '#090c14';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(-2.6 * s, 14 * s);
-      ctx.lineTo(-1.8 * s, -15 * s);
-      ctx.lineTo(1.8 * s, -15 * s);
-      ctx.lineTo(2.6 * s, 14 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#94a3b8';
-      ctx.beginPath();
-      ctx.moveTo(-1.3 * s, -15 * s);
-      ctx.lineTo(-1.1 * s, -24 * s);
-      ctx.lineTo(1.1 * s, -24 * s);
-      ctx.lineTo(1.3 * s, -15 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-    } else if (!isFlash && (f.archetypeId === 'ronin' || f.archetypeId === 'samurai' || f.archetypeId === 'mk_scorpion' || f.archetypeId === 'mk_kenshi')) {
+    } else if (!isFlash && (f.archetypeId === 'ronin')) {
       // Slung saya scabbard across hip/back
       ctx.save();
       ctx.translate(pelvis.x - f.facing * 4 * s, pelvis.y);
@@ -809,60 +657,17 @@ export function renderFullCharacter(
     const isArmoredPlate =
       def.category === 'heavy' ||
       f.archetypeId === 'paladin' ||
-      f.archetypeId === 'crusader' ||
       f.archetypeId === 'warden' ||
       f.archetypeId === 'valkyrie' ||
-      f.archetypeId === 'samurai' ||
-      f.archetypeId === 'executioner' ||
-      f.archetypeId === 'mk_shaokahn' ||
-      f.archetypeId === 'mk_shinnok' ||
-      f.archetypeId === 'dbz_vegeta' ||
-      f.archetypeId === 'dbz_piccolo' ||
-      f.archetypeId === 'dbz_cell';
-    const hasPlateJoints = isArmoredPlate && f.archetypeId !== 'op_kaido' && f.archetypeId !== 'csm_power';
+      f.archetypeId === 'executioner';
+    const hasPlateJoints = isArmoredPlate;
     const backLimbBase =
-      f.archetypeId === 'mk_scorpion' || f.archetypeId === 'mk_scorpion_hellspawn'
-        ? '#0f172a'
-        : f.archetypeId === 'mk_subzero'
-          ? '#0f172a'
-          : f.archetypeId === 'mk_raiden' || f.archetypeId === 'mk_fujin'
-            ? '#1e293b'
-            : f.archetypeId === 'mk_liukang' || f.archetypeId === 'mk_johnnycage'
-              ? '#09090b'
-              : shadeHex(secondary, 0.88);
-    const backLegR = isNightmare ? 0.82 : def.isAnime ? 0.86 : 0.9;
+      shadeHex(secondary, 0.88);
+    const backLegR = isNightmare ? 0.82 : false ? 0.86 : 0.9;
     const legUpperBack =
-      f.archetypeId === 'op_luffy'
-        ? '#1d4ed8'
-        : f.archetypeId === 'csm_denji' || f.archetypeId === 'csm_aki' || f.archetypeId === 'op_sanji'
-          ? '#18181b'
-          : f.archetypeId === 'opm_saitama'
-            ? '#eab308'
-            : f.archetypeId === 'opm_tatsumaki'
-              ? shadeHex(skinTone, 0.9)
-              : f.archetypeId === 'opm_garou'
-                ? '#cbd5e1'
-                : f.archetypeId === 'jjk_sukuna'
-                  ? '#18181b'
-                  : backLimbBase;
+      backLimbBase;
     const legLowerBack =
-      f.archetypeId === 'op_luffy' || f.archetypeId === 'opm_tatsumaki'
-        ? shadeHex(skinTone, 0.86)
-        : f.archetypeId === 'opm_saitama'
-          ? '#b91c1c'
-          : f.archetypeId === 'jjk_yuji'
-            ? '#1e293b'
-            : f.archetypeId === 'mk_scorpion' || f.archetypeId === 'mk_scorpion_hellspawn'
-              ? '#eab308'
-              : f.archetypeId === 'mk_subzero'
-                ? '#2563eb'
-                : f.archetypeId === 'mk_reptile'
-                  ? '#15803d'
-                  : f.archetypeId === 'mk_jade'
-                    ? '#059669'
-                    : f.archetypeId === 'mk_kitana'
-                      ? '#1d4ed8'
-                      : shadeHex(legUpperBack, 0.9);
+      shadeHex(legUpperBack, 0.9);
     drawContinuousLimbChain(
       ctx,
       pelvis.x,
@@ -882,7 +687,7 @@ export function renderFullCharacter(
       glow,
       isFlash,
       isClothBody,
-      f.archetypeId === 'jjk_yuji' ? '#dc2626' : f.archetypeId === 'mk_liukang' ? '#ef4444' : teamColor,
+      teamColor,
       isNightmare
     );
     drawBoot(
@@ -893,60 +698,19 @@ export function renderFullCharacter(
       n[NODE_FOOT_L].y,
       f.facing,
       s,
-      f.archetypeId === 'opm_saitama' ? '#dc2626' : f.archetypeId === 'jjk_yuji' ? '#dc2626' : legLowerBack,
+      legLowerBack,
       teamColor,
       isFlash
     );
 
     const armBareBack =
-      f.archetypeId === 'mk_johnnycage' ||
-      f.archetypeId === 'mk_liukang' ||
-      f.archetypeId === 'mk_kano' ||
-      f.archetypeId === 'mk_jade' ||
-      f.archetypeId === 'mk_kitana' ||
-      f.archetypeId === 'mk_scorpion' ||
-      f.archetypeId === 'mk_subzero' ||
-      f.archetypeId === 'mk_reptile' ||
       f.archetypeId === 'monk' ||
-      f.archetypeId === 'barbarian' ||
-      f.archetypeId === 'berserker' ||
-      f.archetypeId === 'op_luffy' ||
-      f.archetypeId === 'op_kaido' ||
-      f.archetypeId === 'jjk_sukuna' ||
-      f.archetypeId === 'opm_tatsumaki';
+      f.archetypeId === 'barbarian';
     const backArmBase = armBareBack
       ? shadeHex(skinTone, 0.88)
-      : f.archetypeId === 'csm_denji' || f.archetypeId === 'csm_makima'
-        ? '#e2e8f0'
-        : f.archetypeId === 'opm_saitama'
-          ? '#eab308'
-          : f.archetypeId === 'opm_genos'
-            ? '#1e293b'
-            : f.archetypeId === 'mk_raiden'
-              ? '#f1f5f9'
-              : f.archetypeId === 'mk_fujin'
-                ? '#38bdf8'
-                : backLimbBase;
+      : backLimbBase;
     const backArmLow =
-      f.archetypeId === 'opm_saitama'
-        ? '#eab308'
-        : f.archetypeId === 'opm_genos'
-          ? '#94a3b8'
-          : f.archetypeId === 'mk_scorpion'
-            ? '#eab308'
-            : f.archetypeId === 'mk_subzero'
-              ? '#2563eb'
-              : f.archetypeId === 'mk_reptile'
-                ? '#15803d'
-                : f.archetypeId === 'mk_liukang'
-                  ? '#dc2626'
-                  : f.archetypeId === 'mk_kitana'
-                    ? '#2563eb'
-                    : f.archetypeId === 'mk_jade'
-                      ? '#10b981'
-                      : f.archetypeId === 'mk_raiden' || f.archetypeId === 'mk_fujin'
-                        ? '#1e293b'
-                        : backArmBase;
+      backArmBase;
     const backArmHi = armBareBack ? shadeHex(skinTone, 1.08) : shadeHex(primary, 1.04);
     drawContinuousLimbChain(
       ctx,
@@ -967,7 +731,7 @@ export function renderFullCharacter(
       glow,
       isFlash,
       isClothBody,
-      f.archetypeId === 'opm_saitama' ? '#dc2626' : glow,
+      glow,
       isNightmare
     );
     drawHand(
@@ -977,7 +741,7 @@ export function renderFullCharacter(
       n[NODE_HAND_L].x,
       n[NODE_HAND_L].y,
       s,
-      f.archetypeId === 'opm_saitama' ? '#dc2626' : armBareBack && !f.archetypeId.startsWith('mk_') ? skinTone : backArmLow,
+      armBareBack ? skinTone : backArmLow,
       glow,
       isFlash,
       isNightmare
@@ -1020,34 +784,17 @@ export function renderFullCharacter(
     ctx.closePath();
 
     const isShirtless =
-      f.archetypeId === 'mk_johnnycage' ||
-      f.archetypeId === 'mk_kano' ||
-      f.archetypeId === 'mk_liukang' ||
-      f.archetypeId === 'mk_shaokahn' ||
-      f.archetypeId === 'barbarian' ||
-      f.archetypeId === 'berserker' ||
-      f.archetypeId === 'dbz_broly' ||
-      f.archetypeId === 'dbz_buu' ||
-      f.archetypeId === 'op_kaido' ||
-      f.archetypeId === 'op_luffy';
+      f.archetypeId === 'barbarian';
     if (isFlash) {
       ctx.fillStyle = '#ffffff';
       ctx.fill();
     } else {
       const baseMain = isShirtless
         ? skinTone
-        : f.archetypeId === 'csm_denji' || f.archetypeId === 'csm_makima'
-          ? '#f8fafc'
-          : f.archetypeId === 'mk_scorpion' || f.archetypeId === 'mk_subzero' || f.archetypeId === 'mk_reptile'
-            ? '#0f172a'
-            : primary;
+        : primary;
       const baseSub = isShirtless
         ? shadeHex(skinTone, 0.72)
-        : f.archetypeId === 'csm_denji' || f.archetypeId === 'csm_makima'
-          ? '#cbd5e1'
-          : f.archetypeId === 'mk_scorpion' || f.archetypeId === 'mk_subzero' || f.archetypeId === 'mk_reptile'
-            ? '#020617'
-            : shadeHex(primary, 0.68);
+        : shadeHex(primary, 0.68);
       ctx.fillStyle = baseMain;
       ctx.fill();
 
@@ -1091,30 +838,7 @@ export function renderFullCharacter(
         // Horrifying Nightmare torso details: exposed ribs, bloodied butcher apron, iron spikes, or stitched patchwork
         ctx.save();
         ctx.clip();
-        if (f.archetypeId === 'nm_pale_butcher') {
-          // Blood-soaked slaughterhouse leather apron
-          ctx.fillStyle = '#451a03';
-          ctx.fillRect(midX - 9 * s, neck.y + 4 * s, 18 * s, tLen);
-          ctx.fillStyle = 'rgba(153, 27, 27, 0.78)';
-          ctx.beginPath();
-          ctx.ellipse(midX + f.facing * 2 * s, midY + 2 * s, 5.5 * s, 8 * s, 0.3, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (f.archetypeId === 'nm_hollow_king' || f.archetypeId === 'nm_carrion_angel' || f.archetypeId === 'nm_ash_widow') {
-          // Exposed ivory ribcage arcs over hollow abyssal chest
-          ctx.fillStyle = '#09090b';
-          ctx.beginPath();
-          ctx.ellipse(midX + f.facing * 1.5 * s, midY, 6.2 * s, 9 * s, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = '#d6d3d1';
-          ctx.lineWidth = 1.6 * s;
-          for (let rb = -2; rb <= 1; rb++) {
-            const ry = midY + rb * 3.6 * s;
-            ctx.beginPath();
-            ctx.moveTo(midX - 5.5 * s, ry);
-            ctx.quadraticCurveTo(midX + f.facing * 2 * s, ry + 1.8 * s, midX + 5.5 * s, ry);
-            ctx.stroke();
-          }
-        } else if (f.archetypeId === 'nm_skin_stealer' || f.archetypeId === 'nm_flesh_weaver' || f.archetypeId === 'nm_needle_hag') {
+        if (f.archetypeId === 'nm_flesh_weaver') {
           // Stitched surgical patchwork seams
           ctx.strokeStyle = '#180507';
           ctx.lineWidth = 1.4 * s;
@@ -1131,7 +855,7 @@ export function renderFullCharacter(
             ctx.lineTo(midX + 3.2 * s, sy + 1 * s);
             ctx.stroke();
           }
-        } else if (f.archetypeId === 'nm_clockwork_fiend' || f.archetypeId === 'nm_bell_ringer') {
+        } else if (f.archetypeId === 'nm_clockwork_fiend') {
           // Rusted iron maiden ribs & glowing furnace slit
           ctx.fillStyle = glow;
           ctx.beginPath();
@@ -1155,528 +879,12 @@ export function renderFullCharacter(
           ctx.stroke();
         }
         ctx.restore();
-      } else if (f.archetypeId === 'guest_freddy') {
-        ctx.save();
-        ctx.clip();
-        ctx.fillStyle = '#3f4f22';
-        for (let st = -1; st <= 2; st++) {
-          ctx.beginPath();
-          ctx.moveTo(midX - 18 * s, midY + st * 6.5 * s);
-          ctx.quadraticCurveTo(midX, midY + st * 6.5 * s + 2 * s, midX + 18 * s, midY + st * 6.5 * s - 0.5 * s);
-          ctx.lineTo(midX + 18 * s, midY + st * 6.5 * s + 2.8 * s);
-          ctx.quadraticCurveTo(midX, midY + st * 6.5 * s + 5 * s, midX - 18 * s, midY + st * 6.5 * s + 3.2 * s);
-          ctx.closePath();
-          ctx.fill();
-        }
-        ctx.restore();
-      } else if (f.archetypeId === 'guest_jason') {
-        ctx.fillStyle = '#18181b';
-        ctx.beginPath();
-        ctx.moveTo(neck.x - 2.5 * s, neck.y + 1 * s);
-        ctx.lineTo(neck.x + 2.5 * s, neck.y + 1 * s);
-        ctx.lineTo(pelvis.x + 3.5 * s, pelvis.y);
-        ctx.lineTo(pelvis.x - 3.5 * s, pelvis.y);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = '#78350f';
-        ctx.lineWidth = 2.0 * s;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(neck.x - 6 * s, neck.y + 1 * s);
-        ctx.quadraticCurveTo(midX, midY, pelvis.x + 6 * s, pelvis.y);
-        ctx.stroke();
-      } else if (f.archetypeId === 'mk_kano') {
-        ctx.strokeStyle = '#64748b';
-        ctx.lineWidth = 3.0 * s;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(neck.x - 7 * s, neck.y + 1 * s);
-        ctx.quadraticCurveTo(midX + f.facing * 2 * s, midY, pelvis.x + 6 * s, pelvis.y - 1 * s);
-        ctx.stroke();
-        const kGrad = ctx.createRadialGradient(midX + f.facing * 2.5 * s, midY - 2 * s, 1, midX + f.facing * 2.5 * s, midY - 2 * s, 5.4 * s);
-        kGrad.addColorStop(0, '#94a3b8');
-        kGrad.addColorStop(1, '#1e293b');
-        ctx.fillStyle = kGrad;
-        ctx.strokeStyle = '#1e293b';
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.arc(midX + f.facing * 2.5 * s, midY - 2 * s, 5.2 * s, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#ef4444';
-        ctx.beginPath();
-        ctx.arc(midX + f.facing * 2.5 * s, midY - 2 * s, 2.5 * s, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (f.archetypeId === 'mk_johnnycage') {
-        ctx.strokeStyle = '#22c55e';
-        ctx.lineWidth = 1.7 * s;
-        ctx.beginPath();
-        ctx.arc(midX + f.facing * 2 * s, midY - 3 * s, 4.4 * s, 0.3, Math.PI * 1.7);
-        ctx.stroke();
-      } else if (f.archetypeId === 'mk_erronblack') {
-        ctx.strokeStyle = '#292524';
-        ctx.lineWidth = 3.2 * s;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(neck.x - 7 * s, neck.y);
-        ctx.lineTo(pelvis.x + 7 * s, pelvis.y);
-        ctx.stroke();
-        ctx.fillStyle = '#fbbf24';
-        for (let b = -2; b <= 2; b++) {
-          ctx.beginPath();
-          ctx.ellipse(midX + b * 2.8 * s, midY + b * 3.0 * s, 1.0 * s, 2.1 * s, 0.4, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      } else if (f.archetypeId === 'alchemist') {
-        for (let v = -1; v <= 1; v += 2) {
-          const vx = midX + v * 4.2 * s;
-          const vy = midY - 2 * s;
-          ctx.fillStyle = '#84cc16';
-          ctx.strokeStyle = '#14532d';
-          ctx.lineWidth = 1.1;
-          ctx.beginPath();
-          ctx.ellipse(vx, vy, 2.0 * s, 3.5 * s, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        }
-      } else if (def.isDbz) {
-        if (f.archetypeId === 'dbz_vegeta') {
-          // Royal Saiyan armor white battle vest & ribbed waist plate
-          ctx.fillStyle = '#f8fafc';
-          ctx.strokeStyle = '#1e293b';
-          ctx.lineWidth = 1.3;
-          ctx.beginPath();
-          ctx.moveTo(neck.x + tNx * 9.5 * s, neck.y + 1 * s);
-          ctx.lineTo(pelvis.x + tNx * 7.2 * s, pelvis.y);
-          ctx.lineTo(pelvis.x - tNx * 7.2 * s, pelvis.y);
-          ctx.lineTo(neck.x - tNx * 9.5 * s, neck.y + 1 * s);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-          ctx.strokeStyle = '#d97706';
-          ctx.lineWidth = 1.6 * s;
-          ctx.beginPath();
-          ctx.moveTo(neck.x - 7 * s, neck.y + 2 * s);
-          ctx.lineTo(midX - 5 * s, midY + 4 * s);
-          ctx.moveTo(neck.x + 7 * s, neck.y + 2 * s);
-          ctx.lineTo(midX + 5 * s, midY + 4 * s);
-          ctx.stroke();
-        } else if (f.archetypeId === 'dbz_gogeta' || f.archetypeId === 'dbz_gotenks') {
-          // Metamoran Fusion cropped open vest exposing chest + golden puffed collar trim
-          ctx.fillStyle = skinTone;
-          ctx.beginPath();
-          ctx.moveTo(neck.x - 4.2 * s, neck.y + 1 * s);
-          ctx.lineTo(pelvis.x - 3.0 * s, pelvis.y);
-          ctx.lineTo(pelvis.x + 3.0 * s, pelvis.y);
-          ctx.lineTo(neck.x + 4.2 * s, neck.y + 1 * s);
-          ctx.closePath();
-          ctx.fill();
-          ctx.strokeStyle = '#facc15';
-          ctx.lineWidth = 2.6 * s;
-          ctx.beginPath();
-          ctx.moveTo(neck.x - 8 * s, neck.y + 1 * s);
-          ctx.quadraticCurveTo(neck.x - 5 * s, midY, pelvis.x - 4 * s, pelvis.y - 2 * s);
-          ctx.moveTo(neck.x + 8 * s, neck.y + 1 * s);
-          ctx.quadraticCurveTo(neck.x + 5 * s, midY, pelvis.x + 4 * s, pelvis.y - 2 * s);
-          ctx.stroke();
-        } else if (f.archetypeId === 'dbz_frieza') {
-          // Final Form purple chest bio-gem
-          ctx.fillStyle = '#6b21a8';
-          ctx.strokeStyle = '#3b0764';
-          ctx.lineWidth = 1.2;
-          ctx.beginPath();
-          ctx.ellipse(midX + f.facing * 1.5 * s, upperMidY + 3 * s, 5.2 * s, 4.2 * s, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        } else if (f.archetypeId === 'dbz_cell') {
-          // Perfect Cell dark carapace chest plate + central bio-gem
-          ctx.fillStyle = '#090b10';
-          ctx.beginPath();
-          ctx.ellipse(midX + f.facing * 1.2 * s, upperMidY + 2 * s, 6.2 * s, 5.0 * s, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#86efac';
-          ctx.beginPath();
-          ctx.arc(midX + f.facing * 2.5 * s, upperMidY + 2 * s, 2.3 * s, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (f.archetypeId === 'dbz_broly') {
-          // Broly golden power-restraint collar & battle scar
-          ctx.strokeStyle = '#facc15';
-          ctx.lineWidth = 2.8 * s;
-          ctx.beginPath();
-          ctx.moveTo(neck.x - 9 * s, neck.y + 2 * s);
-          ctx.quadraticCurveTo(neck.x, neck.y + 6 * s, neck.x + 9 * s, neck.y + 2 * s);
-          ctx.stroke();
-        } else if (f.archetypeId === 'dbz_buu') {
-          // Muscular Majin chest creases
-          ctx.strokeStyle = shadeHex(skinTone, 0.58);
-          ctx.lineWidth = 1.2 * s;
-          ctx.beginPath();
-          ctx.moveTo(upperMidX - 5 * s, upperMidY + 1 * s);
-          ctx.quadraticCurveTo(upperMidX, upperMidY + 3.5 * s, upperMidX + 5 * s, upperMidY + 1 * s);
-          ctx.stroke();
-        } else {
-          // Goku / Gohan / Vegito / Piccolo / Trunks Gi V-neck undershirt
-          ctx.fillStyle = secondary;
-          ctx.beginPath();
-          ctx.moveTo(neck.x - 5.8 * s, neck.y);
-          ctx.lineTo(midX + f.facing * 1.5 * s, upperMidY + 6 * s);
-          ctx.lineTo(neck.x + 5.8 * s, neck.y);
-          ctx.closePath();
-          ctx.fill();
-        }
-      } else if (def.isAnime) {
-        // Unique Signature Anime Outfits
-        if (f.archetypeId === 'op_luffy') {
-          // Iconic X-shaped chest scar + open crimson captain vest lapels
-          ctx.strokeStyle = '#991b1b';
-          ctx.lineWidth = 1.8 * s;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(midX - 4 * s, upperMidY);
-          ctx.lineTo(midX + 5 * s, midY + 4 * s);
-          ctx.moveTo(midX + 5 * s, upperMidY);
-          ctx.lineTo(midX - 4 * s, midY + 4 * s);
-          ctx.stroke();
-          // Open red cardigan vest edges
-          ctx.fillStyle = primary;
-          ctx.strokeStyle = '#070a12';
-          ctx.lineWidth = 1.4;
-          for (const side of [-1, 1]) {
-            ctx.beginPath();
-            ctx.moveTo(neck.x + side * shoulderW * 0.9, neck.y);
-            ctx.lineTo(neck.x + side * 4.5 * s, neck.y + 1 * s);
-            ctx.lineTo(pelvis.x + side * 3.8 * s, pelvis.y);
-            ctx.lineTo(pelvis.x + side * waistW * 0.95, pelvis.y);
-            ctx.closePath();
-            ctx.fill();
-            ctx.stroke();
-          }
-          // Gear 5 Nika floating cloud hagoromo ring on stage 2+
-          if (f.evolutionStage >= 2) {
-            ctx.strokeStyle = '#f8fafc';
-            ctx.lineWidth = 4.5 * s;
-            ctx.beginPath();
-            ctx.arc(neck.x - f.facing * 4 * s, neck.y - 2 * s, 15 * s, Math.PI * 0.85, Math.PI * 2.15);
-            ctx.stroke();
-          }
-        } else if (f.archetypeId === 'op_zoro') {
-          // Diagonal Mihawk chest scar + haramaki emerald waist sash + open coat lapels
-          ctx.strokeStyle = '#991b1b';
-          ctx.lineWidth = 1.6 * s;
-          ctx.beginPath();
-          ctx.moveTo(neck.x - 4 * s, neck.y + 4 * s);
-          ctx.lineTo(pelvis.x + 5 * s, pelvis.y - 4 * s);
-          ctx.stroke();
-          ctx.fillStyle = '#15803d';
-          ctx.fillRect(pelvis.x - waistW, pelvis.y - 6 * s, waistW * 2, 7 * s);
-          // 3 katana scabbards angled at hip
-          ctx.strokeStyle = '#070a12';
-          ctx.lineWidth = 2.6 * s;
-          for (let sc = -1; sc <= 1; sc++) {
-            ctx.beginPath();
-            ctx.moveTo(pelvis.x - f.facing * 4 * s, pelvis.y + sc * 2 * s);
-            ctx.lineTo(pelvis.x - f.facing * 20 * s, pelvis.y + 8 * s + sc * 3 * s);
-            ctx.stroke();
-          }
-        } else if (f.archetypeId === 'op_sanji') {
-          // Crisp black tailored double-breasted suit + white collar + gold tie
-          ctx.fillStyle = '#f8fafc';
-          ctx.beginPath();
-          ctx.moveTo(neck.x - 4.2 * s, neck.y);
-          ctx.lineTo(midX + f.facing * 1.2 * s, upperMidY + 8 * s);
-          ctx.lineTo(neck.x + 4.2 * s, neck.y);
-          ctx.closePath();
-          ctx.fill();
-          ctx.fillStyle = '#facc15';
-          ctx.beginPath();
-          ctx.moveTo(neck.x + f.facing * 0.8 * s, neck.y + 1 * s);
-          ctx.lineTo(midX + f.facing * 1.4 * s, midY + 2 * s);
-          ctx.lineTo(neck.x + f.facing * 2.2 * s, neck.y + 1 * s);
-          ctx.closePath();
-          ctx.fill();
-        } else if (f.archetypeId === 'op_kaido') {
-          // Cross abdominal scar + crimson-purple dragon scale tattoo + thick shimenawa rope belt
-          ctx.strokeStyle = '#991b1b';
-          ctx.lineWidth = 2.2 * s;
-          ctx.beginPath();
-          ctx.moveTo(midX - 5 * s, upperMidY + 2 * s);
-          ctx.lineTo(midX + 6 * s, midY + 5 * s);
-          ctx.moveTo(midX + 6 * s, upperMidY + 2 * s);
-          ctx.lineTo(midX - 5 * s, midY + 5 * s);
-          ctx.stroke();
-          ctx.fillStyle = '#7e22ce';
-          ctx.beginPath();
-          ctx.ellipse(neck.x - f.facing * 5 * s, neck.y + 5 * s, 5.5 * s, 4.5 * s, 0.3, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (f.archetypeId === 'csm_denji') {
-          // Crisp white Public Safety dress shirt + black tie + bright orange chest starter cord ring
-          ctx.fillStyle = '#09090b';
-          ctx.beginPath();
-          ctx.moveTo(neck.x - 1.5 * s, neck.y + 1 * s);
-          ctx.lineTo(midX + f.facing * 1.5 * s, midY + 3 * s);
-          ctx.lineTo(neck.x + 1.8 * s, neck.y + 1 * s);
-          ctx.closePath();
-          ctx.fill();
-          ctx.strokeStyle = '#f97316';
-          ctx.lineWidth = 2.0 * s;
-          ctx.beginPath();
-          ctx.arc(midX + f.facing * 4 * s, upperMidY + 3 * s, 3.0 * s, 0, Math.PI * 2);
-          ctx.stroke();
-        } else if (f.archetypeId === 'csm_makima' || f.archetypeId === 'csm_aki') {
-          // Public Safety sharp black tie & tailored lapels
-          ctx.fillStyle = f.archetypeId === 'csm_aki' ? '#f8fafc' : '#09090b';
-          ctx.beginPath();
-          ctx.moveTo(neck.x - 4 * s, neck.y);
-          ctx.lineTo(midX + f.facing * 1.2 * s, upperMidY + 7 * s);
-          ctx.lineTo(neck.x + 4 * s, neck.y);
-          ctx.closePath();
-          ctx.fill();
-          ctx.fillStyle = '#09090b';
-          ctx.beginPath();
-          ctx.moveTo(neck.x - 1.2 * s, neck.y + 1 * s);
-          ctx.lineTo(midX + f.facing * 1.4 * s, midY + 4 * s);
-          ctx.lineTo(neck.x + 1.5 * s, neck.y + 1 * s);
-          ctx.closePath();
-          ctx.fill();
-        } else if (f.archetypeId === 'csm_power') {
-          // Loose dark-blue school blazer over casual hoodie + loose untucked tie
-          ctx.fillStyle = '#fca5a5';
-          ctx.beginPath();
-          ctx.moveTo(neck.x - 4 * s, neck.y);
-          ctx.lineTo(midX, midY + 4 * s);
-          ctx.lineTo(neck.x + 4 * s, neck.y);
-          ctx.closePath();
-          ctx.fill();
-        } else if (f.archetypeId === 'opm_saitama') {
-          // Iconic yellow hero jumpsuit white zipper & collar + twin gold-red cape clasps
-          ctx.strokeStyle = '#f8fafc';
-          ctx.lineWidth = 2.0 * s;
-          ctx.beginPath();
-          ctx.moveTo(neck.x + f.facing * 1.2 * s, neck.y + 1 * s);
-          ctx.lineTo(pelvis.x + f.facing * 1.0 * s, pelvis.y - 2 * s);
-          ctx.stroke();
-          for (const side of [-1, 1]) {
-            ctx.fillStyle = '#f8fafc';
-            ctx.strokeStyle = '#070a12';
-            ctx.lineWidth = 1.2;
-            ctx.beginPath();
-            ctx.arc(neck.x + side * 6.5 * s, neck.y + 2 * s, 2.5 * s, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-          }
-        } else if (f.archetypeId === 'opm_genos') {
-          // Glowing incandescent orange cyber-core turbine in center chest
-          ctx.fillStyle = '#090d16';
-          ctx.strokeStyle = '#94a3b8';
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.arc(midX + f.facing * 2.5 * s, upperMidY + 3 * s, 5.0 * s, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = glow;
-          ctx.beginPath();
-          ctx.arc(midX + f.facing * 2.5 * s, upperMidY + 3 * s, 2.8 * s, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (f.archetypeId === 'opm_tatsumaki') {
-          // Sleek slit-hem black esper dress skirt flare
-          ctx.fillStyle = '#09090b';
-          ctx.strokeStyle = '#070a12';
-          ctx.lineWidth = 1.6;
-          ctx.beginPath();
-          ctx.moveTo(pelvis.x - waistW, pelvis.y - 1 * s);
-          ctx.lineTo(pelvis.x - waistW * 1.8, pelvis.y + 18 * s);
-          ctx.lineTo(pelvis.x, pelvis.y + 10 * s);
-          ctx.lineTo(pelvis.x + waistW * 1.8, pelvis.y + 18 * s);
-          ctx.lineTo(pelvis.x + waistW, pelvis.y - 1 * s);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-        } else if (f.archetypeId === 'opm_garou') {
-          // Tight martial top + Cosmic Fear starfield speckles when evolved
-          if (f.evolutionStage >= 2) {
-            ctx.fillStyle = '#7dd3fc';
-            for (const [ox, oy] of [[-4, -5], [3, -2], [-2, 4], [4, 6]]) {
-              ctx.beginPath();
-              ctx.arc(midX + ox * s, midY + oy * s, 1.3 * s, 0, Math.PI * 2);
-              ctx.fill();
-            }
-          }
-        } else if (f.archetypeId === 'jjk_gojo') {
-          // High-collared Jujutsu High uniform + single gold button + subtle cyan Infinity barrier arc
-          ctx.fillStyle = '#facc15';
-          ctx.beginPath();
-          ctx.arc(neck.x + f.facing * 3.5 * s, neck.y + 2 * s, 1.6 * s, 0, Math.PI * 2);
-          ctx.fill();
-          if (!isDead) {
-            ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            ctx.ellipse(midX, midY, shoulderW * 1.45, tLen * 0.95, 0, 0, Math.PI * 2);
-            ctx.stroke();
-          }
-        } else if (f.archetypeId === 'jjk_sukuna') {
-          // Ivory Heian kimono draped with crimson/black cursed tattoo markings + ghostly extra arms on specials
-          ctx.strokeStyle = '#09090b';
-          ctx.lineWidth = 2.0 * s;
-          ctx.beginPath();
-          ctx.moveTo(neck.x - 7 * s, neck.y + 4 * s);
-          ctx.lineTo(midX + 6 * s, midY + 4 * s);
-          ctx.moveTo(midX - 6 * s, midY + 2 * s);
-          ctx.lineTo(pelvis.x + 5 * s, pelvis.y - 3 * s);
-          ctx.stroke();
-          ctx.strokeStyle = '#18181b';
-          ctx.lineWidth = 2.4 * s;
-          ctx.beginPath();
-          ctx.moveTo(neck.x - 5 * s, neck.y + 1 * s);
-          ctx.lineTo(pelvis.x + 4 * s, pelvis.y - 1 * s);
-          ctx.stroke();
-          if (f.action === 'special_windup' || f.action === 'special_active' || f.evolutionStage >= 2) {
-            ctx.strokeStyle = 'rgba(239, 68, 68, 0.72)';
-            ctx.lineWidth = 4.2 * s;
-            ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.moveTo(midX - f.facing * 4 * s, midY - 2 * s);
-            ctx.lineTo(midX + f.facing * 18 * s, midY + 6 * s);
-            ctx.moveTo(midX - f.facing * 4 * s, midY + 2 * s);
-            ctx.lineTo(midX - f.facing * 18 * s, midY + 9 * s);
-            ctx.stroke();
-          }
-        } else if (f.archetypeId === 'jjk_yuji') {
-          // Bright crimson Jujutsu hoodie collar peeking over dark uniform
-          ctx.fillStyle = '#dc2626';
-          ctx.strokeStyle = '#070a12';
-          ctx.lineWidth = 1.3;
-          ctx.beginPath();
-          ctx.ellipse(neck.x, neck.y + 1 * s, 8.2 * s, 4.2 * s, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        } else if (f.archetypeId === 'jjk_megumi') {
-          // Dark indigo high-collar + gold button + shadow pool wisps
-          ctx.fillStyle = '#facc15';
-          ctx.beginPath();
-          ctx.arc(neck.x + f.facing * 3.5 * s, neck.y + 2 * s, 1.5 * s, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      } else if (f.archetypeId.startsWith('mk_')) {
-        // Distinct Mortal Kombat / Guest Iconic Outfits (no generic clone vests!)
-        const id = f.archetypeId;
-        if (id === 'mk_scorpion' || id === 'mk_scorpion_hellspawn' || id === 'mk_subzero' || id === 'mk_reptile' || id === 'mk_noobsaibot') {
-          // Iconic quilted V-tabard ninja gi over sleek dark undersuit
-          const tabardCol = id === 'mk_subzero' ? '#2563eb' : id === 'mk_reptile' ? '#16a34a' : id === 'mk_noobsaibot' ? '#1e1b4b' : '#eab308';
-          const trimCol = id === 'mk_scorpion_hellspawn' ? '#f97316' : id === 'mk_noobsaibot' ? '#818cf8' : '#070a12';
-          ctx.fillStyle = tabardCol;
-          ctx.strokeStyle = trimCol;
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.moveTo(neck.x - shoulderW * 0.92, neck.y + 0.5 * s);
-          ctx.lineTo(neck.x - 3.2 * s, neck.y + 1 * s);
-          ctx.lineTo(midX + f.facing * 1.5 * s, pelvis.y - 2 * s);
-          ctx.lineTo(pelvis.x - waistW * 0.88, pelvis.y);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.moveTo(neck.x + shoulderW * 0.92, neck.y + 0.5 * s);
-          ctx.lineTo(neck.x + 3.2 * s, neck.y + 1 * s);
-          ctx.lineTo(midX + f.facing * 1.5 * s, pelvis.y - 2 * s);
-          ctx.lineTo(pelvis.x + waistW * 0.88, pelvis.y);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-          if (id === 'mk_subzero' || id === 'mk_noobsaibot') {
-            ctx.fillStyle = glow;
-            ctx.beginPath();
-            ctx.arc(midX + f.facing * 2 * s, upperMidY + 3 * s, 2.3 * s, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        } else if (id === 'mk_raiden' || id === 'mk_fujin') {
-          // Thunder/Wind God draped haori coat + wide contrasting storm sash
-          ctx.fillStyle = id === 'mk_raiden' ? '#0f172a' : '#0284c7';
-          ctx.beginPath();
-          ctx.moveTo(neck.x - 4 * s, neck.y);
-          ctx.lineTo(pelvis.x - 3 * s, pelvis.y);
-          ctx.lineTo(pelvis.x + 3 * s, pelvis.y);
-          ctx.lineTo(neck.x + 4 * s, neck.y);
-          ctx.closePath();
-          ctx.fill();
-          ctx.strokeStyle = '#38bdf8';
-          ctx.lineWidth = 1.8 * s;
-          ctx.beginPath();
-          ctx.moveTo(neck.x - shoulderW * 0.82, neck.y + 2 * s);
-          ctx.lineTo(pelvis.x + f.facing * 2 * s, pelvis.y - 1 * s);
-          ctx.moveTo(neck.x + shoulderW * 0.82, neck.y + 2 * s);
-          ctx.lineTo(pelvis.x - f.facing * 2 * s, pelvis.y - 1 * s);
-          ctx.stroke();
-        } else if (id === 'mk_liukang') {
-          // Open Shaolin red-trimmed sleeveless vest + gold dragon waist clasp
-          ctx.strokeStyle = '#dc2626';
-          ctx.lineWidth = 2.6 * s;
-          ctx.beginPath();
-          ctx.moveTo(neck.x - 5.5 * s, neck.y + 1 * s);
-          ctx.lineTo(pelvis.x - 4 * s, pelvis.y);
-          ctx.moveTo(neck.x + 5.5 * s, neck.y + 1 * s);
-          ctx.lineTo(pelvis.x + 4 * s, pelvis.y);
-          ctx.stroke();
-        } else if (id === 'mk_shaokahn') {
-          // Emperor crimson X-harness + central skull medallion
-          ctx.strokeStyle = '#7f1d1d';
-          ctx.lineWidth = 3.2 * s;
-          ctx.beginPath();
-          ctx.moveTo(neck.x - shoulderW * 0.85, neck.y + 1 * s);
-          ctx.lineTo(pelvis.x + waistW * 0.85, pelvis.y - 1 * s);
-          ctx.moveTo(neck.x + shoulderW * 0.85, neck.y + 1 * s);
-          ctx.lineTo(pelvis.x - waistW * 0.85, pelvis.y - 1 * s);
-          ctx.stroke();
-          ctx.fillStyle = '#e2e8f0';
-          ctx.strokeStyle = '#070a12';
-          ctx.lineWidth = 1.4;
-          ctx.beginPath();
-          ctx.arc(midX + f.facing * 1.5 * s, midY - 1 * s, 3.6 * s, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        } else if (id === 'mk_kitana' || id === 'mk_jade' || id === 'mk_sindel') {
-          // Tailored Edenian royal corset + metallic chest diamond + collar V
-          ctx.fillStyle = id === 'mk_kitana' ? '#1e3a8a' : id === 'mk_jade' ? '#064e3b' : '#581c87';
-          ctx.strokeStyle = '#cbd5e1';
-          ctx.lineWidth = 1.3;
-          ctx.beginPath();
-          ctx.moveTo(neck.x - 5.2 * s, neck.y + 2 * s);
-          ctx.lineTo(midX + f.facing * 1.8 * s, midY + 4 * s);
-          ctx.lineTo(neck.x + 5.2 * s, neck.y + 2 * s);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = glow;
-          ctx.beginPath();
-          ctx.moveTo(midX + f.facing * 2 * s, upperMidY + 1 * s);
-          ctx.lineTo(midX + f.facing * 4.5 * s, upperMidY + 4 * s);
-          ctx.lineTo(midX + f.facing * 2 * s, upperMidY + 7 * s);
-          ctx.lineTo(midX - f.facing * 0.5 * s, upperMidY + 4 * s);
-          ctx.closePath();
-          ctx.fill();
-        } else {
-          // Shinnok / Shang Tsung / Kenshi tailored crimson-or-gold sorcerer/swordsman coat
-          ctx.fillStyle = '#09090b';
-          ctx.beginPath();
-          ctx.moveTo(neck.x - 4.2 * s, neck.y);
-          ctx.lineTo(pelvis.x - 2.6 * s, pelvis.y);
-          ctx.lineTo(pelvis.x + 2.6 * s, pelvis.y);
-          ctx.lineTo(neck.x + 4.2 * s, neck.y);
-          ctx.closePath();
-          ctx.fill();
-          ctx.strokeStyle = id === 'mk_kenshi' ? '#ef4444' : '#facc15';
-          ctx.lineWidth = 1.6 * s;
-          ctx.beginPath();
-          ctx.moveTo(neck.x - 6 * s, neck.y + 2 * s);
-          ctx.lineTo(midX + f.facing * 2 * s, pelvis.y - 2 * s);
-          ctx.stroke();
-        }
       } else {
         // Unique Class-Crafted Cel-Shaded Outfits (zero generic clone dots!)
         const id = f.archetypeId;
-        if (id === 'ronin' || id === 'samurai') {
+        if (id === 'ronin') {
           // Layered diagonal kimono collar + armored chest wrap (kusazuri trim for Samurai)
-          ctx.fillStyle = id === 'samurai' ? '#991b1b' : secondary;
+          ctx.fillStyle = secondary;
           ctx.strokeStyle = '#070a12';
           ctx.lineWidth = 1.4;
           ctx.beginPath();
@@ -1686,28 +894,13 @@ export function renderFullCharacter(
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
-          ctx.strokeStyle = id === 'samurai' ? '#fbbf24' : teamColor;
+          ctx.strokeStyle = teamColor;
           ctx.lineWidth = 1.9 * s;
           ctx.beginPath();
           ctx.moveTo(neck.x - 5.5 * s, neck.y + 1 * s);
           ctx.lineTo(pelvis.x + f.facing * 3 * s, pelvis.y);
           ctx.stroke();
-        } else if (id === 'assassin') {
-          // Flowing high neck scarf + diagonal kunai/dagger bandolier
-          ctx.fillStyle = shadeHex(teamColor, 0.95);
-          ctx.strokeStyle = '#070a12';
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.ellipse(neck.x, neck.y + 1.5 * s, shoulderW * 0.95, 4.0 * s, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.strokeStyle = '#334155';
-          ctx.lineWidth = 2.0 * s;
-          ctx.beginPath();
-          ctx.moveTo(neck.x - 6 * s, neck.y + 2 * s);
-          ctx.lineTo(pelvis.x + 6 * s, pelvis.y - 2 * s);
-          ctx.stroke();
-        } else if (id === 'paladin' || id === 'crusader' || id === 'warden' || id === 'valkyrie' || id === 'gladiator') {
+        } else if (id === 'paladin' || id === 'warden' || id === 'valkyrie') {
           // Sculpted steel cuirass pectoral ridge + golden/team heraldic chest crest
           ctx.strokeStyle = '#070a12';
           ctx.lineWidth = 1.4;
@@ -1729,7 +922,7 @@ export function renderFullCharacter(
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
-        } else if (id === 'pyromancer' || id === 'frost_mage' || id === 'storm_caller' || id === 'necromancer' || id === 'reaper' || id === 'druid' || id === 'shaman') {
+        } else if (id === 'pyromancer' || id === 'frost_mage' || id === 'reaper' || id === 'druid' || id === 'shaman') {
           // Arcane vertical rune stole + high mystic collar + twin gold clasps
           ctx.fillStyle = shadeHex(secondary, 0.75);
           ctx.strokeStyle = glow;
@@ -1781,7 +974,7 @@ export function renderFullCharacter(
           ctx.roundRect(midX + f.facing * 1.2 * s - 2 * s, midY - 2 * s, 4 * s, 4 * s, 1 * s);
           ctx.fill();
           ctx.stroke();
-        } else if (id === 'barbarian' || id === 'berserker') {
+        } else if (id === 'barbarian') {
           // Jagged crimson/blue warpaint stripes + fur shoulder strap
           ctx.strokeStyle = glow;
           ctx.lineWidth = 1.9 * s;
@@ -1850,11 +1043,11 @@ export function renderFullCharacter(
       ctx.quadraticCurveTo(pelvis.x, pelvis.y + 1.8 * s, pelvis.x - tNx * waistW, pelvis.y - tNy * waistW);
       ctx.stroke();
 
-      ctx.strokeStyle = def.isDbz ? (f.archetypeId === 'dbz_gogeta' || f.archetypeId === 'dbz_gotenks' ? '#38bdf8' : secondary) : shadeHex(secondary, 0.74);
+      ctx.strokeStyle = false ? (secondary) : shadeHex(secondary, 0.74);
       ctx.lineWidth = beltThick - 0.3;
       ctx.stroke();
 
-      ctx.fillStyle = f.archetypeId === 'dbz_buu' ? '#facc15' : def.tier === 'elite' ? '#d97706' : '#cbd5e1';
+      ctx.fillStyle = def.tier === 'elite' ? '#d97706' : '#cbd5e1';
       ctx.strokeStyle = '#070a12';
       ctx.lineWidth = 1.1;
       ctx.beginPath();
@@ -1863,19 +1056,10 @@ export function renderFullCharacter(
       ctx.stroke();
 
       // Dynamic waist sash / shredded shroud tatters
-      if (isClothBody || isNightmare || def.tier !== 'basic' || f.archetypeId.startsWith('mk_') || def.isDbz) {
+      if (isClothBody || isNightmare || def.tier !== 'basic' ) {
         const sway = Math.max(-9, Math.min(9, -f.vx * 0.025)) * s;
-        ctx.fillStyle = isNightmare
-          ? shadeHex(secondary, 0.72)
-          : f.archetypeId === 'dbz_gogeta'
-            ? '#38bdf8'
-            : f.archetypeId === 'dbz_gotenks'
-              ? '#14b8a6'
-              : def.isDbz
-                ? primary
-                : f.archetypeId.startsWith('mk_')
-                  ? primary
-                  : teamColor;
+        // Waist tatters: nightmares get shroud rags, everyone else a team-coloured tabard tail
+        ctx.fillStyle = isNightmare ? shadeHex(secondary, 0.72) : teamColor;
         ctx.strokeStyle = '#070a12';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
@@ -1908,14 +1092,14 @@ export function renderFullCharacter(
     }
     ctx.restore();
 
-    // Sculpted Shoulder Pauldrons (strictly armored knights/juggernauts + Vegeta/Piccolo/Cell)
+    // Sculpted Shoulder Pauldrons (strictly armored knights/juggernauts)
     if (hasPlateJoints && def.tier !== 'basic') {
       drawJointCap(
         ctx,
         neck.x + f.facing * 3.4 * s,
         neck.y + 1 * s,
         (def.category === 'heavy' ? 6.4 : 4.8) * s,
-        f.archetypeId === 'dbz_piccolo' || f.archetypeId === 'dbz_vegeta' ? '#f8fafc' : primary,
+        primary,
         glow,
         isFlash,
         f.facing
@@ -1924,11 +1108,7 @@ export function renderFullCharacter(
         !isFlash &&
         (f.archetypeId === 'titan' ||
           f.archetypeId === 'executioner' ||
-          f.archetypeId === 'warden' ||
-          f.archetypeId === 'mk_shinnok' ||
-          f.archetypeId === 'mk_shaokahn' ||
-          f.archetypeId === 'nm_hollow_king' ||
-          f.archetypeId === 'nm_carrion_angel')
+          f.archetypeId === 'warden')
       ) {
         ctx.save();
         ctx.fillStyle = primary;
@@ -1945,41 +1125,14 @@ export function renderFullCharacter(
       }
     }
 
+    // Torso accessories: belts, sashes, tabards, chains, beads, pauldrons, collars, scarves
+    renderAccessoriesTorso(ctx, f, s, isFlash, primary, secondary);
+
     // 5. Front Leg (sleek cel-shaded 2-bone silhouette)
     const legUpperFront =
-      f.archetypeId === 'op_luffy'
-        ? '#2563eb'
-        : f.archetypeId === 'csm_denji' || f.archetypeId === 'csm_aki' || f.archetypeId === 'op_sanji'
-          ? '#18181b'
-          : f.archetypeId === 'opm_saitama'
-            ? '#facc15'
-            : f.archetypeId === 'opm_tatsumaki'
-              ? skinTone
-              : f.archetypeId === 'opm_garou'
-                ? '#e2e8f0'
-                : f.archetypeId === 'jjk_sukuna'
-                  ? '#18181b'
-                  : f.archetypeId === 'mk_scorpion' || f.archetypeId === 'mk_scorpion_hellspawn' || f.archetypeId === 'mk_subzero'
-                    ? '#111827'
-                    : primary;
+      primary;
     const legLowerFront =
-      f.archetypeId === 'op_luffy' || f.archetypeId === 'opm_tatsumaki'
-        ? skinTone
-        : f.archetypeId === 'opm_saitama'
-          ? '#dc2626'
-          : f.archetypeId === 'jjk_yuji'
-            ? '#1e293b'
-            : f.archetypeId === 'mk_scorpion' || f.archetypeId === 'mk_scorpion_hellspawn'
-              ? '#facc15'
-              : f.archetypeId === 'mk_subzero'
-                ? '#3b82f6'
-                : f.archetypeId === 'mk_reptile'
-                  ? '#22c55e'
-                  : f.archetypeId === 'mk_jade'
-                    ? '#10b981'
-                    : f.archetypeId === 'mk_kitana'
-                      ? '#2563eb'
-                      : secondary;
+      secondary;
     drawContinuousLimbChain(
       ctx,
       pelvis.x,
@@ -1999,7 +1152,7 @@ export function renderFullCharacter(
       glow,
       isFlash,
       isClothBody,
-      f.archetypeId === 'jjk_yuji' ? '#dc2626' : f.archetypeId === 'mk_liukang' ? '#ef4444' : teamColor,
+      teamColor,
       isNightmare
     );
     drawBoot(
@@ -2010,7 +1163,7 @@ export function renderFullCharacter(
       n[NODE_FOOT_R].y,
       f.facing,
       s,
-      f.archetypeId === 'opm_saitama' || f.archetypeId === 'jjk_yuji' ? '#dc2626' : legLowerFront,
+      legLowerFront,
       teamColor,
       isFlash
     );
@@ -2021,41 +1174,14 @@ export function renderFullCharacter(
 
     // 6. Sculpted Expressive Head / Hair / Mask / Helm
     renderCharacterHead(ctx, f, s, isDead, isFlash, teamColor, primary, secondary, glow, skinTone, injuryStage, goreEnabled);
+    renderAccessoriesFront(ctx, f, s, isFlash, primary, secondary);
 
     // 7. Front Arm (sleek cel-shaded 2-bone silhouette + Hand + Detailed Weapon)
     const frontArmBase = armBareBack
       ? skinTone
-      : f.archetypeId === 'csm_denji' || f.archetypeId === 'csm_makima'
-        ? '#f8fafc'
-        : f.archetypeId === 'opm_saitama'
-          ? '#facc15'
-          : f.archetypeId === 'opm_genos'
-            ? '#334155'
-            : f.archetypeId === 'mk_raiden'
-              ? '#f8fafc'
-              : f.archetypeId === 'mk_fujin'
-                ? '#38bdf8'
-                : primary;
+      : primary;
     const frontArmLow =
-      f.archetypeId === 'opm_saitama'
-        ? '#facc15'
-        : f.archetypeId === 'opm_genos'
-          ? '#cbd5e1'
-          : f.archetypeId === 'mk_scorpion'
-            ? '#facc15'
-            : f.archetypeId === 'mk_subzero'
-              ? '#3b82f6'
-              : f.archetypeId === 'mk_reptile'
-                ? '#22c55e'
-                : f.archetypeId === 'mk_liukang'
-                  ? '#dc2626'
-                  : f.archetypeId === 'mk_kitana'
-                    ? '#2563eb'
-                    : f.archetypeId === 'mk_jade'
-                      ? '#10b981'
-                      : f.archetypeId === 'mk_raiden' || f.archetypeId === 'mk_fujin'
-                        ? '#1e293b'
-                        : armBareBack
+      armBareBack
                           ? skinTone
                           : primary;
     const frontArmHi = armBareBack ? shadeHex(skinTone, 1.15) : shadeHex(primary, 1.2);
@@ -2078,7 +1204,7 @@ export function renderFullCharacter(
       glow,
       isFlash,
       isClothBody,
-      f.archetypeId === 'opm_saitama' ? '#dc2626' : glow,
+      glow,
       isNightmare
     );
     drawHand(
@@ -2088,7 +1214,7 @@ export function renderFullCharacter(
       n[NODE_HAND_R].x,
       n[NODE_HAND_R].y,
       s,
-      f.archetypeId === 'opm_saitama' ? '#dc2626' : armBareBack && !f.archetypeId.startsWith('mk_') ? skinTone : frontArmLow,
+      armBareBack ? skinTone : frontArmLow,
       glow,
       isFlash,
       isNightmare
@@ -2114,6 +1240,9 @@ export function renderFullCharacter(
   }
 
   // 8. Atmospheric Status & Buff Auras
+  if (def.isMonster) renderAccessoriesFront(ctx, f, s, isFlash, primary, secondary);
+  // Rim light + per-fighter aura identity (specials, ultimates, counter stance, full super meter)
+  renderRimAndAura(ctx, f, s, isFlash);
   renderAllStatusOverlays(ctx, f, floorY, s, isDead);
 
   if (f.action === 'block' || f.action === 'parry_flash') {
@@ -3512,7 +2641,7 @@ function renderTorsoInjuries(
   const variant = f.id % 3;
 
   ctx.save();
-  if (id === 'pyromancer' || id === 'mk_scorpion_hellspawn') {
+  if (id === 'pyromancer') {
     ctx.fillStyle = '#090c14';
     ctx.beginPath();
     ctx.ellipse(midX + f.facing * 2 * s, midY, 5.5 * s, 3.2 * s, 0.35, 0, Math.PI * 2);
@@ -3523,7 +2652,7 @@ function renderTorsoInjuries(
     ctx.moveTo(midX - 4 * s, midY - 3 * s);
     ctx.lineTo(midX + 5 * s, midY + 4 * s);
     ctx.stroke();
-  } else if (id === 'frost_mage' || id === 'mk_subzero') {
+  } else if (id === 'frost_mage') {
     ctx.strokeStyle = '#e0f2fe';
     ctx.lineWidth = 1.6 * s;
     ctx.beginPath();
@@ -3533,7 +2662,7 @@ function renderTorsoInjuries(
     ctx.moveTo(midX, midY);
     ctx.lineTo(midX + 3 * s, midY + 6 * s);
     ctx.stroke();
-  } else if (id === 'necromancer' || id === 'reaper' || id === 'mk_noobsaibot' || id === 'mk_shinnok') {
+  } else if (id === 'reaper') {
     ctx.strokeStyle = '#5eead4';
     ctx.lineWidth = 1.6 * s;
     for (let r = -1; r <= stage - 2; r++) {
@@ -3542,12 +2671,7 @@ function renderTorsoInjuries(
       ctx.lineTo(midX + 5 * s, midY + (r * 4 + 2) * s);
       ctx.stroke();
     }
-  } else if (id === 'alchemist' || id === 'mk_reptile') {
-    ctx.fillStyle = 'rgba(132, 204, 22, 0.72)';
-    ctx.beginPath();
-    ctx.ellipse(midX + f.facing * 2 * s, midY + 2 * s, 5 * s, 4 * s, -0.3, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (id === 'storm_caller' || id === 'monk' || id === 'shaman' || id === 'mk_raiden') {
+  } else if (id === 'monk' || id === 'shaman') {
     ctx.strokeStyle = id === 'shaman' ? '#2dd4bf' : '#93c5fd';
     ctx.lineWidth = 1.6 * s;
     ctx.beginPath();
@@ -3556,7 +2680,7 @@ function renderTorsoInjuries(
     ctx.lineTo(midX - 2 * s, midY + 2 * s);
     ctx.lineTo(midX + 5 * s, midY + 6 * s);
     ctx.stroke();
-  } else if (ARCHETYPES[id].category === 'heavy' || id === 'samurai' || id === 'gladiator') {
+  } else if (ARCHETYPES[id].category === 'heavy') {
     ctx.strokeStyle = '#090c14';
     ctx.lineWidth = 2.4 * s;
     ctx.beginPath();
@@ -3584,7 +2708,7 @@ function renderTorsoInjuries(
     ctx.fill();
   }
 
-  if (goreEnabled && stage >= 2 && id !== 'titan' && id !== 'sniper' && id !== 'necromancer' && id !== 'reaper') {
+  if (goreEnabled && stage >= 2 && id !== 'titan' && id !== 'sniper' && id !== 'reaper') {
     ctx.fillStyle = stage >= 3 ? 'rgba(185, 28, 28, 0.92)' : 'rgba(185, 28, 28, 0.7)';
     ctx.beginPath();
     ctx.ellipse(
@@ -3614,8 +2738,8 @@ function renderLimbInjuries(
   const knee = n[NODE_KNEE_R];
   ctx.save();
 
-  if (id === 'sniper' || id === 'engineer' || id === 'storm_caller' || id === 'mk_kano') {
-    ctx.strokeStyle = id === 'mk_kano' ? '#ef4444' : id === 'engineer' ? '#fbbf24' : '#38bdf8';
+  if (id === 'sniper' || id === 'engineer') {
+    ctx.strokeStyle = id === 'engineer' ? '#fbbf24' : '#38bdf8';
     ctx.lineWidth = 1.5 * s;
     ctx.beginPath();
     ctx.moveTo(elbow.x - 4 * s, elbow.y - 3 * s);
@@ -3817,7 +2941,7 @@ function renderCharacterHead(
     ctx.stroke();
 
     if (!isDead) {
-      ctx.fillStyle = evo?.eyeColor ?? (def.isKombat || def.isNightmare ? glow : teamColor);
+      ctx.fillStyle = evo?.eyeColor ?? (false || def.isNightmare ? glow : teamColor);
       ctx.beginPath();
       ctx.arc(5.4 * s * dir, -1.4 * s, (def.isNightmare ? 1.3 : 1.75) * s, 0, Math.PI * 2);
       ctx.fill();
@@ -3873,9 +2997,8 @@ function renderCharacterHead(
 
   // Headgear & Signature Facial Styling (all curved/organic, no block rects)
   switch (def.headStyle) {
-    case 'kasa':
-    case 'straw_hat': {
-      const hatCol = def.headStyle === 'straw_hat' ? '#eab308' : '#d6d3d1';
+    case 'kasa': {
+      const hatCol = '#d6d3d1';
       if (def.headStyle === 'kasa') {
         ctx.fillStyle = isFlash ? '#fff' : '#991b1b';
         ctx.beginPath();
@@ -3904,8 +3027,7 @@ function renderCharacterHead(
       break;
     }
 
-    case 'winged_helm':
-    case 'gladiator_helm': {
+    case 'winged_helm': {
       // Sculpted curved cheek guard + helm dome + soaring crest/wings
       ctx.fillStyle = isFlash ? '#fff' : '#cbd5e1';
       ctx.strokeStyle = '#090c14';
@@ -3931,7 +3053,6 @@ function renderCharacterHead(
     }
 
     case 'flame_cowl':
-    case 'ranger_hood':
     case 'executioner_hood': {
       ctx.fillStyle = isFlash ? '#fff' : secondary;
       ctx.strokeStyle = def.headStyle === 'flame_cowl' ? '#fb923c' : '#090c14';
@@ -4014,48 +3135,8 @@ function renderCharacterHead(
       break;
     }
 
-    case 'shinobi_hood':
-    case 'bandana':
-    case 'headband': {
-      if (def.headStyle === 'shinobi_hood') {
-        ctx.fillStyle = isFlash ? '#fff' : '#312e81';
-        ctx.strokeStyle = '#090c14';
-        ctx.lineWidth = 1.7;
-        ctx.beginPath();
-        ctx.arc(0, 0, 10.5 * s, Math.PI * 0.85, Math.PI * 0.15, false);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      } else {
-        // Textured wind-swept hair tuft above headband
-        ctx.fillStyle = isFlash ? '#fff' : secondary;
-        ctx.beginPath();
-        ctx.moveTo(-8 * s * dir, -6 * s);
-        ctx.quadraticCurveTo(-4 * s * dir, -13 * s, 2 * s * dir, -12 * s);
-        ctx.quadraticCurveTo(7 * s * dir, -11 * s, 9 * s * dir, -6 * s);
-        ctx.closePath();
-        ctx.fill();
-      }
-      // Curved knotted cloth bandana + trailing tail
-      ctx.strokeStyle = isFlash ? '#fff' : glow;
-      ctx.lineWidth = 3.2 * s;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-9.8 * s, -4.5 * s);
-      ctx.quadraticCurveTo(0, -6.2 * s, 9.8 * s, -4.5 * s);
-      ctx.stroke();
-      ctx.fillStyle = isFlash ? '#fff' : glow;
-      ctx.beginPath();
-      ctx.moveTo(-9 * s * dir, -5 * s);
-      ctx.lineTo(-17 * s * dir, -8 * s);
-      ctx.lineTo(-15 * s * dir, -2.5 * s);
-      ctx.closePath();
-      ctx.fill();
-      break;
-    }
 
-    case 'spiky_band':
-    case 'wild_mane': {
+    case 'spiky_band': {
       ctx.strokeStyle = isFlash ? '#fff' : secondary;
       ctx.lineWidth = 3.4 * s;
       ctx.lineCap = 'round';
@@ -4078,8 +3159,7 @@ function renderCharacterHead(
       break;
     }
 
-    case 'skull_hood':
-    case 'lich_crown': {
+    case 'skull_hood': {
       ctx.fillStyle = isFlash ? '#fff' : secondary;
       ctx.strokeStyle = glow;
       ctx.lineWidth = 1.6;
@@ -4101,18 +3181,6 @@ function renderCharacterHead(
       break;
     }
 
-    case 'iron_pot': {
-      ctx.fillStyle = isFlash ? '#fff' : primary;
-      ctx.strokeStyle = '#090c14';
-      ctx.lineWidth = 1.9;
-      ctx.beginPath();
-      ctx.arc(0, -2 * s, 11.2 * s, Math.PI * 0.96, -0.04);
-      ctx.quadraticCurveTo(0, -0.5 * s, -11.2 * s, -1 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
 
     case 'templar_helm':
     case 'warden_crown': {
@@ -4158,30 +3226,8 @@ function renderCharacterHead(
       break;
     }
 
-    case 'kabuto': {
-      ctx.fillStyle = isFlash ? '#fff' : secondary;
-      ctx.strokeStyle = '#090c14';
-      ctx.lineWidth = 1.9;
-      ctx.beginPath();
-      ctx.moveTo(-14.5 * s, -1 * s);
-      ctx.arc(0, -3 * s, 11 * s, Math.PI, 0);
-      ctx.lineTo(14.5 * s, -1 * s);
-      ctx.quadraticCurveTo(0, -3.5 * s, -14.5 * s, -1 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#fbbf24';
-      ctx.beginPath();
-      ctx.moveTo(4 * s * dir, -9 * s);
-      ctx.lineTo(12 * s * dir, -19.5 * s);
-      ctx.lineTo(2 * s * dir, -12 * s);
-      ctx.closePath();
-      ctx.fill();
-      break;
-    }
 
     case 'frost_crown':
-    case 'storm_crest':
     case 'noble_crest': {
       ctx.fillStyle = isFlash ? '#fff' : glow;
       ctx.strokeStyle = '#090c14';
@@ -4214,574 +3260,6 @@ function renderCharacterHead(
       break;
     }
 
-    case 'mk_scorpion_hood': {
-      ctx.fillStyle = isFlash ? '#fff' : '#111827';
-      ctx.strokeStyle = '#eab308';
-      ctx.lineWidth = 1.9;
-      ctx.beginPath();
-      ctx.arc(0, -1 * s, 11 * s, Math.PI * 0.85, Math.PI * 0.15, false);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = isFlash ? '#fff' : '#d6d3d1';
-      ctx.strokeStyle = '#090c14';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-4 * s * dir, 1 * s);
-      ctx.lineTo(10.5 * s * dir, 0);
-      ctx.lineTo(9 * s * dir, 8 * s);
-      ctx.lineTo(-2 * s * dir, 9 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      if (!isFlash) {
-        ctx.fillStyle = '#fef08a';
-        ctx.beginPath();
-        ctx.ellipse(4.8 * s * dir, -2 * s, 3 * s, 1.6 * s, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'mk_subzero_hood': {
-      ctx.fillStyle = isFlash ? '#fff' : '#0f172a';
-      ctx.strokeStyle = '#2563eb';
-      ctx.lineWidth = 1.9;
-      ctx.beginPath();
-      ctx.arc(0, -1 * s, 11 * s, Math.PI * 0.85, Math.PI * 0.15, false);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = isFlash ? '#fff' : '#2563eb';
-      ctx.strokeStyle = '#090c14';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-3 * s * dir, 0.5 * s);
-      ctx.lineTo(10.5 * s * dir, 0);
-      ctx.lineTo(9 * s * dir, 8.5 * s);
-      ctx.lineTo(-2 * s * dir, 9 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      if (!isFlash) {
-        ctx.fillStyle = '#7dd3fc';
-        ctx.beginPath();
-        ctx.ellipse(4.8 * s * dir, -2 * s, 2.9 * s, 1.6 * s, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'mk_raiden_kasa': {
-      if (!isFlash) {
-        ctx.fillStyle = '#38bdf8';
-        ctx.beginPath();
-        ctx.ellipse(5 * s * dir, -1.5 * s, 3.2 * s, 1.8 * s, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.fillStyle = isFlash ? '#fff' : '#d6b46c';
-      ctx.strokeStyle = '#090c14';
-      ctx.lineWidth = 2.0;
-      ctx.beginPath();
-      ctx.moveTo(-22 * s, -3 * s);
-      ctx.quadraticCurveTo(-8 * s, -10 * s, 0, -18 * s);
-      ctx.quadraticCurveTo(8 * s, -10 * s, 22 * s, -3 * s);
-      ctx.quadraticCurveTo(0, -0.5 * s, -22 * s, -3 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
-
-    case 'mk_liukang_band': {
-      ctx.fillStyle = isFlash ? '#fff' : '#18181b';
-      ctx.beginPath();
-      ctx.arc(-1 * s * dir, -3 * s, 10.5 * s, Math.PI, 0.25);
-      ctx.fill();
-      ctx.strokeStyle = isFlash ? '#fff' : '#dc2626';
-      ctx.lineWidth = 3.6 * s;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-10 * s, -4.5 * s);
-      ctx.quadraticCurveTo(0, -6.2 * s, 10 * s, -4.5 * s);
-      ctx.stroke();
-      ctx.fillStyle = isFlash ? '#fff' : '#dc2626';
-      ctx.beginPath();
-      ctx.moveTo(-10 * s * dir, -5 * s);
-      ctx.lineTo(-19 * s * dir, -8 * s);
-      ctx.lineTo(-17 * s * dir, -2 * s);
-      ctx.closePath();
-      ctx.fill();
-      break;
-    }
-
-    case 'mk_kitana_mask': {
-      ctx.fillStyle = isFlash ? '#fff' : '#111827';
-      ctx.beginPath();
-      ctx.arc(-2 * s * dir, -3 * s, 10.6 * s, Math.PI * 0.85, 0.15);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(-8 * s * dir, -7 * s);
-      ctx.quadraticCurveTo(-18 * s * dir, -9 * s, -17 * s * dir, 3 * s);
-      ctx.lineTo(-9 * s * dir, -2 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = isFlash ? '#fff' : '#2563eb';
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(-2 * s * dir, 0);
-      ctx.lineTo(10 * s * dir, 0);
-      ctx.lineTo(8.5 * s * dir, 8 * s);
-      ctx.lineTo(-1 * s * dir, 8.5 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
-
-    case 'mk_shao_helm': {
-      ctx.fillStyle = isFlash ? '#fff' : '#64748b';
-      ctx.strokeStyle = '#090c14';
-      ctx.lineWidth = 2.0;
-      ctx.beginPath();
-      ctx.arc(0, -1 * s, 11.5 * s, Math.PI, 0);
-      ctx.lineTo(10 * s, 8 * s);
-      ctx.lineTo(-10 * s, 8 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      // Sculpted skull-jaw faceplate (curved rather than rectangle)
-      ctx.fillStyle = isFlash ? '#fff' : '#cbd5e1';
-      ctx.beginPath();
-      ctx.moveTo(0, -3.5 * s);
-      ctx.quadraticCurveTo(9.5 * s * dir, -4 * s, 10 * s * dir, 2 * s);
-      ctx.lineTo(8 * s * dir, 6.5 * s);
-      ctx.lineTo(0, 6 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      if (!isFlash) {
-        ctx.fillStyle = '#ef4444';
-        ctx.beginPath();
-        ctx.arc(5 * s * dir, -1 * s, 2.4 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.fillStyle = isFlash ? '#fff' : '#e2e8f0';
-      ctx.beginPath();
-      ctx.moveTo(-7 * s, -6 * s);
-      ctx.quadraticCurveTo(-19 * s, -15 * s, -15 * s, -23 * s);
-      ctx.quadraticCurveTo(-10 * s, -13 * s, -3 * s, -9 * s);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(7 * s, -6 * s);
-      ctx.quadraticCurveTo(19 * s, -15 * s, 15 * s, -23 * s);
-      ctx.quadraticCurveTo(10 * s, -13 * s, 3 * s, -9 * s);
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
-
-    case 'mk_shangtsung_crown': {
-      ctx.fillStyle = isFlash ? '#fff' : '#1e293b';
-      ctx.beginPath();
-      ctx.arc(-2 * s * dir, -4 * s, 10.4 * s, Math.PI * 0.85, 0.15);
-      ctx.fill();
-      ctx.fillStyle = isFlash ? '#fff' : '#fbbf24';
-      ctx.strokeStyle = '#090c14';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-6 * s, -8 * s);
-      ctx.lineTo(-3 * s, -17 * s);
-      ctx.lineTo(0, -12 * s);
-      ctx.lineTo(4 * s, -18 * s);
-      ctx.lineTo(7 * s, -8 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // Tapered goatee
-      ctx.fillStyle = '#334155';
-      ctx.beginPath();
-      ctx.moveTo(5.5 * s * dir, 6 * s);
-      ctx.lineTo(9 * s * dir, 6 * s);
-      ctx.lineTo(7.2 * s * dir, 12 * s);
-      ctx.closePath();
-      ctx.fill();
-      if (!isFlash) {
-        ctx.fillStyle = '#4ade80';
-        ctx.beginPath();
-        ctx.arc(5 * s * dir, -1.6 * s, 2 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'mk_jade_hood': {
-      ctx.fillStyle = isFlash ? '#fff' : '#064e3b';
-      ctx.strokeStyle = '#10b981';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.arc(0, -1 * s, 11.2 * s, Math.PI * 0.85, Math.PI * 0.15, false);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = isFlash ? '#fff' : '#10b981';
-      ctx.beginPath();
-      ctx.moveTo(-2 * s * dir, 0.5 * s);
-      ctx.lineTo(10.5 * s * dir, 0);
-      ctx.lineTo(9 * s * dir, 8 * s);
-      ctx.lineTo(-1 * s * dir, 8.5 * s);
-      ctx.closePath();
-      ctx.fill();
-      if (!isFlash) {
-        ctx.fillStyle = '#6ee7b7';
-        ctx.beginPath();
-        ctx.ellipse(5 * s * dir, -2 * s, 2.8 * s, 1.7 * s, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'mk_hellspawn_skull': {
-      ctx.fillStyle = isFlash ? '#fff' : '#f97316';
-      ctx.beginPath();
-      ctx.moveTo(-8 * s, -6 * s);
-      ctx.lineTo(-4 * s, -20 * s);
-      ctx.lineTo(0, -13 * s);
-      ctx.lineTo(5 * s, -22 * s);
-      ctx.lineTo(9 * s, -6 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = isFlash ? '#fff' : '#cbd5e1';
-      ctx.strokeStyle = '#090c14';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.arc(1 * s * dir, 0, 9.8 * s, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      if (!isFlash) {
-        ctx.fillStyle = '#090c14';
-        ctx.beginPath();
-        ctx.arc(5 * s * dir, -2 * s, 2.6 * s, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#facc15';
-        ctx.beginPath();
-        ctx.arc(5.4 * s * dir, -2 * s, 1.3 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'mk_sindel_mane': {
-      ctx.fillStyle = isFlash ? '#fff' : '#f8fafc';
-      ctx.strokeStyle = '#090c14';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(-4 * s * dir, -8 * s);
-      ctx.quadraticCurveTo(-20 * s * dir, -20 * s, -22 * s * dir, 4 * s);
-      ctx.lineTo(-10 * s * dir, 2 * s);
-      ctx.quadraticCurveTo(-14 * s * dir, -10 * s, 4 * s * dir, -11 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#9333ea';
-      ctx.beginPath();
-      ctx.moveTo(-5 * s, -8.5 * s);
-      ctx.lineTo(0, -13.5 * s);
-      ctx.lineTo(5 * s, -8.5 * s);
-      ctx.closePath();
-      ctx.fill();
-      break;
-    }
-
-    case 'mk_shinnok_mitre': {
-      ctx.fillStyle = isFlash ? '#fff' : '#e2e8f0';
-      ctx.beginPath();
-      ctx.arc(0, 0, 9.6 * s, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = isFlash ? '#fff' : '#3b0764';
-      ctx.strokeStyle = '#ef4444';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(-12 * s, -3 * s);
-      ctx.lineTo(-14 * s, -20 * s);
-      ctx.lineTo(-4 * s, -12 * s);
-      ctx.lineTo(4 * s, -12 * s);
-      ctx.lineTo(14 * s, -20 * s);
-      ctx.lineTo(12 * s, -3 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      if (!isFlash) {
-        ctx.fillStyle = '#ef4444';
-        ctx.beginPath();
-        ctx.arc(5 * s * dir, -1.5 * s, 2.2 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'mk_reptile_mask': {
-      ctx.fillStyle = isFlash ? '#fff' : '#14532d';
-      ctx.strokeStyle = '#65a30d';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(0, -1 * s, 11 * s, Math.PI * 0.85, Math.PI * 0.15, false);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = isFlash ? '#fff' : '#65a30d';
-      ctx.beginPath();
-      ctx.moveTo(-3 * s * dir, 0);
-      ctx.lineTo(11.5 * s * dir, 1 * s);
-      ctx.lineTo(9 * s * dir, 9 * s);
-      ctx.lineTo(-2 * s * dir, 9 * s);
-      ctx.closePath();
-      ctx.fill();
-      if (!isFlash) {
-        ctx.fillStyle = '#fde047';
-        ctx.beginPath();
-        ctx.ellipse(5 * s * dir, -2 * s, 2.8 * s, 2.0 * s, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'mk_noob_hood': {
-      ctx.fillStyle = isFlash ? '#fff' : '#090c14';
-      ctx.strokeStyle = '#6366f1';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(-11 * s, 6 * s);
-      ctx.quadraticCurveTo(-11 * s, -9 * s, 0, -16 * s);
-      ctx.quadraticCurveTo(11 * s, -9 * s, 10 * s, 6 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      if (!isFlash) {
-        ctx.fillStyle = '#a5b4fc';
-        ctx.beginPath();
-        ctx.arc(4.8 * s * dir, -1.8 * s, 1.9 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'mk_kenshi_blindfold': {
-      ctx.fillStyle = isFlash ? '#fff' : '#18181b';
-      ctx.beginPath();
-      ctx.arc(-1 * s * dir, -3 * s, 10.6 * s, Math.PI, 0.2);
-      ctx.fill();
-      // Contoured blindfold cloth wrap
-      ctx.strokeStyle = isFlash ? '#fff' : '#dc2626';
-      ctx.lineWidth = 4.6 * s;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-10 * s, -2.5 * s);
-      ctx.quadraticCurveTo(0, -4 * s, 10 * s, -2.2 * s);
-      ctx.stroke();
-      ctx.fillStyle = isFlash ? '#fff' : '#dc2626';
-      ctx.beginPath();
-      ctx.moveTo(-10 * s * dir, -3 * s);
-      ctx.lineTo(-20 * s * dir, -7 * s);
-      ctx.lineTo(-18 * s * dir, 0);
-      ctx.closePath();
-      ctx.fill();
-      break;
-    }
-
-    case 'mk_kano_cyber': {
-      ctx.fillStyle = isFlash ? '#fff' : '#451a03';
-      ctx.beginPath();
-      ctx.arc(-1 * s * dir, -4 * s, 10.2 * s, Math.PI, 0.15);
-      ctx.fill();
-      ctx.fillStyle = isFlash ? '#fff' : '#94a3b8';
-      ctx.strokeStyle = '#090c14';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.arc(3 * s * dir, -1.5 * s, 6.2 * s, -1.1, 1.4);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      if (!isFlash) {
-        ctx.fillStyle = '#ef4444';
-        ctx.beginPath();
-        ctx.arc(5.5 * s * dir, -1.8 * s, 2.5 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'mk_johnny_shades': {
-      ctx.fillStyle = isFlash ? '#fff' : '#78350f';
-      ctx.beginPath();
-      ctx.moveTo(-9 * s, -6 * s);
-      ctx.lineTo(-5 * s, -15 * s);
-      ctx.lineTo(1 * s, -11 * s);
-      ctx.lineTo(6 * s, -16 * s);
-      ctx.lineTo(10 * s, -6 * s);
-      ctx.closePath();
-      ctx.fill();
-      // Sleek curved aviator lens silhouette
-      ctx.fillStyle = isFlash ? '#fff' : '#090c14';
-      ctx.strokeStyle = '#fbbf24';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(0 * s * dir, -4.5 * s);
-      ctx.quadraticCurveTo(6 * s * dir, -5.2 * s, 10.5 * s * dir, -3.0 * s);
-      ctx.quadraticCurveTo(9.5 * s * dir, 0.5 * s, 3 * s * dir, 0.2 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
-
-    case 'guest_jason_mask': {
-      ctx.fillStyle = isFlash ? '#fff' : '#e7e5e4';
-      ctx.strokeStyle = '#090c14';
-      ctx.lineWidth = 1.9;
-      ctx.beginPath();
-      ctx.ellipse(3.5 * s * dir, 0, 8.2 * s, 11 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      if (!isFlash) {
-        ctx.strokeStyle = '#292524';
-        ctx.lineWidth = 2.6 * s;
-        ctx.beginPath();
-        ctx.moveTo(-9.5 * s, -1 * s);
-        ctx.lineTo(-2 * s, -1.5 * s);
-        ctx.stroke();
-
-        ctx.fillStyle = '#090c14';
-        ctx.beginPath();
-        ctx.arc(5.5 * s * dir, -2.2 * s, 2.2 * s, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = '#dc2626';
-        ctx.beginPath();
-        ctx.moveTo(4 * s * dir, -9 * s);
-        ctx.lineTo(7 * s * dir, -6 * s);
-        ctx.lineTo(2 * s * dir, -6 * s);
-        ctx.closePath();
-        ctx.fill();
-        ctx.beginPath();
-        ctx.moveTo(3.5 * s * dir, 3 * s);
-        ctx.lineTo(6 * s * dir, 4.5 * s);
-        ctx.lineTo(3.5 * s * dir, 6 * s);
-        ctx.closePath();
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'mk_erron_hat': {
-      ctx.fillStyle = isFlash ? '#fff' : '#18181b';
-      ctx.beginPath();
-      ctx.moveTo(-2 * s * dir, 1 * s);
-      ctx.lineTo(10 * s * dir, 1 * s);
-      ctx.lineTo(8 * s * dir, 8.5 * s);
-      ctx.lineTo(-1 * s * dir, 9 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = isFlash ? '#fff' : '#451a03';
-      ctx.strokeStyle = '#090c14';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.ellipse(0, -6 * s, 18.5 * s, 3.6 * s, -dir * 0.1, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(-8.5 * s, -6.5 * s);
-      ctx.quadraticCurveTo(-6.5 * s, -16 * s, 0, -15 * s);
-      ctx.quadraticCurveTo(6.5 * s, -16 * s, 8.5 * s, -6.5 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
-
-    case 'mk_fujin_ponytail': {
-      ctx.fillStyle = isFlash ? '#fff' : '#f1f5f9';
-      ctx.strokeStyle = '#090c14';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.arc(-1 * s * dir, -3 * s, 10.6 * s, Math.PI, 0.2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(-8 * s * dir, -8 * s);
-      ctx.quadraticCurveTo(-22 * s * dir, -14 * s, -22 * s * dir, 1 * s);
-      ctx.lineTo(-10 * s * dir, -4 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      if (!isFlash) {
-        ctx.fillStyle = '#38bdf8';
-        ctx.beginPath();
-        ctx.arc(5.2 * s * dir, -1.6 * s, 2.1 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'guest_freddy_fedora': {
-      if (!isFlash) {
-        ctx.fillStyle = 'rgba(153, 27, 27, 0.65)';
-        ctx.beginPath();
-        ctx.ellipse(4 * s * dir, 3 * s, 3.4 * s, 2.2 * s, 0.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.fillStyle = isFlash ? '#fff' : '#451a03';
-      ctx.strokeStyle = '#090c14';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.ellipse(0, -6 * s, 16 * s, 3.2 * s, -dir * 0.08, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(-8 * s, -6.5 * s);
-      ctx.quadraticCurveTo(-6 * s, -15 * s, 0, -14.2 * s);
-      ctx.quadraticCurveTo(6 * s, -15 * s, 8 * s, -6.5 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.strokeStyle = '#7f1d1d';
-      ctx.lineWidth = 2.2 * s;
-      ctx.beginPath();
-      ctx.moveTo(-8 * s, -7.5 * s);
-      ctx.lineTo(8 * s, -7.5 * s);
-      ctx.stroke();
-      break;
-    }
-
-    case 'nm_butcher_sack': {
-      // Blood-soaked burlap sack pulled tight over head with one torn dark eyehole + sewn twine
-      ctx.fillStyle = isFlash ? '#fff' : '#78624d';
-      ctx.strokeStyle = '#291d14';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.ellipse(0, -1 * s, 10.5 * s, 12.2 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      if (!isFlash) {
-        ctx.fillStyle = '#090505';
-        ctx.beginPath();
-        ctx.arc(4.8 * s * dir, -1.8 * s, 2.4 * s, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(5.2 * s * dir, -1.8 * s, 0.9 * s, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(127, 29, 29, 0.65)';
-        ctx.beginPath();
-        ctx.ellipse(-2 * s * dir, 5 * s, 5 * s, 4 * s, 0.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
     case 'nm_weeping_veil': {
       // Tattered corpse-bride veil + thorny floral crown + weeping black tear streaks
       if (!isFlash) {
@@ -4810,67 +3288,6 @@ function renderCharacterHead(
       break;
     }
 
-    case 'nm_hollow_crown': {
-      // Skeletal cranium with jagged rusted iron crown floating over dark skull embers
-      ctx.fillStyle = isFlash ? '#fff' : '#d6d3d1';
-      ctx.strokeStyle = '#292524';
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.arc(0, -1 * s, 9.2 * s, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      if (!isFlash) {
-        ctx.fillStyle = '#09090b';
-        ctx.beginPath();
-        ctx.ellipse(4.8 * s * dir, -1.6 * s, 2.6 * s, 2.2 * s, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(5.1 * s * dir, -1.6 * s, 1.0 * s, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#44403c';
-        ctx.beginPath();
-        ctx.moveTo(-8 * s, -8 * s);
-        ctx.lineTo(-10 * s, -17 * s);
-        ctx.lineTo(-4 * s, -12 * s);
-        ctx.lineTo(0, -19 * s);
-        ctx.lineTo(4 * s, -12 * s);
-        ctx.lineTo(10 * s, -16 * s);
-        ctx.lineTo(8 * s, -8 * s);
-        ctx.closePath();
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'nm_plague_beak': {
-      // Long curved stitched leather plague doctor mask + wide-brim hat + glass goggles
-      ctx.fillStyle = isFlash ? '#fff' : '#1c1917';
-      ctx.strokeStyle = '#090c14';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(-8 * s * dir, -7 * s);
-      ctx.quadraticCurveTo(4 * s * dir, -9 * s, 9 * s * dir, -2 * s);
-      ctx.quadraticCurveTo(19 * s * dir, 1 * s, 18 * s * dir, 6 * s);
-      ctx.quadraticCurveTo(9 * s * dir, 5 * s, 2 * s * dir, 8 * s);
-      ctx.quadraticCurveTo(-8 * s * dir, 6 * s, -8 * s * dir, -7 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // Wide-brim felt hat
-      ctx.beginPath();
-      ctx.ellipse(0, -7 * s, 15.5 * s, 2.8 * s, -dir * 0.06, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      if (!isFlash) {
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(4.8 * s * dir, -2.4 * s, 2.3 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
     case 'nm_stitch_mask': {
       // Stitched surgical patchwork face with asymmetrical glaring eye & staple teeth
       if (!isFlash) {
@@ -4891,49 +3308,6 @@ function renderCharacterHead(
         ctx.fillStyle = glow;
         ctx.beginPath();
         ctx.arc(5.0 * s * dir, -1.8 * s, 1.9 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'nm_porcelain_crack': {
-      // Cracked white porcelain doll mask with jagged fracture weeping dark ichor
-      ctx.fillStyle = isFlash ? '#fff' : '#f1f5f9';
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 1.25;
-      ctx.beginPath();
-      ctx.ellipse(2 * s * dir, 0, 8.2 * s, 9.6 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      if (!isFlash) {
-        ctx.fillStyle = '#09050a';
-        ctx.beginPath();
-        ctx.ellipse(5.0 * s * dir, -1.8 * s, 2.5 * s, 2.4 * s, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#18181b';
-        ctx.lineWidth = 1.2 * s;
-        ctx.beginPath();
-        ctx.moveTo(2 * s * dir, -8 * s);
-        ctx.lineTo(5 * s * dir, -2 * s);
-        ctx.lineTo(3 * s * dir, 6 * s);
-        ctx.stroke();
-      }
-      break;
-    }
-
-    case 'nm_eyeless_wrap': {
-      // Bloodied linen bandages coiled tight across eyes, leaving an open screaming jaw
-      ctx.fillStyle = isFlash ? '#fff' : '#d6d3d1';
-      ctx.strokeStyle = '#57534e';
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      ctx.ellipse(0, -3.2 * s, 9.8 * s, 6.4 * s, -dir * 0.08, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      if (!isFlash) {
-        ctx.fillStyle = 'rgba(153, 27, 27, 0.72)';
-        ctx.beginPath();
-        ctx.ellipse(4.5 * s * dir, -2.0 * s, 2.8 * s, 1.9 * s, 0, 0, Math.PI * 2);
         ctx.fill();
       }
       break;
@@ -4987,717 +3361,9 @@ function renderCharacterHead(
       break;
     }
 
-    case 'nm_halo_thorns': {
-      // Blindfolded angel horror with vertical barbed thorn halo & multiple floating eyes
-      ctx.fillStyle = isFlash ? '#fff' : '#e2e8f0';
-      ctx.fillRect(-9 * s, -4 * s, 18 * s, 4.2 * s);
-      if (!isFlash) {
-        ctx.strokeStyle = '#450a0a';
-        ctx.lineWidth = 1.8 * s;
-        ctx.beginPath();
-        ctx.arc(-3 * s * dir, -4 * s, 14 * s, -Math.PI * 0.7, Math.PI * 0.7);
-        ctx.stroke();
-        ctx.fillStyle = glow;
-        for (let eIdx = -1; eIdx <= 1; eIdx++) {
-          ctx.beginPath();
-          ctx.arc(-5 * s * dir, (-4 + eIdx * 7) * s, 1.7 * s, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-      break;
-    }
-
-    // ==================== 12 DRAGON BALL Z HEADS & ICONIC HAIRSTYLES ====================
-    case 'dbz_goku_ssj':
-    case 'dbz_gohan_ssj2':
-    case 'dbz_vegito':
-    case 'dbz_gogeta':
-    case 'dbz_broly': {
-      const baseHair = def.headStyle === 'dbz_broly' ? '#86efac' : '#fde047';
-      const hairCol = isFlash ? '#fff' : evo?.hairColor ?? baseHair;
-      const hairEdge = isFlash ? '#fff' : shadeHex(hairCol, 0.68);
-      const tall = (def.headStyle === 'dbz_broly' ? 1.35 : def.headStyle === 'dbz_gohan_ssj2' ? 1.18 : 1.05) * (1 + f.evolutionStage * 0.04);
-      ctx.fillStyle = hairCol;
-      ctx.strokeStyle = hairEdge;
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(-10 * s * dir, -2 * s);
-      ctx.lineTo(-16 * s * dir, -10 * s * tall);
-      ctx.lineTo(-9 * s * dir, -9 * s * tall);
-      ctx.lineTo(-11 * s * dir, -21 * s * tall);
-      ctx.lineTo(-3 * s * dir, -14 * s * tall);
-      ctx.lineTo(1 * s * dir, -25 * s * tall);
-      ctx.lineTo(4 * s * dir, -14 * s * tall);
-      ctx.lineTo(10 * s * dir, -19 * s * tall);
-      ctx.lineTo(8 * s * dir, -7 * s);
-      // Signature front bangs
-      if (def.headStyle === 'dbz_gohan_ssj2' || def.headStyle === 'dbz_gogeta') {
-        ctx.lineTo(11 * s * dir, -1 * s);
-        ctx.lineTo(6 * s * dir, -5 * s);
-      } else {
-        ctx.lineTo(11 * s * dir, -3 * s);
-        ctx.lineTo(6 * s * dir, -6 * s);
-        ctx.lineTo(9 * s * dir, 0);
-        ctx.lineTo(4 * s * dir, -5 * s);
-      }
-      ctx.quadraticCurveTo(-2 * s * dir, -6 * s, -10 * s * dir, -2 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      if (!isFlash) {
-        // Teal Super Saiyan eyes (or evolved eye tint / enraged blank eyes on LSSJ Broly)
-        ctx.fillStyle = evo?.eyeColor ?? (def.headStyle === 'dbz_broly' ? '#ecfdf5' : '#2dd4bf');
-        ctx.beginPath();
-        ctx.ellipse(5.4 * s * dir, -1.6 * s, 1.5 * s, 1.3 * s, 0, 0, Math.PI * 2);
-        ctx.fill();
-        if (def.headStyle === 'dbz_vegito') {
-          // Gold Potara Earring
-          ctx.fillStyle = '#facc15';
-          ctx.strokeStyle = '#92400e';
-          ctx.lineWidth = 0.9;
-          ctx.beginPath();
-          ctx.arc(-4.5 * s * dir, 4.2 * s, 2.0 * s, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        }
-      }
-      break;
-    }
-
-    case 'dbz_vegeta_ssj': {
-      const vHair = isFlash ? '#fff' : evo?.hairColor ?? '#fde047';
-      ctx.fillStyle = vHair;
-      ctx.strokeStyle = isFlash ? '#fff' : shadeHex(vHair, 0.68);
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(-9 * s * dir, -1 * s);
-      ctx.lineTo(-12 * s * dir, -15 * s);
-      ctx.lineTo(-6 * s * dir, -14 * s);
-      ctx.lineTo(-3 * s * dir, -26 * s);
-      ctx.lineTo(2 * s * dir, -16 * s);
-      ctx.lineTo(6 * s * dir, -23 * s);
-      ctx.lineTo(8 * s * dir, -7 * s);
-      ctx.lineTo(4 * s * dir, -4 * s);
-      ctx.quadraticCurveTo(-2 * s * dir, -6 * s, -9 * s * dir, -1 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      if (!isFlash) {
-        ctx.fillStyle = evo?.eyeColor ?? '#2dd4bf';
-        ctx.beginPath();
-        ctx.arc(5.4 * s * dir, -1.6 * s, 1.4 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'dbz_trunks': {
-      const tHair = isFlash ? '#fff' : evo?.hairColor ?? '#fde047';
-      ctx.fillStyle = tHair;
-      ctx.strokeStyle = isFlash ? '#fff' : shadeHex(tHair, 0.68);
-      ctx.lineWidth = 1.35;
-      ctx.beginPath();
-      ctx.moveTo(-10 * s * dir, 0);
-      ctx.lineTo(-14 * s * dir, -12 * s);
-      ctx.lineTo(-7 * s * dir, -11 * s);
-      ctx.lineTo(-4 * s * dir, -20 * s);
-      ctx.lineTo(1 * s * dir, -13 * s);
-      ctx.lineTo(6 * s * dir, -18 * s);
-      ctx.lineTo(9 * s * dir, -6 * s);
-      // Parted curtain bangs
-      ctx.lineTo(11 * s * dir, 0);
-      ctx.lineTo(6 * s * dir, -5 * s);
-      ctx.lineTo(-1 * s * dir, 1 * s);
-      ctx.lineTo(-4 * s * dir, -4 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      if (!isFlash) {
-        ctx.fillStyle = evo?.eyeColor ?? '#2dd4bf';
-        ctx.beginPath();
-        ctx.arc(5.4 * s * dir, -1.6 * s, 1.35 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'dbz_gotenks': {
-      // Towering SSJ3 Golden Mane flowing down back + pronounced eyebrow ridge
-      const gHair = isFlash ? '#fff' : evo?.hairColor ?? '#fde047';
-      ctx.fillStyle = gHair;
-      ctx.strokeStyle = isFlash ? '#fff' : shadeHex(gHair, 0.68);
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(8 * s * dir, -6 * s);
-      ctx.lineTo(11 * s * dir, -1 * s);
-      ctx.lineTo(5 * s * dir, -5 * s);
-      ctx.lineTo(-2 * s * dir, -19 * s);
-      ctx.lineTo(-13 * s * dir, -16 * s);
-      ctx.lineTo(-22 * s * dir, 6 * s);
-      ctx.lineTo(-15 * s * dir, 16 * s);
-      ctx.lineTo(-9 * s * dir, 6 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      if (!isFlash) {
-        ctx.fillStyle = evo?.eyeColor ?? '#2dd4bf';
-        ctx.beginPath();
-        ctx.arc(5.4 * s * dir, -1.6 * s, 1.4 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'dbz_piccolo': {
-      if (!isFlash) {
-        // Pointed Namekian ear + twin forehead antennae (shifts to Orange Piccolo tint on evolution!)
-        const pCol = evo?.hairColor ?? '#4ade80';
-        ctx.fillStyle = pCol;
-        ctx.strokeStyle = shadeHex(pCol, 0.36);
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.moveTo(-4 * s * dir, -1 * s);
-        ctx.lineTo(-13 * s * dir, -7 * s);
-        ctx.lineTo(-7 * s * dir, 3 * s);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.strokeStyle = pCol;
-        ctx.lineWidth = 2.0 * s;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(5 * s * dir, -7 * s);
-        ctx.quadraticCurveTo(9 * s * dir, -13 * s, 12 * s * dir, -9 * s);
-        ctx.moveTo(1 * s * dir, -8 * s);
-        ctx.quadraticCurveTo(4 * s * dir, -14 * s, 7 * s * dir, -11 * s);
-        ctx.stroke();
-      }
-      break;
-    }
-
-    case 'dbz_frieza': {
-      if (!isFlash) {
-        // Glossy deep purple / Golden / Black Frieza cranial dome + bio ear-pods + crimson eyes
-        const fDome = evo?.hairColor ?? '#6b21a8';
-        ctx.fillStyle = fDome;
-        ctx.strokeStyle = shadeHex(fDome, 0.48);
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.ellipse(-0.5 * s * dir, -8.5 * s, 7.6 * s, 4.2 * s, -0.1 * dir, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(-4.8 * s * dir, 0.2 * s, 2.5 * s, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = evo?.eyeColor ?? '#ef4444';
-        ctx.beginPath();
-        ctx.arc(5.4 * s * dir, -1.6 * s, 1.4 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'dbz_cell': {
-      // Towering black & emerald / ascended gold winged bio-crown V-crest
-      const cCrest = isFlash ? '#fff' : evo?.hairColor ?? '#166534';
-      ctx.fillStyle = cCrest;
-      ctx.strokeStyle = '#090b10';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(-8 * s * dir, -4 * s);
-      ctx.lineTo(-13 * s * dir, -21 * s);
-      ctx.lineTo(-4 * s * dir, -12 * s);
-      ctx.lineTo(3 * s * dir, -20 * s);
-      ctx.lineTo(7 * s * dir, -6 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      if (!isFlash) {
-        ctx.fillStyle = '#090b10';
-        ctx.beginPath();
-        ctx.ellipse(-2 * s * dir, -9 * s, 5.5 * s, 3.0 * s, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = evo?.eyeColor ?? '#a855f7';
-        ctx.beginPath();
-        ctx.arc(5.4 * s * dir, -1.6 * s, 1.4 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'dbz_buu': {
-      // Long curving pink Majin head-crest tentacle + dark sclera red eyes
-      const bCrest = isFlash ? '#fff' : evo?.hairColor ?? '#f472b6';
-      ctx.fillStyle = bCrest;
-      ctx.strokeStyle = isFlash ? '#fff' : shadeHex(bCrest, 0.52);
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.moveTo(-3 * s * dir, -9 * s);
-      ctx.quadraticCurveTo(-8 * s * dir, -21 * s, -17 * s * dir, -14 * s);
-      ctx.quadraticCurveTo(-11 * s * dir, -12 * s, -7 * s * dir, -7 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      if (!isFlash) {
-        ctx.fillStyle = '#090b10';
-        ctx.beginPath();
-        ctx.ellipse(5.0 * s * dir, -1.6 * s, 2.8 * s, 1.8 * s, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = evo?.eyeColor ?? '#ef4444';
-        ctx.beginPath();
-        ctx.arc(5.4 * s * dir, -1.6 * s, 1.3 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'op_luffy_hat': {
-      // Tousled black hair + cheek stitch scar + iconic Straw Hat with crimson band
-      const isNika = f.evolutionStage >= 2;
-      ctx.fillStyle = isFlash ? '#fff' : isNika ? '#f8fafc' : '#0f172a';
-      ctx.beginPath();
-      ctx.moveTo(-8 * s * dir, -4 * s);
-      ctx.quadraticCurveTo(0, -11 * s, 9 * s * dir, -4 * s);
-      ctx.lineTo(7 * s * dir, -1 * s);
-      ctx.lineTo(-7 * s * dir, -1 * s);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = isFlash ? '#fff' : '#facc15';
-      ctx.strokeStyle = '#070a12';
-      ctx.lineWidth = 1.75;
-      ctx.beginPath();
-      ctx.ellipse(0, -6.5 * s, 16 * s, 3.8 * s, -0.06 * dir, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(0, -7 * s, 8.6 * s, Math.PI, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      if (!isFlash) {
-        ctx.fillStyle = '#dc2626';
-        ctx.fillRect(-8.3 * s, -8.8 * s, 16.6 * s, 2.3 * s);
-        ctx.strokeStyle = '#7f1d1d';
-        ctx.lineWidth = 1.0 * s;
-        ctx.beginPath();
-        ctx.moveTo(3.8 * s * dir, 1.5 * s);
-        ctx.lineTo(6.8 * s * dir, 2.3 * s);
-        ctx.stroke();
-      }
-      break;
-    }
-
-    case 'op_zoro_bandana': {
-      // Moss-green spiky hair (or dark bandana when charging/special/evolved) + gold ear studs + eye scar
-      const bandanaOn = f.evolutionStage >= 1 || f.action === 'special_windup' || f.action === 'special_active';
-      ctx.fillStyle = isFlash ? '#fff' : bandanaOn ? '#052e16' : '#22c55e';
-      ctx.strokeStyle = '#070a12';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-9 * s * dir, -4 * s);
-      ctx.lineTo(-6 * s * dir, -14 * s);
-      ctx.lineTo(0, -11 * s);
-      ctx.lineTo(5 * s * dir, -14.5 * s);
-      ctx.lineTo(9 * s * dir, -4 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      if (bandanaOn && !isFlash) {
-        ctx.fillStyle = '#052e16';
-        ctx.beginPath();
-        ctx.moveTo(-9 * s * dir, -5 * s);
-        ctx.lineTo(-16 * s * dir, -8 * s);
-        ctx.lineTo(-14 * s * dir, -3 * s);
-        ctx.closePath();
-        ctx.fill();
-      }
-      if (!isFlash) {
-        ctx.fillStyle = '#facc15';
-        ctx.beginPath();
-        ctx.arc(-5 * s * dir, 2.5 * s, 1.3 * s, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#7f1d1d';
-        ctx.lineWidth = 1.1 * s;
-        ctx.beginPath();
-        ctx.moveTo(4.2 * s * dir, -4.5 * s);
-        ctx.lineTo(5.8 * s * dir, 1.0 * s);
-        ctx.stroke();
-      }
-      break;
-    }
-
-    case 'op_sanji_swirl': {
-      // Swept golden-blonde hair covering one eye + crisp cigarette ember
-      ctx.fillStyle = isFlash ? '#fff' : '#facc15';
-      ctx.strokeStyle = '#070a12';
-      ctx.lineWidth = 1.65;
-      ctx.beginPath();
-      ctx.moveTo(-9 * s * dir, -3 * s);
-      ctx.quadraticCurveTo(-2 * s * dir, -15 * s, 9.5 * s * dir, -5 * s);
-      ctx.lineTo(10.5 * s * dir, 0.5 * s);
-      ctx.quadraticCurveTo(3 * s * dir, -2 * s, -9 * s * dir, -3 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      if (!isFlash) {
-        ctx.strokeStyle = '#f8fafc';
-        ctx.lineWidth = 1.4 * s;
-        ctx.beginPath();
-        ctx.moveTo(8 * s * dir, 5 * s);
-        ctx.lineTo(13 * s * dir, 4.2 * s);
-        ctx.stroke();
-        ctx.fillStyle = '#fb923c';
-        ctx.beginPath();
-        ctx.arc(13.4 * s * dir, 4.2 * s, 1.1 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'op_kaido_horns': {
-      // Massive sweeping dark mane + colossal ivory oni horns + mustache
-      ctx.fillStyle = isFlash ? '#fff' : '#09090b';
-      ctx.strokeStyle = '#070a12';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-9 * s * dir, -4 * s);
-      ctx.quadraticCurveTo(-14 * s * dir, 3 * s, -11 * s * dir, 12 * s);
-      ctx.lineTo(-4 * s * dir, 4 * s);
-      ctx.lineTo(8 * s * dir, -5 * s);
-      ctx.quadraticCurveTo(0, -14 * s, -9 * s * dir, -4 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = isFlash ? '#fff' : '#e2e8f0';
-      for (const side of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(side * 4 * s, -8 * s);
-        ctx.quadraticCurveTo(side * 15 * s, -16 * s, side * 12 * s, -24 * s);
-        ctx.quadraticCurveTo(side * 9 * s, -14 * s, side * 2 * s, -9 * s);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      }
-      break;
-    }
-
-    case 'csm_denji_head': {
-      // Iconic mechanical chainsaw helmet head with serrated steel blade erupting from brow + glowing crimson eye slit
-      const sawActive = f.action !== 'idle' || f.evolutionStage >= 1;
-      if (sawActive) {
-        ctx.fillStyle = isFlash ? '#fff' : '#f97316';
-        ctx.strokeStyle = '#070a12';
-        ctx.lineWidth = 1.75;
-        ctx.beginPath();
-        ctx.arc(0, -1 * s, 10.5 * s, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        if (!isFlash) {
-          ctx.fillStyle = '#334155';
-          ctx.fillRect(3 * s * dir, 1 * s, 7 * s * dir, 6 * s);
-          ctx.fillStyle = '#ef4444';
-          ctx.beginPath();
-          ctx.ellipse(5 * s * dir, -2.2 * s, 4.0 * s, 1.5 * s, 0, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        // Forehead Chainsaw Blade
-        ctx.fillStyle = isFlash ? '#fff' : '#cbd5e1';
-        ctx.beginPath();
-        ctx.moveTo(2 * s * dir, -6 * s);
-        ctx.lineTo(22 * s * dir, -15 * s);
-        ctx.lineTo(24 * s * dir, -10 * s);
-        ctx.lineTo(5 * s * dir, -1 * s);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      } else {
-        ctx.fillStyle = isFlash ? '#fff' : '#fde047';
-        ctx.strokeStyle = '#070a12';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(-9 * s * dir, -4 * s);
-        ctx.lineTo(-4 * s * dir, -14 * s);
-        ctx.lineTo(3 * s * dir, -12 * s);
-        ctx.lineTo(9 * s * dir, -5 * s);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      }
-      break;
-    }
-
-    case 'csm_makima_braid': {
-      // Coral-red hair with swept bangs + braided back tail + golden spiral eyes
-      ctx.fillStyle = isFlash ? '#fff' : '#e11d48';
-      ctx.strokeStyle = '#070a12';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(-9 * s * dir, -3 * s);
-      ctx.quadraticCurveTo(0, -15 * s, 9.5 * s * dir, -4.5 * s);
-      ctx.lineTo(6 * s * dir, -2 * s);
-      ctx.lineTo(-8 * s * dir, -1 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(-7 * s * dir, -2 * s);
-      ctx.quadraticCurveTo(-13 * s * dir, 6 * s, -10 * s * dir, 15 * s);
-      ctx.lineTo(-6 * s * dir, 13 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      if (!isFlash) {
-        ctx.fillStyle = '#facc15';
-        ctx.beginPath();
-        ctx.arc(5.2 * s * dir, -1.6 * s, 1.7 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'csm_power_horns': {
-      // Long pale-blonde hair + twin protruding crimson devil horns
-      ctx.fillStyle = isFlash ? '#fff' : '#fef08a';
-      ctx.strokeStyle = '#070a12';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(-9 * s * dir, -4 * s);
-      ctx.quadraticCurveTo(-13 * s * dir, 6 * s, -10 * s * dir, 14 * s);
-      ctx.lineTo(-4 * s * dir, 2 * s);
-      ctx.lineTo(9 * s * dir, -4 * s);
-      ctx.quadraticCurveTo(0, -14 * s, -9 * s * dir, -4 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = isFlash ? '#fff' : '#dc2626';
-      for (const hx of [-2 * s, 4 * s]) {
-        ctx.beginPath();
-        ctx.moveTo(hx * dir - 2 * s, -8 * s);
-        ctx.lineTo(hx * dir + 1 * s * dir, -19 * s);
-        ctx.lineTo(hx * dir + 3 * s, -8 * s);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      }
-      break;
-    }
-
-    case 'csm_aki_topknot': {
-      // Dark blue-black swept hair with signature samurai topknot ponytail
-      ctx.fillStyle = isFlash ? '#fff' : '#0f172a';
-      ctx.strokeStyle = '#070a12';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(-9 * s * dir, -3 * s);
-      ctx.quadraticCurveTo(0, -14 * s, 9 * s * dir, -5 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(-4 * s * dir, -9 * s);
-      ctx.lineTo(-14 * s * dir, -15 * s);
-      ctx.lineTo(-11 * s * dir, -9 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
-
-    case 'opm_saitama_bald': {
-      // Crisp glossy bald cranium highlight + deadpan or serious intense anime glare
-      if (!isFlash) {
-        ctx.fillStyle = 'rgba(255,255,255,0.85)';
-        ctx.beginPath();
-        ctx.ellipse(-2 * s * dir, -7.2 * s, 2.8 * s, 1.4 * s, -0.35 * dir, 0, Math.PI * 2);
-        ctx.fill();
-        if (f.action === 'idle') {
-          ctx.fillStyle = '#070a12';
-          ctx.beginPath();
-          ctx.ellipse(5.0 * s * dir, -1.6 * s, 2.1 * s, 1.5 * s, 0, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-      break;
-    }
-
-    case 'opm_genos_cyborg': {
-      // Spiky golden blond anime hair + dark metallic sclera & glowing gold cyborg iris
-      ctx.fillStyle = isFlash ? '#fff' : '#facc15';
-      ctx.strokeStyle = '#070a12';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-9 * s * dir, -4 * s);
-      ctx.lineTo(-10 * s * dir, -14 * s);
-      ctx.lineTo(-3 * s * dir, -11 * s);
-      ctx.lineTo(1 * s * dir, -17 * s);
-      ctx.lineTo(6 * s * dir, -12 * s);
-      ctx.lineTo(10 * s * dir, -5 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      if (!isFlash) {
-        ctx.fillStyle = '#090d16';
-        ctx.beginPath();
-        ctx.ellipse(5.0 * s * dir, -1.6 * s, 3.0 * s, 1.8 * s, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#fbbf24';
-        ctx.beginPath();
-        ctx.arc(5.4 * s * dir, -1.6 * s, 1.3 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'opm_tatsumaki_curls': {
-      // Glowing emerald-green curled esper bob floating around her face
-      ctx.fillStyle = isFlash ? '#fff' : '#22c55e';
-      ctx.strokeStyle = '#070a12';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-10 * s * dir, -4 * s);
-      ctx.quadraticCurveTo(-15 * s * dir, 4 * s, -9 * s * dir, 8 * s);
-      ctx.quadraticCurveTo(-3 * s * dir, -2 * s, 9 * s * dir, -4 * s);
-      ctx.quadraticCurveTo(0, -15 * s, -10 * s * dir, -4 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
-
-    case 'opm_garou_hair': {
-      // Twin swept-back wolf-horn hair spikes (silver -> cosmic black-blue)
-      const isCosmic = f.evolutionStage >= 2;
-      ctx.fillStyle = isFlash ? '#fff' : isCosmic ? '#0f172a' : '#e2e8f0';
-      ctx.strokeStyle = isCosmic ? '#38bdf8' : '#070a12';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-8 * s * dir, -4 * s);
-      ctx.lineTo(-17 * s * dir, -16 * s);
-      ctx.lineTo(-4 * s * dir, -11 * s);
-      ctx.lineTo(-12 * s * dir, -20 * s);
-      ctx.lineTo(8 * s * dir, -6 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      if (isCosmic && !isFlash) {
-        ctx.fillStyle = '#38bdf8';
-        ctx.beginPath();
-        ctx.arc(-4 * s * dir, -8 * s, 1.2 * s, 0, Math.PI * 2);
-        ctx.arc(1 * s * dir, -10 * s, 1.0 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'jjk_gojo_blindfold': {
-      // Towering white spiky hair + crisp black blindfold (or blazing cyan Six Eyes when awakened/special!)
-      ctx.fillStyle = isFlash ? '#fff' : '#f8fafc';
-      ctx.strokeStyle = '#070a12';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-9 * s * dir, -5 * s);
-      ctx.lineTo(-8 * s * dir, -18 * s);
-      ctx.lineTo(-2 * s * dir, -14 * s);
-      ctx.lineTo(2 * s * dir, -20 * s);
-      ctx.lineTo(7 * s * dir, -14 * s);
-      ctx.lineTo(9 * s * dir, -5 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      const showSixEyes = f.evolutionStage >= 1 || f.action === 'special_windup' || f.action === 'special_active';
-      if (!showSixEyes) {
-        ctx.fillStyle = isFlash ? '#fff' : '#09090b';
-        ctx.strokeStyle = '#070a12';
-        ctx.lineWidth = 1.3;
-        ctx.beginPath();
-        ctx.roundRect(-8.5 * s, -5.2 * s, 17.5 * s, 5.4 * s, 2 * s);
-        ctx.fill();
-        ctx.stroke();
-      } else if (!isFlash) {
-        ctx.fillStyle = '#38bdf8';
-        ctx.beginPath();
-        ctx.arc(5.2 * s * dir, -1.6 * s, 2.2 * s, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(5.2 * s * dir, -1.6 * s, 0.9 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'jjk_sukuna_marks': {
-      // Swept-back salmon-pink hair + black cursed markings + second pair of glowing crimson eyes!
-      ctx.fillStyle = isFlash ? '#fff' : '#fb7185';
-      ctx.strokeStyle = '#070a12';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-9 * s * dir, -4 * s);
-      ctx.lineTo(-12 * s * dir, -14 * s);
-      ctx.lineTo(-3 * s * dir, -12 * s);
-      ctx.lineTo(2 * s * dir, -16 * s);
-      ctx.lineTo(9 * s * dir, -5 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      if (!isFlash) {
-        ctx.strokeStyle = '#09090b';
-        ctx.lineWidth = 1.5 * s;
-        ctx.beginPath();
-        ctx.moveTo(2 * s * dir, -6 * s);
-        ctx.lineTo(6 * s * dir, -6 * s);
-        ctx.moveTo(1 * s * dir, 2 * s);
-        ctx.lineTo(4 * s * dir, 5 * s);
-        ctx.stroke();
-        // Second eye underneath main eye
-        ctx.fillStyle = '#ef4444';
-        ctx.beginPath();
-        ctx.ellipse(5.2 * s * dir, 1.3 * s, 2.0 * s, 1.0 * s, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'jjk_yuji_spiky': {
-      // Spiky salmon-pink hair with dark undercut
-      ctx.fillStyle = isFlash ? '#fff' : '#fda4af';
-      ctx.strokeStyle = '#070a12';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(-9 * s * dir, -4 * s);
-      ctx.lineTo(-8 * s * dir, -14 * s);
-      ctx.lineTo(-1 * s * dir, -11 * s);
-      ctx.lineTo(4 * s * dir, -15 * s);
-      ctx.lineTo(9 * s * dir, -5 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
-
-    case 'jjk_megumi_spiky': {
-      // Wild sea-urchin dark indigo spikes
-      ctx.fillStyle = isFlash ? '#fff' : '#1e1b4b';
-      ctx.strokeStyle = '#070a12';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-9 * s * dir, -3 * s);
-      ctx.lineTo(-14 * s * dir, -14 * s);
-      ctx.lineTo(-6 * s * dir, -11 * s);
-      ctx.lineTo(-2 * s * dir, -19 * s);
-      ctx.lineTo(4 * s * dir, -12 * s);
-      ctx.lineTo(10 * s * dir, -15 * s);
-      ctx.lineTo(9 * s * dir, -4 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
 
     default:
+      drawNewHeadgear(ctx, f, s, dir, isFlash);
       break;
   }
 
@@ -5745,8 +3411,7 @@ function renderDetailedWeapon(
   const glow = def.glowColor;
 
   switch (def.weaponType) {
-    case 'katana':
-    case 'sento_katana': {
+    case 'katana': {
       // Wrapped tsuka grip + sculpted tsuba + curved two-tone hamon blade
       ctx.strokeStyle = '#18181b';
       ctx.lineWidth = 3.8 * s;
@@ -5763,8 +3428,8 @@ function renderDetailedWeapon(
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = def.weaponType === 'sento_katana' && !isFlash ? '#c084fc' : blade;
-      ctx.strokeStyle = def.weaponType === 'sento_katana' ? '#a855f7' : '#090c14';
+      ctx.fillStyle = blade;
+      ctx.strokeStyle = '#090c14';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(1.5 * s, -2.6 * s);
@@ -5785,214 +3450,6 @@ function renderDetailedWeapon(
       break;
     }
 
-    case 'wind_sword': {
-      ctx.strokeStyle = '#18181b';
-      ctx.lineWidth = 3.8 * s;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-9 * s, 0);
-      ctx.lineTo(0, 0);
-      ctx.stroke();
-      ctx.fillStyle = '#e2e8f0';
-      ctx.beginPath();
-      ctx.ellipse(0.5 * s, 0, 2 * s, 6.2 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = isFlash ? '#fff' : '#67e8f9';
-      ctx.strokeStyle = '#0ea5e9';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(2 * s, -3 * s);
-      ctx.lineTo(40 * s, -2 * s);
-      ctx.lineTo(48 * s, 0);
-      ctx.lineTo(40 * s, 2.5 * s);
-      ctx.lineTo(2 * s, 3 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
-
-    case 'machete': {
-      ctx.strokeStyle = '#451a03';
-      ctx.lineWidth = 4.6 * s;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-9 * s, 0);
-      ctx.lineTo(0, 0);
-      ctx.stroke();
-      ctx.fillStyle = isFlash ? '#fff' : '#cbd5e1';
-      ctx.strokeStyle = '#090c14';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(0, -3.5 * s);
-      ctx.lineTo(36 * s, -5 * s);
-      ctx.lineTo(44 * s, -1 * s);
-      ctx.lineTo(38 * s, 4.5 * s);
-      ctx.lineTo(0, 3.2 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      if (!isFlash) {
-        ctx.fillStyle = '#b91c1c';
-        ctx.beginPath();
-        ctx.ellipse(32 * s, -1 * s, 6.5 * s, 1.8 * s, -0.1, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'razor_glove': {
-      ctx.fillStyle = '#78350f';
-      ctx.strokeStyle = '#090c14';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.ellipse(1 * s, 0, 5.2 * s, 4.8 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.strokeStyle = isFlash ? '#fff' : '#e2e8f0';
-      ctx.lineWidth = 2 * s;
-      ctx.lineCap = 'round';
-      for (let k = -1.5; k <= 1.5; k += 1) {
-        ctx.beginPath();
-        ctx.moveTo(5 * s, k * 2.8 * s);
-        ctx.quadraticCurveTo(16 * s, k * 3.8 * s - 2 * s, 25 * s, k * 4.5 * s);
-        ctx.stroke();
-      }
-      break;
-    }
-
-    case 'dual_revolvers': {
-      const drawGun = () => {
-        ctx.fillStyle = isFlash ? '#fff' : '#475569';
-        ctx.strokeStyle = '#090c14';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(-3 * s, -4 * s);
-        ctx.lineTo(15 * s, -3.8 * s);
-        ctx.lineTo(15 * s, -0.5 * s);
-        ctx.lineTo(3 * s, -0.2 * s);
-        ctx.lineTo(1 * s, 5 * s);
-        ctx.lineTo(-4.5 * s, 5.2 * s);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      };
-      drawGun();
-      ctx.restore();
-      ctx.save();
-      ctx.translate(handL.x, handL.y);
-      ctx.scale(f.facing, 1);
-      drawGun();
-      break;
-    }
-
-    case 'tri_staff': {
-      ctx.strokeStyle = '#090c14';
-      ctx.lineWidth = 5.5 * s;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-22 * s, 0);
-      ctx.lineTo(38 * s, 0);
-      ctx.stroke();
-      ctx.strokeStyle = isFlash ? '#fff' : '#10b981';
-      ctx.lineWidth = 3 * s;
-      ctx.stroke();
-      ctx.fillStyle = '#34d399';
-      ctx.beginPath();
-      ctx.arc(38 * s, 0, 4.2 * s, 0, Math.PI * 2);
-      ctx.arc(-22 * s, 0, 4.2 * s, 0, Math.PI * 2);
-      ctx.fill();
-      break;
-    }
-
-    case 'hellfire_chain': {
-      ctx.strokeStyle = isFlash ? '#fff' : '#fb923c';
-      ctx.lineWidth = 3 * s;
-      ctx.setLineDash([4 * s, 2 * s]);
-      ctx.beginPath();
-      ctx.moveTo(-6 * s, 0);
-      ctx.lineTo(26 * s, 4 * s);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath();
-      ctx.moveTo(24 * s, 0);
-      ctx.lineTo(36 * s, 4 * s);
-      ctx.lineTo(24 * s, 8 * s);
-      ctx.closePath();
-      ctx.fill();
-      break;
-    }
-
-    case 'soul_bracers':
-    case 'shadow_fists': {
-      ctx.fillStyle = isFlash ? '#fff' : glow;
-      ctx.strokeStyle = '#090c14';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.arc(4 * s, 0, 6.2 * s, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-      ctx.save();
-      ctx.translate(handL.x, handL.y);
-      ctx.fillStyle = isFlash ? '#fff' : glow;
-      ctx.beginPath();
-      ctx.arc(0, 0, 5.4 * s, 0, Math.PI * 2);
-      ctx.fill();
-      break;
-    }
-
-    case 'banshee_orbs':
-    case 'bone_amulet': {
-      ctx.fillStyle = isFlash ? '#fff' : glow;
-      ctx.strokeStyle = blade;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(7 * s, -2 * s, 6.5 * s, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
-
-    case 'shadow_sickle': {
-      ctx.strokeStyle = '#090c14';
-      ctx.lineWidth = 3.8 * s;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-6 * s, 0);
-      ctx.lineTo(10 * s, 0);
-      ctx.stroke();
-      ctx.fillStyle = isFlash ? '#fff' : '#94a3b8';
-      ctx.strokeStyle = '#6366f1';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(10 * s, -2 * s);
-      ctx.quadraticCurveTo(26 * s, -12 * s, 28 * s, 12 * s);
-      ctx.quadraticCurveTo(18 * s, 0, 10 * s, 2 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
-
-    case 'cyber_knives': {
-      ctx.fillStyle = isFlash ? '#fff' : '#cbd5e1';
-      ctx.strokeStyle = '#ef4444';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-2 * s, -2 * s);
-      ctx.lineTo(24 * s, -4 * s);
-      ctx.lineTo(30 * s, 0);
-      ctx.lineTo(22 * s, 3 * s);
-      ctx.lineTo(-2 * s, 2 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
-
-    case 'shortsword':
     case 'greatsword': {
       const len = def.weaponType === 'greatsword' ? 50 : 29;
       const w = def.weaponType === 'greatsword' ? 4.4 : 2.6;
@@ -6031,65 +3488,6 @@ function renderDetailedWeapon(
         ctx.lineTo((len - 4) * s, 0);
         ctx.stroke();
       }
-      break;
-    }
-
-    case 'pitchfork': {
-      ctx.strokeStyle = '#78350f';
-      ctx.lineWidth = 3.6 * s;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-14 * s, 0);
-      ctx.lineTo(28 * s, 0);
-      ctx.stroke();
-      ctx.strokeStyle = isFlash ? '#fff' : '#cbd5e1';
-      ctx.lineWidth = 2 * s;
-      ctx.beginPath();
-      ctx.moveTo(28 * s, -6 * s);
-      ctx.lineTo(40 * s, -6 * s);
-      ctx.moveTo(28 * s, 0);
-      ctx.lineTo(42 * s, 0);
-      ctx.moveTo(28 * s, 6 * s);
-      ctx.lineTo(40 * s, 6 * s);
-      ctx.moveTo(28 * s, -6 * s);
-      ctx.lineTo(28 * s, 6 * s);
-      ctx.stroke();
-      break;
-    }
-
-    case 'club': {
-      ctx.fillStyle = isFlash ? '#fff' : '#78350f';
-      ctx.strokeStyle = '#090c14';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(-6 * s, -2 * s);
-      ctx.quadraticCurveTo(10 * s, -4.5 * s, 24 * s, -5.5 * s);
-      ctx.quadraticCurveTo(27 * s, 0, 25 * s, 5.5 * s);
-      ctx.quadraticCurveTo(10 * s, 4.5 * s, -6 * s, 2 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
-
-    case 'spear': {
-      ctx.strokeStyle = '#78350f';
-      ctx.lineWidth = 4 * s;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-18 * s, 0);
-      ctx.lineTo(38 * s, 0);
-      ctx.stroke();
-      ctx.fillStyle = blade;
-      ctx.strokeStyle = '#090c14';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(38 * s, -5 * s);
-      ctx.lineTo(54 * s, 0);
-      ctx.lineTo(38 * s, 5 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
       break;
     }
 
@@ -6140,9 +3538,8 @@ function renderDetailedWeapon(
       break;
     }
 
-    case 'staff':
-    case 'wand': {
-      const top = def.weaponType === 'wand' ? 22 : 34;
+    case 'staff': {
+      const top = 34;
       ctx.strokeStyle = '#090c14';
       ctx.lineWidth = 5 * s;
       ctx.lineCap = 'round';
@@ -6155,62 +3552,12 @@ function renderDetailedWeapon(
       ctx.stroke();
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc((top + 2) * s, -16 * s, (def.weaponType === 'wand' ? 5.2 : 7.8) * s, 0, Math.PI * 2);
+      ctx.arc((top + 2) * s, -16 * s, (7.8) * s, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
       ctx.arc((top + 2) * s, -16 * s, 3 * s, 0, Math.PI * 2);
       ctx.fill();
-      break;
-    }
-
-    case 'tome': {
-      ctx.fillStyle = isFlash ? '#fff' : def.secondaryColor;
-      ctx.strokeStyle = glow;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(-4 * s, -9 * s, 16 * s, 18 * s, 2.5 * s);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(4 * s, 0, 3.8 * s, 0, Math.PI * 2);
-      ctx.fill();
-      break;
-    }
-
-    case 'bow': {
-      const drawPull = f.action === 'basic_windup' || f.action === 'special_windup' ? -6 * s : 0;
-      ctx.strokeStyle = isFlash ? '#fff' : '#92400e';
-      ctx.lineWidth = 3.2 * s;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(4 * s, 0, 17 * s, -1.15, 1.15);
-      ctx.stroke();
-      ctx.strokeStyle = '#e2e8f0';
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.moveTo(11 * s, -15 * s);
-      ctx.lineTo(11 * s + drawPull, 0);
-      ctx.lineTo(11 * s, 15 * s);
-      ctx.stroke();
-      break;
-    }
-
-    case 'crossbow': {
-      ctx.strokeStyle = isFlash ? '#fff' : '#78350f';
-      ctx.lineWidth = 4.6 * s;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-6 * s, 0);
-      ctx.lineTo(19 * s, 0);
-      ctx.stroke();
-      ctx.strokeStyle = '#cbd5e1';
-      ctx.lineWidth = 2.6 * s;
-      ctx.beginPath();
-      ctx.moveTo(15 * s, -13 * s);
-      ctx.quadraticCurveTo(22 * s, 0, 15 * s, 13 * s);
-      ctx.stroke();
       break;
     }
 
@@ -6360,8 +3707,7 @@ function renderDetailedWeapon(
       break;
     }
 
-    case 'claws':
-    case 'acid_claws': {
+    case 'claws': {
       ctx.strokeStyle = '#090c14';
       ctx.lineWidth = 3.6 * s;
       ctx.lineCap = 'round';
@@ -6378,8 +3724,6 @@ function renderDetailedWeapon(
       }
       break;
     }
-
-    case 'fangs':
     case 'breath_maw': {
       ctx.fillStyle = isFlash ? '#fff' : glow;
       ctx.strokeStyle = '#090c14';
@@ -6426,44 +3770,6 @@ function renderDetailedWeapon(
       break;
     }
 
-    case 'kunai_katana': {
-      ctx.strokeStyle = '#090c14';
-      ctx.lineWidth = 3.6 * s;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-10 * s, 0);
-      ctx.lineTo(0, 0);
-      ctx.stroke();
-      ctx.fillStyle = '#eab308';
-      ctx.beginPath();
-      ctx.ellipse(0.5 * s, 0, 1.8 * s, 5.5 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = isFlash ? '#fff' : '#e2e8f0';
-      ctx.strokeStyle = '#090c14';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(1.5 * s, -2.6 * s);
-      ctx.quadraticCurveTo(22 * s, -4.5 * s, 42 * s, -6 * s);
-      ctx.lineTo(37 * s, 0.5 * s);
-      ctx.quadraticCurveTo(18 * s, 1 * s, 1.5 * s, 1.5 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-      ctx.save();
-      ctx.translate(handL.x, handL.y);
-      ctx.fillStyle = isFlash ? '#fff' : '#f97316';
-      ctx.strokeStyle = '#090c14';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(0, -3.5 * s);
-      ctx.lineTo(14 * s * f.facing, 0);
-      ctx.lineTo(0, 3.5 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
 
     case 'ice_blade': {
       ctx.fillStyle = isFlash ? '#fff' : '#38bdf8';
@@ -6501,111 +3807,6 @@ function renderDetailedWeapon(
       break;
     }
 
-    case 'dragon_fists': {
-      ctx.fillStyle = isFlash ? '#fff' : '#dc2626';
-      ctx.strokeStyle = '#fb923c';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(-5 * s, -5.5 * s, 14 * s, 11 * s, 3.5 * s);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-      ctx.save();
-      ctx.translate(handL.x, handL.y);
-      ctx.fillStyle = isFlash ? '#fff' : '#fb923c';
-      ctx.beginPath();
-      ctx.arc(0, 0, 5.2 * s, 0, Math.PI * 2);
-      ctx.fill();
-      break;
-    }
-
-    case 'wrath_hammer': {
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 5.8 * s;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-14 * s, 0);
-      ctx.lineTo(36 * s, 0);
-      ctx.stroke();
-      ctx.fillStyle = isFlash ? '#fff' : '#475569';
-      ctx.strokeStyle = '#090c14';
-      ctx.lineWidth = 2.0;
-      ctx.beginPath();
-      ctx.moveTo(27 * s, -17 * s);
-      ctx.lineTo(45 * s, -17 * s);
-      ctx.lineTo(47 * s, -13 * s);
-      ctx.lineTo(47 * s, 13 * s);
-      ctx.lineTo(45 * s, 17 * s);
-      ctx.lineTo(27 * s, 17 * s);
-      ctx.lineTo(25 * s, 13 * s);
-      ctx.lineTo(25 * s, -13 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      if (!isFlash) {
-        ctx.fillStyle = '#991b1b';
-        ctx.beginPath();
-        ctx.ellipse(36 * s, 0, 5.2 * s, 9.5 * s, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#22c55e';
-        ctx.beginPath();
-        ctx.arc(36 * s, 0, 3.6 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'butcher_cleaver': {
-      ctx.strokeStyle = '#3f2e21';
-      ctx.lineWidth = 4.2 * s;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-8 * s, 0);
-      ctx.lineTo(6 * s, 0);
-      ctx.stroke();
-      ctx.fillStyle = isFlash ? '#fff' : '#94a3b8';
-      ctx.strokeStyle = '#1e293b';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(5 * s, -3 * s);
-      ctx.lineTo(36 * s, -6 * s);
-      ctx.quadraticCurveTo(38 * s, 4 * s, 31 * s, 11 * s);
-      ctx.lineTo(6 * s, 7 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      if (!isFlash) {
-        ctx.fillStyle = 'rgba(153, 27, 27, 0.85)';
-        ctx.beginPath();
-        ctx.ellipse(24 * s, 4 * s, 8 * s, 3.2 * s, -0.1, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'bone_saw': {
-      ctx.strokeStyle = '#27272a';
-      ctx.lineWidth = 3.8 * s;
-      ctx.beginPath();
-      ctx.moveTo(-8 * s, 0);
-      ctx.lineTo(4 * s, 0);
-      ctx.stroke();
-      ctx.fillStyle = isFlash ? '#fff' : '#cbd5e1';
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(4 * s, -2 * s);
-      ctx.lineTo(38 * s, -3.5 * s);
-      for (let st = 36; st >= 6; st -= 5) {
-        ctx.lineTo(st * s, 3.5 * s);
-        ctx.lineTo((st - 2.5) * s, 0.5 * s);
-      }
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
-
     case 'sewing_shears': {
       ctx.fillStyle = isFlash ? '#fff' : '#94a3b8';
       ctx.strokeStyle = '#1e293b';
@@ -6618,43 +3819,6 @@ function renderDetailedWeapon(
       ctx.lineTo(0, 2 * s);
       ctx.closePath();
       ctx.fill();
-      ctx.stroke();
-      break;
-    }
-
-    case 'rib_scythe': {
-      ctx.strokeStyle = '#44403c';
-      ctx.lineWidth = 3.8 * s;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-14 * s, 0);
-      ctx.lineTo(34 * s, 0);
-      ctx.stroke();
-      ctx.fillStyle = isFlash ? '#fff' : '#e7e5e4';
-      ctx.strokeStyle = '#292524';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(30 * s, -2 * s);
-      ctx.quadraticCurveTo(44 * s, 14 * s, 16 * s, 26 * s);
-      ctx.quadraticCurveTo(28 * s, 12 * s, 24 * s, 1 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
-
-    case 'anchor_hook': {
-      ctx.strokeStyle = '#292524';
-      ctx.lineWidth = 4.2 * s;
-      ctx.beginPath();
-      ctx.moveTo(-10 * s, 0);
-      ctx.lineTo(32 * s, 0);
-      ctx.stroke();
-      ctx.strokeStyle = isFlash ? '#fff' : '#64748b';
-      ctx.lineWidth = 3.6 * s;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(32 * s, 0, 11 * s, -1.8, 1.8);
       ctx.stroke();
       break;
     }
@@ -6683,22 +3847,6 @@ function renderDetailedWeapon(
       break;
     }
 
-    case 'mire_claws':
-    case 'mirror_shard': {
-      ctx.fillStyle = isFlash ? '#fff' : def.weaponType === 'mirror_shard' ? '#cbd5e1' : glow;
-      ctx.strokeStyle = '#18181b';
-      ctx.lineWidth = 1.3;
-      for (let c = -1; c <= 1; c++) {
-        ctx.beginPath();
-        ctx.moveTo(0, c * 2.8 * s);
-        ctx.lineTo((26 - Math.abs(c) * 4) * s, c * 4.2 * s);
-        ctx.lineTo(4 * s, c * 1.2 * s);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      }
-      break;
-    }
 
     case 'eldritch_maw': {
       ctx.fillStyle = isFlash ? '#fff' : '#180308';
@@ -6711,465 +3859,9 @@ function renderDetailedWeapon(
       break;
     }
 
-    case 'ki_fists': {
-      const charging = f.action === 'special_windup' || f.action === 'special_active' || f.action === 'basic_active';
-      const orbR = (charging ? 8.5 : 4.2) * s;
-      const drawKiHand = () => {
-        ctx.globalAlpha = charging ? 0.52 : 0.25;
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(2 * s, 0, orbR * 1.45, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = charging ? 0.92 : 0.45;
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(2 * s, 0, orbR * 0.55, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 1;
-      };
-      drawKiHand();
-      ctx.restore();
-      ctx.save();
-      ctx.translate(handL.x, handL.y);
-      drawKiHand();
+    default:
+      drawNewWeapon(ctx, f, s, isFlash);
       break;
-    }
-
-    case 'z_sword': {
-      ctx.strokeStyle = '#78350f';
-      ctx.lineWidth = 3.8 * s;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-10 * s, 0);
-      ctx.lineTo(0, 0);
-      ctx.stroke();
-      ctx.fillStyle = '#facc15';
-      ctx.strokeStyle = '#090c14';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.roundRect(-1 * s, -6.5 * s, 3 * s, 13 * s, 1 * s);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = isFlash ? '#fff' : '#e2e8f0';
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(2 * s, -3.2 * s);
-      ctx.lineTo(34 * s, -3.8 * s);
-      ctx.lineTo(42 * s, 0);
-      ctx.lineTo(34 * s, 3.8 * s);
-      ctx.lineTo(2 * s, 3.2 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
-
-    case 'spirit_sword': {
-      const activeBlade = f.action === 'basic_active' || f.action === 'special_windup' || f.action === 'special_active';
-      const bladeLen = (activeBlade ? 54 : 26) * s;
-      ctx.globalAlpha = activeBlade ? 0.48 : 0.3;
-      ctx.fillStyle = '#38bdf8';
-      ctx.beginPath();
-      ctx.moveTo(-2 * s, -5 * s);
-      ctx.lineTo(bladeLen, 0);
-      ctx.lineTo(-2 * s, 5 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.globalAlpha = 0.94;
-      ctx.fillStyle = '#e0f2fe';
-      ctx.beginPath();
-      ctx.moveTo(0, -2.2 * s);
-      ctx.lineTo(bladeLen * 0.92, 0);
-      ctx.lineTo(0, 2.2 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.globalAlpha = 1;
-      break;
-    }
-
-    case 'bio_claws': {
-      const glowActive = f.action === 'basic_active' || f.action === 'special_active';
-      ctx.fillStyle = isFlash ? '#fff' : glow;
-      ctx.globalAlpha = glowActive ? 0.65 : 0.3;
-      ctx.beginPath();
-      ctx.arc(3 * s, 0, (glowActive ? 7.5 : 4.2) * s, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-      break;
-    }
-
-    case 'frieza_tail': {
-      const active = f.action === 'basic_active' || f.action === 'special_active';
-      ctx.strokeStyle = isFlash ? '#fff' : '#a855f7';
-      ctx.lineWidth = (active ? 4.2 : 2.8) * s;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-2 * s, 0);
-      ctx.quadraticCurveTo(14 * s, -8 * s, 28 * s, 2 * s);
-      ctx.stroke();
-      ctx.fillStyle = isFlash ? '#fff' : '#f472b6';
-      ctx.beginPath();
-      ctx.arc(28 * s, 2 * s, 4.2 * s, 0, Math.PI * 2);
-      ctx.fill();
-      break;
-    }
-
-    case 'bio_stinger': {
-      ctx.fillStyle = isFlash ? '#fff' : '#166534';
-      ctx.strokeStyle = '#4ade80';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-2 * s, -3 * s);
-      ctx.lineTo(24 * s, -1.5 * s);
-      ctx.lineTo(31 * s, 0);
-      ctx.lineTo(24 * s, 1.5 * s);
-      ctx.lineTo(-2 * s, 3 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
-
-    case 'majin_limbs': {
-      const active = f.action === 'basic_active' || f.action === 'special_active';
-      const drawMajinFist = () => {
-        ctx.fillStyle = isFlash ? '#fff' : '#f472b6';
-        ctx.strokeStyle = '#9d174d';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.ellipse(active ? 8 * s : 2 * s, 0, (active ? 11 : 6.2) * s, 5.2 * s, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      };
-      drawMajinFist();
-      ctx.restore();
-      ctx.save();
-      ctx.translate(handL.x, handL.y);
-      drawMajinFist();
-      break;
-    }
-
-    case 'namek_stretch': {
-      const active = f.action === 'basic_active' || f.action === 'special_active';
-      const drawNamekArm = () => {
-        ctx.fillStyle = isFlash ? '#fff' : '#4ade80';
-        ctx.strokeStyle = '#14532d';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.roundRect(-2 * s, -3.5 * s, (active ? 22 : 9) * s, 7 * s, 3 * s);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#fde047';
-        ctx.beginPath();
-        ctx.arc((active ? 18 : 5) * s, 0, 3.2 * s, 0, Math.PI * 2);
-        ctx.fill();
-      };
-      drawNamekArm();
-      ctx.restore();
-      ctx.save();
-      ctx.translate(handL.x, handL.y);
-      drawNamekArm();
-      break;
-    }
-
-    case 'broly_gauntlets': {
-      const active = f.action === 'basic_active' || f.action === 'special_active';
-      const drawBrolyFist = () => {
-        ctx.fillStyle = isFlash ? '#fff' : '#22c55e';
-        ctx.strokeStyle = '#facc15';
-        ctx.lineWidth = 2.0;
-        ctx.beginPath();
-        ctx.roundRect(-4 * s, -6.5 * s, 14 * s, 13 * s, 4 * s);
-        ctx.fill();
-        ctx.stroke();
-        ctx.globalAlpha = active ? 0.62 : 0.34;
-        ctx.fillStyle = '#86efac';
-        ctx.beginPath();
-        ctx.arc(3 * s, 0, (active ? 11 : 7) * s, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 1;
-      };
-      drawBrolyFist();
-      ctx.restore();
-      ctx.save();
-      ctx.translate(handL.x, handL.y);
-      drawBrolyFist();
-      break;
-    }
-
-    case 'fusion_aura': {
-      const active = f.action === 'basic_active' || f.action === 'special_active';
-      const drawFusionOrb = () => {
-        ctx.globalAlpha = active ? 0.56 : 0.32;
-        ctx.fillStyle = '#38bdf8';
-        ctx.beginPath();
-        ctx.arc(2 * s, 0, (active ? 12 : 7.5) * s, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 0.9;
-        ctx.fillStyle = '#facc15';
-        ctx.beginPath();
-        ctx.arc(2 * s, 0, (active ? 5.2 : 3.2) * s, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 1;
-      };
-      drawFusionOrb();
-      ctx.restore();
-      ctx.save();
-      ctx.translate(handL.x, handL.y);
-      drawFusionOrb();
-      break;
-    }
-
-    // ==================== 16 ICONIC ANIME WEAPONS ====================
-    case 'gum_fists': {
-      const active = f.action === 'basic_active' || f.action === 'special_active';
-      const isGear5 = f.evolutionStage >= 2;
-      const drawGum = () => {
-        ctx.fillStyle = isFlash ? '#fff' : isGear5 ? '#f8fafc' : '#18181b';
-        ctx.strokeStyle = isGear5 ? '#facc15' : '#070a12';
-        ctx.lineWidth = 1.9;
-        ctx.beginPath();
-        ctx.arc(active ? 9 * s : 2 * s, 0, (active ? 8.5 : 5.2) * s, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      };
-      drawGum();
-      ctx.restore();
-      ctx.save();
-      ctx.translate(handL.x, handL.y);
-      drawGum();
-      break;
-    }
-
-    case 'three_swords': {
-      const drawZoroKatana = (len: number, tint: string) => {
-        ctx.strokeStyle = '#070a12';
-        ctx.lineWidth = 3.2 * s;
-        ctx.beginPath();
-        ctx.moveTo(-6 * s, 0);
-        ctx.lineTo(len * s, -2 * s);
-        ctx.stroke();
-        ctx.strokeStyle = isFlash ? '#fff' : tint;
-        ctx.lineWidth = 1.8 * s;
-        ctx.stroke();
-      };
-      drawZoroKatana(32, '#86efac');
-      ctx.restore();
-      ctx.save();
-      ctx.translate(handL.x, handL.y);
-      ctx.rotate(ang * 0.6);
-      drawZoroKatana(28, '#4ade80');
-      ctx.restore();
-      ctx.save();
-      ctx.translate(f.nodes[NODE_HEAD].x + f.facing * 7 * s, f.nodes[NODE_HEAD].y + 4 * s);
-      ctx.rotate(f.facing > 0 ? -0.18 : Math.PI + 0.18);
-      drawZoroKatana(26, '#f8fafc');
-      break;
-    }
-
-    case 'diable_legs': {
-      const active = f.action === 'basic_active' || f.action === 'special_active';
-      const isIfrit = f.evolutionStage >= 2;
-      const flameCol = isIfrit ? '#38bdf8' : '#fb923c';
-      const foot = f.nodes[NODE_FOOT_R];
-      ctx.restore();
-      ctx.save();
-      ctx.translate(foot.x, foot.y);
-      ctx.globalAlpha = active ? 0.85 : 0.45;
-      ctx.fillStyle = isFlash ? '#fff' : flameCol;
-      ctx.beginPath();
-      ctx.ellipse(0, -2 * s, (active ? 11 : 7) * s, (active ? 9 : 6) * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-      break;
-    }
-
-    case 'hassaikai_kanabo': {
-      ctx.strokeStyle = '#070a12';
-      ctx.lineWidth = 5.5 * s;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-8 * s, 0);
-      ctx.lineTo(36 * s, 0);
-      ctx.stroke();
-      ctx.fillStyle = isFlash ? '#fff' : '#312e81';
-      ctx.strokeStyle = '#070a12';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(8 * s, -3 * s);
-      ctx.lineTo(38 * s, -6.5 * s);
-      ctx.lineTo(38 * s, 6.5 * s);
-      ctx.lineTo(8 * s, 3 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#c084fc';
-      for (const sx of [16, 24, 32]) {
-        ctx.beginPath();
-        ctx.arc(sx * s, -6 * s, 1.8 * s, 0, Math.PI * 2);
-        ctx.arc(sx * s, 6 * s, 1.8 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      break;
-    }
-
-    case 'chainsaw_arms': {
-      const drawSaw = () => {
-        ctx.fillStyle = isFlash ? '#fff' : '#cbd5e1';
-        ctx.strokeStyle = '#070a12';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.roundRect(-2 * s, -4.2 * s, 26 * s, 8.4 * s, 3 * s);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#dc2626';
-        for (let t = 4; t <= 22; t += 4) {
-          ctx.beginPath();
-          ctx.moveTo(t * s, -4.2 * s);
-          ctx.lineTo((t + 2) * s, -7.0 * s);
-          ctx.lineTo((t + 3.5) * s, -4.2 * s);
-          ctx.fill();
-        }
-      };
-      drawSaw();
-      ctx.restore();
-      ctx.save();
-      ctx.translate(handL.x, handL.y);
-      ctx.rotate(ang);
-      drawSaw();
-      break;
-    }
-
-    case 'control_chains':
-    case 'limitless_orbs':
-    case 'psychic_orbs': {
-      const col = def.weaponType === 'control_chains' ? '#f43f5e' : def.weaponType === 'limitless_orbs' ? '#38bdf8' : '#4ade80';
-      const drawOrb = (c: string) => {
-        ctx.fillStyle = isFlash ? '#fff' : c;
-        ctx.strokeStyle = '#070a12';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.arc(5 * s, 0, 4.6 * s, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      };
-      drawOrb(col);
-      ctx.restore();
-      ctx.save();
-      ctx.translate(handL.x, handL.y);
-      drawOrb(def.weaponType === 'limitless_orbs' ? '#ef4444' : col);
-      break;
-    }
-
-    case 'blood_scythe': {
-      ctx.strokeStyle = '#7f1d1d';
-      ctx.lineWidth = 3.2 * s;
-      ctx.beginPath();
-      ctx.moveTo(-10 * s, 0);
-      ctx.lineTo(28 * s, 0);
-      ctx.stroke();
-      ctx.fillStyle = isFlash ? '#fff' : '#dc2626';
-      ctx.strokeStyle = '#070a12';
-      ctx.lineWidth = 1.7;
-      ctx.beginPath();
-      ctx.moveTo(26 * s, 0);
-      ctx.quadraticCurveTo(36 * s, -12 * s, 14 * s, -16 * s);
-      ctx.quadraticCurveTo(24 * s, -8 * s, 21 * s, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
-
-    case 'fox_curse_blade': {
-      ctx.strokeStyle = '#070a12';
-      ctx.lineWidth = 3.6 * s;
-      ctx.beginPath();
-      ctx.moveTo(-7 * s, 0);
-      ctx.lineTo(31 * s, -1.5 * s);
-      ctx.stroke();
-      ctx.strokeStyle = isFlash ? '#fff' : '#e2e8f0';
-      ctx.lineWidth = 2.0 * s;
-      ctx.stroke();
-      ctx.fillStyle = '#38bdf8';
-      ctx.beginPath();
-      ctx.arc(1 * s, 0, 2.2 * s, 0, Math.PI * 2);
-      ctx.fill();
-      break;
-    }
-
-    case 'red_gloves': {
-      const active = f.action === 'basic_active' || f.action === 'special_active';
-      const drawGlove = () => {
-        ctx.fillStyle = isFlash ? '#fff' : '#dc2626';
-        ctx.strokeStyle = '#070a12';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.arc(2 * s, 0, (active ? 6.5 : 4.8) * s, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      };
-      drawGlove();
-      ctx.restore();
-      ctx.save();
-      ctx.translate(handL.x, handL.y);
-      drawGlove();
-      break;
-    }
-
-    case 'incinerator_arms': {
-      const active = f.action === 'basic_active' || f.action === 'special_active';
-      const drawCannon = () => {
-        ctx.fillStyle = isFlash ? '#fff' : '#475569';
-        ctx.strokeStyle = '#070a12';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.roundRect(-3 * s, -4.5 * s, 12 * s, 9 * s, 2 * s);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = active ? '#fde047' : '#fb923c';
-        ctx.beginPath();
-        ctx.arc(8 * s, 0, (active ? 4.2 : 2.5) * s, 0, Math.PI * 2);
-        ctx.fill();
-      };
-      drawCannon();
-      ctx.restore();
-      ctx.save();
-      ctx.translate(handL.x, handL.y);
-      ctx.rotate(ang);
-      drawCannon();
-      break;
-    }
-
-    case 'cosmic_fists':
-    case 'cursed_fists':
-    case 'shrine_cleaver':
-    case 'shadow_shikigami': {
-      const active = f.action === 'basic_active' || f.action === 'special_active';
-      const auraC =
-        def.weaponType === 'cosmic_fists'
-          ? '#38bdf8'
-          : def.weaponType === 'cursed_fists'
-            ? '#e11d48'
-            : def.weaponType === 'shrine_cleaver'
-              ? '#ef4444'
-              : '#6366f1';
-      const drawAuraFist = () => {
-        ctx.globalAlpha = active ? 0.72 : 0.36;
-        ctx.fillStyle = isFlash ? '#fff' : auraC;
-        ctx.beginPath();
-        ctx.arc(2 * s, 0, (active ? 9.5 : 5.8) * s, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 1;
-      };
-      drawAuraFist();
-      ctx.restore();
-      ctx.save();
-      ctx.translate(handL.x, handL.y);
-      drawAuraFist();
-      break;
-    }
   }
 
   ctx.restore();

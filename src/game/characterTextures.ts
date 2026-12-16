@@ -477,71 +477,8 @@ function buildTextureCanvas(
       break;
     }
 
-    case 'ki_gi': {
-      // Heavy martial arts canvas cotton gi with crisp diagonal twill weave & energy edge sheen
-      g.fillStyle = primary;
-      g.fillRect(0, 0, size, size);
-      g.strokeStyle = shadeHexSimple(primary, 0.72);
-      g.lineWidth = 1.1;
-      for (let i = -size; i < size * 2; i += 6) {
-        g.beginPath();
-        g.moveTo(i, 0);
-        g.lineTo(i + size, size);
-        g.stroke();
-      }
-      g.strokeStyle = 'rgba(255,255,255,0.16)';
-      g.lineWidth = 0.8;
-      for (let y = 8; y < size; y += 16) {
-        g.beginPath();
-        g.moveTo(0, y);
-        g.quadraticCurveTo(32, y + 3, size, y);
-        g.stroke();
-      }
-      break;
-    }
 
-    case 'saiyan_armor': {
-      // Sculpted composite Saiyan battle-plate ribs & armored paneling
-      const sGrad = g.createLinearGradient(0, 0, 0, size);
-      sGrad.addColorStop(0, shadeHexSimple(primary, 1.12));
-      sGrad.addColorStop(0.5, primary);
-      sGrad.addColorStop(1, secondary);
-      g.fillStyle = sGrad;
-      g.fillRect(0, 0, size, size);
-      g.strokeStyle = 'rgba(15, 23, 42, 0.45)';
-      g.lineWidth = 1.6;
-      for (let y = 10; y < size; y += 14) {
-        g.beginPath();
-        g.moveTo(0, y);
-        g.lineTo(size, y);
-        g.stroke();
-      }
-      g.strokeStyle = 'rgba(250, 204, 21, 0.32)';
-      g.lineWidth = 1.0;
-      g.beginPath();
-      g.moveTo(size * 0.5, 0);
-      g.lineTo(size * 0.5, size);
-      g.stroke();
-      break;
-    }
 
-    case 'majin_flesh': {
-      // Elastic glossy Majin tissue with subtle pore dimples & crimson ki veins
-      const mGrad = g.createRadialGradient(32, 32, 4, 32, 32, 42);
-      mGrad.addColorStop(0, shadeHexSimple(primary, 1.14));
-      mGrad.addColorStop(1, secondary);
-      g.fillStyle = mGrad;
-      g.fillRect(0, 0, size, size);
-      g.fillStyle = 'rgba(131, 24, 67, 0.28)';
-      for (let p = 0; p < 10; p++) {
-        const px = hashNoise(p, 4, 31) * size;
-        const py = hashNoise(p, 9, 31) * size;
-        g.beginPath();
-        g.arc(px, py, 2.2, 0, Math.PI * 2);
-        g.fill();
-      }
-      break;
-    }
 
     case 'straw_weave': {
       g.fillStyle = primary;
@@ -598,20 +535,22 @@ function buildTextureCanvas(
       break;
     }
 
-    case 'nika_clouds': {
-      g.fillStyle = '#f8fafc';
-      g.fillRect(0, 0, size, size);
-      g.strokeStyle = 'rgba(203, 213, 225, 0.55)';
-      g.lineWidth = 1.8;
-      for (let c = 0; c < 4; c++) {
-        g.beginPath();
-        g.arc(16 + (c % 2) * 32, 16 + Math.floor(c / 2) * 32, 10, 0, Math.PI * 1.4);
-        g.stroke();
-      }
-      break;
-    }
   }
 
+  // Finishing pass shared by every material: soft top-left key light, bottom ambient occlusion and fine
+  // film grain so surfaces read as layered and lit rather than flat swatches.
+  const key = g.createLinearGradient(0, 0, size, size);
+  key.addColorStop(0, 'rgba(255,255,255,0.14)');
+  key.addColorStop(0.45, 'rgba(255,255,255,0)');
+  key.addColorStop(1, 'rgba(0,0,0,0.18)');
+  g.fillStyle = key;
+  g.fillRect(0, 0, size, size);
+  for (let i = 0; i < 90; i++) {
+    const nx = hashNoise(i, 3, 17) * size;
+    const ny = hashNoise(i, 7, 29) * size;
+    g.fillStyle = hashNoise(i, 11, 5) > 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.07)';
+    g.fillRect(nx, ny, 1, 1);
+  }
   return c;
 }
 
@@ -649,50 +588,42 @@ export function inferSurfaceTexture(
   isClothBody?: boolean,
   monsterBody?: string
 ): SurfaceTextureKind {
-  if (archetypeId === 'guest_freddy') return 'tattered_wool';
-  if (archetypeId === 'guest_jason' || archetypeId === 'mk_erronblack' || archetypeId === 'mk_johnnycage') {
-    return 'weathered_leather';
-  }
-  if (archetypeId === 'mk_reptile') return 'reptile_scales';
-  if (archetypeId === 'mk_noobsaibot' || archetypeId === 'reaper') return 'shadow_mist';
-  if (archetypeId === 'mk_scorpion_hellspawn') return 'magma_crust';
-  if (archetypeId === 'mk_subzero' || archetypeId === 'frost_mage' || archetypeId === 'frost_yeti') return 'cryo_crystal';
-  if (archetypeId === 'mk_shinnok' || archetypeId === 'necromancer' || archetypeId === 'ghoul') return 'necrotic_bone';
-  if (archetypeId === 'mk_shangtsung' || archetypeId === 'mk_kitana' || archetypeId === 'mk_sindel' || archetypeId === 'mk_jade' || archetypeId === 'mk_fujin' || archetypeId === 'mk_raiden') {
-    return 'royal_brocade';
-  }
-  if (archetypeId === 'mk_scorpion' || archetypeId === 'mk_kenshi' || archetypeId === 'assassin' || archetypeId === 'ronin' || archetypeId === 'mk_liukang') {
-    return 'ninja_weave';
-  }
-  if (archetypeId === 'mk_shaokahn' || archetypeId === 'paladin' || archetypeId === 'valkyrie' || archetypeId === 'crusader') {
-    return 'gold_filigree';
+  switch (archetypeId) {
+    case 'reaper':
+    case 'umbra':
+      return 'shadow_mist';
+    case 'frost_mage':
+    case 'rime':
+      return 'cryo_crystal';
+    case 'ronin':
+    case 'zephyra':
+      return 'ninja_weave';
+    case 'paladin':
+    case 'valkyrie':
+    case 'vharos':
+      return 'gold_filigree';
+    case 'harrow':
+    case 'barbarian':
+      return 'weathered_leather';
+    case 'executioner':
+    case 'warden':
+      return 'rusted_iron';
+    case 'seren':
+    case 'pyromancer':
+      return 'royal_brocade';
+    default:
+      break;
   }
   if (monsterBody === 'dragon' || monsterBody === 'hydra') return 'dragon_scales';
   if (monsterBody === 'magma') return 'magma_crust';
   if (monsterBody === 'golem') return 'chiseled_stone';
   if (monsterBody === 'werewolf' || monsterBody === 'minotaur') return 'weathered_leather';
+  if (monsterBody === 'winged_fiend') return 'chiseled_stone';
   if (archetypeId.startsWith('nm_')) {
-    if (archetypeId === 'nm_clockwork_fiend' || archetypeId === 'nm_bell_ringer' || archetypeId === 'nm_drowned_sailor') {
-      return 'rusted_iron';
-    }
-    if (archetypeId === 'nm_pale_butcher' || archetypeId === 'nm_skin_stealer' || archetypeId === 'nm_hungry_maw' || archetypeId === 'nm_flesh_weaver') {
-      return 'flayed_flesh';
-    }
-    if (archetypeId === 'nm_hollow_king' || archetypeId === 'nm_marrow_stalker' || archetypeId === 'nm_carrion_angel') {
-      return 'necrotic_bone';
-    }
+    if (archetypeId === 'nm_clockwork_fiend') return 'rusted_iron';
+    if (archetypeId === 'nm_hungry_maw' || archetypeId === 'nm_flesh_weaver') return 'flayed_flesh';
     return 'shadow_mist';
   }
-  if (archetypeId.startsWith('dbz_')) {
-    if (archetypeId === 'dbz_vegeta' || archetypeId === 'dbz_frieza') return 'saiyan_armor';
-    if (archetypeId === 'dbz_cell') return 'reptile_scales';
-    if (archetypeId === 'dbz_buu') return 'majin_flesh';
-    return 'ki_gi';
-  }
-  if (archetypeId === 'op_luffy') return 'straw_weave';
-  if (archetypeId === 'opm_genos') return 'cyborg_plating';
-  if (archetypeId === 'csm_power') return 'devil_hide';
-  if (archetypeId.startsWith('jjk_') || archetypeId === 'opm_tatsumaki' || archetypeId === 'csm_makima') return 'cursed_silk';
   if (category === 'heavy') return 'obsidian_plate';
   if (isClothBody) return 'ninja_weave';
   return 'damascus_steel';
