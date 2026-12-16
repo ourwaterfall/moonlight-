@@ -6,6 +6,7 @@ import {
   MONSTER_LIST,
   NEW_BLOOD_LIST,
   NIGHTMARE_LIST,
+  ELDRITCH_LIST,
   WARRIOR_LIST,
 } from '../game/archetypes';
 import { renderFullCharacter } from '../game/characterRenderer';
@@ -192,9 +193,11 @@ export const CharacterInfoModal: React.FC<Props> = ({
   const [viewMode, setViewMode] = useState<'codex' | 'effects'>('codex');
   const [animMode, setAnimMode] = useState<PreviewAnimMode>('combo');
   const [specialIdx, setSpecialIdx] = useState(0);
-  const [tab, setTab] = useState<'all' | 'new_blood' | 'nightmare' | 'warriors' | 'monsters'>(
+  const [tab, setTab] = useState<'all' | 'new_blood' | 'eldritch' | 'nightmare' | 'warriors' | 'monsters'>(
     ARCHETYPES[initialArchetypeId]?.isNewBlood
       ? 'new_blood'
+      : ARCHETYPES[initialArchetypeId]?.isEldritch
+        ? 'eldritch'
       : ARCHETYPES[initialArchetypeId]?.isNightmare
         ? 'nightmare'
         : 'all'
@@ -205,6 +208,8 @@ export const CharacterInfoModal: React.FC<Props> = ({
     const base =
       tab === 'new_blood'
         ? NEW_BLOOD_LIST
+        : tab === 'eldritch'
+          ? ELDRITCH_LIST
         : tab === 'nightmare'
           ? NIGHTMARE_LIST
           : tab === 'monsters'
@@ -247,7 +252,7 @@ export const CharacterInfoModal: React.FC<Props> = ({
               FIGHTER &amp; MONSTER CODEX
             </h2>
             <span className="font-mono-num text-xs text-stone-400 hidden sm:inline">
-              {NEW_BLOOD_LIST.length} New · {WARRIOR_LIST.length} War · {MONSTER_LIST.length} Mon · {NIGHTMARE_LIST.length} NM
+              {NEW_BLOOD_LIST.length} New · {ELDRITCH_LIST.length} Eld · {WARRIOR_LIST.length} War · {MONSTER_LIST.length} Mon · {NIGHTMARE_LIST.length} NM
             </span>
           </div>
 
@@ -372,6 +377,16 @@ export const CharacterInfoModal: React.FC<Props> = ({
                   </button>
                   <button
                     type="button"
+                    onClick={() => setTab('eldritch')}
+                    className={`px-2 py-1 text-[10px] font-semibold rounded-xs cursor-pointer whitespace-nowrap shrink-0 ${
+                      tab === 'eldritch' ? 'bg-fuchsia-600 text-white' : 'text-stone-400 hover:text-white'
+                    }`}
+                    title="Eldritch & Horror"
+                  >
+                    Eldritch ({ELDRITCH_LIST.length})
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setTab('nightmare')}
                     className={`px-2 py-1 text-[10px] font-semibold rounded-xs cursor-pointer whitespace-nowrap shrink-0 ${
                       tab === 'nightmare'
@@ -432,6 +447,8 @@ export const CharacterInfoModal: React.FC<Props> = ({
                             className={`text-[10px] font-mono-num px-1 rounded-xs ${
                               item.isNewBlood
                                 ? 'bg-violet-500/20 text-violet-300'
+                                : item.isEldritch
+                                  ? 'bg-fuchsia-500/20 text-fuchsia-300'
                                 : item.isNightmare
                                     ? 'bg-rose-500/20 text-rose-300'
                                       : item.isMonster
@@ -441,6 +458,8 @@ export const CharacterInfoModal: React.FC<Props> = ({
                           >
                             {item.isNewBlood
                               ? 'NEW'
+                              : item.isEldritch
+                                ? 'HORROR'
                                 : item.isNightmare
                                   ? 'NIGHTMARE'
                                     : item.isMonster
@@ -504,7 +523,9 @@ export const CharacterInfoModal: React.FC<Props> = ({
                         </h3>
                         <span
                           className={`px-1.5 py-0.5 rounded-xs text-[10px] font-mono-num font-bold uppercase border ${
-                            def.isNightmare
+                            def.isEldritch
+                              ? 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/45'
+                              : def.isNightmare
                               ? 'bg-rose-500/15 text-rose-300 border-rose-500/45'
                               : def.isNewBlood
                                 ? 'bg-violet-500/15 text-violet-300 border-violet-500/40'
@@ -513,7 +534,9 @@ export const CharacterInfoModal: React.FC<Props> = ({
                                   : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
                           }`}
                         >
-                          {def.isNightmare
+                          {def.isEldritch
+                            ? 'Eldritch & Horror'
+                            : def.isNightmare
                             ? 'Nightmare Horror'
                             : def.isNewBlood
                               ? 'New Blood Legend'
@@ -542,6 +565,14 @@ export const CharacterInfoModal: React.FC<Props> = ({
                   </div>
 
                   <p className="text-sm text-stone-300 leading-relaxed">{def.about}</p>
+                  {(def.riseAgain || def.relentless) && (
+                    <p className="text-xs text-lime-300/90 leading-relaxed" data-testid="codex-passives">
+                      <span className="font-bold uppercase tracking-wide">Passive:</span>{' '}
+                      {[def.relentless ? 'Relentless (takes less damage and cannot be ragdolled while advancing)' : '', def.riseAgain ? 'Rise Again (gets back up once from a lethal blow)' : '']
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  )}
 
                   {/* Core Stats Grid */}
                   <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 pt-1">

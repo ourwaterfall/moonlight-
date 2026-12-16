@@ -1,74 +1,11 @@
-import { ArchetypeDef, ArchetypeId, ComboStepDef, SpecialAttackDef, StatusEffectType } from './types';
+import { ArchetypeDef, ArchetypeId } from './types';
 
-// Brawlforge roster: 35 original fighters. Every fighter has a unique 4-5 hit combo, 3-4 specials with
+// Brawlforge roster: 45 original fighters (the Eldritch & Horror group lives in archetypesEldritch.ts). Every fighter has a unique 4-5 hit combo, 3-4 specials with
 // distinct styles, a super-meter ultimate and a signature finisher. Styles marked as choreographed are
 // executed by the beat system in specialChoreography.ts; the rest have bespoke handlers in the engine.
 
-const sp = (
-  id: string,
-  name: string,
-  description: string,
-  cooldown: number,
-  windupTime: number,
-  activeTime: number,
-  recoveryTime: number,
-  rangeMin: number,
-  rangeMax: number,
-  damage: number,
-  knockbackX: number,
-  knockbackY: number,
-  ragdollForce: number,
-  style: SpecialAttackDef['style'],
-  accentColor: string,
-  unblockable = false,
-  status?: StatusEffectType,
-  statusDuration = 2.6
-): SpecialAttackDef => ({
-  id,
-  name,
-  description,
-  cooldown,
-  windupTime: Math.max(0.38, Math.round(windupTime * 1.45 * 100) / 100),
-  activeTime: Math.max(0.54, Math.round(activeTime * 1.95 * 100) / 100),
-  recoveryTime: Math.max(0.36, Math.round(recoveryTime * 1.45 * 100) / 100),
-  rangeMin,
-  rangeMax,
-  damage,
-  knockbackX,
-  knockbackY,
-  ragdollForce,
-  style,
-  accentColor,
-  unblockable,
-  status,
-  statusDuration: status ? statusDuration : undefined,
-});
-
-const ult = (s: SpecialAttackDef): SpecialAttackDef => ({ ...s, isUltimate: true, cooldown: 4 });
-
-const cb = (
-  name: string,
-  animStyle: ComboStepDef['animStyle'],
-  damageMult: number,
-  knockbackX: number,
-  knockbackY: number,
-  ragdollForce: number,
-  rangeBonus = 0,
-  status?: StatusEffectType,
-  statusDuration = 2.0,
-  opts?: Partial<ComboStepDef>
-): ComboStepDef => ({
-  name,
-  animStyle,
-  damageMult,
-  knockbackX,
-  knockbackY,
-  ragdollForce,
-  rangeBonus,
-  status,
-  statusDuration: status ? statusDuration : undefined,
-  ...opts,
-});
+import { cb, sp, ult } from './archetypeHelpers';
+import { ELDRITCH_ARCHETYPES } from './archetypesEldritch';
 
 export const ARCHETYPES: Record<ArchetypeId, ArchetypeDef> = {
   // ==================== BLADE & STEEL ====================
@@ -1986,10 +1923,13 @@ export const ARCHETYPES: Record<ArchetypeId, ArchetypeDef> = {
     trimPattern: 'filigree',
     auraColor: '#facc15',
   },
+  // ==================== ELDRITCH & HORROR ====================
+  ...ELDRITCH_ARCHETYPES,
 };
 
 export const ARCHETYPE_LIST: ArchetypeDef[] = Object.values(ARCHETYPES);
-export const WARRIOR_LIST: ArchetypeDef[] = ARCHETYPE_LIST.filter((a) => !a.isMonster && !a.isNightmare && !a.isNewBlood);
-export const MONSTER_LIST: ArchetypeDef[] = ARCHETYPE_LIST.filter((a) => !!a.isMonster && !a.isNightmare);
+export const WARRIOR_LIST: ArchetypeDef[] = ARCHETYPE_LIST.filter((a) => !a.isMonster && !a.isNightmare && !a.isNewBlood && !a.isEldritch);
+export const MONSTER_LIST: ArchetypeDef[] = ARCHETYPE_LIST.filter((a) => !!a.isMonster && !a.isNightmare && !a.isEldritch);
 export const NIGHTMARE_LIST: ArchetypeDef[] = ARCHETYPE_LIST.filter((a) => !!a.isNightmare);
 export const NEW_BLOOD_LIST: ArchetypeDef[] = ARCHETYPE_LIST.filter((a) => !!a.isNewBlood);
+export const ELDRITCH_LIST: ArchetypeDef[] = ARCHETYPE_LIST.filter((a) => !!a.isEldritch);

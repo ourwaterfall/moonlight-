@@ -210,6 +210,57 @@ const SEEDS: Record<ArchetypeId, [StageSeed, StageSeed, StageSeed]> = {
     S('Vharos, Deathless', 'Emperor of the Drowned', 'Phylactery Throne: regenerates', '#c084fc', 'Throne of Gravity: Collapse', { passive: 'regen' }),
     S('Vharos, God-Emperor', 'All Shall Kneel', 'Dominion: lifesteal + weakness', '#fde047', 'Wraith Legion: Imperial Guard', { lifesteal: 0.14, onHit: 'weakness', passive: 'unstoppable' }),
   ],
+  // ==================== ELDRITCH & HORROR ====================
+  azathoth: [
+    S('Azathoth, Stirring', 'The Pipers Falter', 'Chaos Bleed: hits daze', '#f0abfc', 'Chorus of Pipers: Discordant Choir', { onHit: 'daze' }),
+    S('Azathoth, Seething', 'Nuclear Chaos', 'Boiling Core: unstoppable', '#e879f9', 'Reality Tear: Torn Firmament', { passive: 'unstoppable' }),
+    S('Azathoth, Daemon Sultan', 'Centre of All Things', 'Unmaking: burn + lifesteal', '#fdf4ff', 'Chaos Nova: Primordial Nova', { onHit: 'burn', lifesteal: 0.12, passive: 'regen' }),
+  ],
+  nyarlathotep: [
+    S('Nyarlathotep, Masked', 'The Black Pharaoh', 'Thousand Faces: hits curse', '#fbbf24', 'Mask Swap: Mask of War', { onHit: 'curse' }),
+    S('Nyarlathotep, Herald', 'Soul and Messenger', 'Whispering Shadow: haste', '#a855f7', 'Whispers of Madness: Unbearable Truth', { passive: 'haste' }),
+    S('Nyarlathotep, Unmasked', 'The Crawling Chaos', 'Faceless: fear + lifesteal', '#7c3aed', 'Grasp of the Black Pharaoh: Thousand Arms', { onHit: 'fear', lifesteal: 0.12 }),
+  ],
+  cthulhu: [
+    S('Cthulhu, Dreaming', 'Asleep Beneath the Sea', 'Deep Pressure: hits cripple', '#4ade80', 'Tentacle Embrace: Crushing Deep', { onHit: 'cripple' }),
+    S('Cthulhu, Stirring', 'The Stars Align', 'Tidal Bulk: unstoppable', '#22c55e', "R'lyeh Tide: Black Flood", { passive: 'unstoppable' }),
+    S('Cthulhu, Awakened', 'Great Old One', 'Sunken King: regen + nightmare', '#bbf7d0', 'Wing Buffet: Hurricane Wings', { passive: 'regen', onHit: 'nightmare' }),
+  ],
+  valak: [
+    S('Valak, Serpent Herald', 'Caller of Snakes', 'Venom Fangs: hits poison', '#f59e0b', 'Twin Dragon Breath: Blazing Venom', { onHit: 'poison' }),
+    S('Valak, Gold-Finder', 'Keeper of Hidden Hoards', 'Gilded Wings: haste', '#facc15', 'Serpent Swarm: Nest of Vipers', { passive: 'haste' }),
+    S('Valak, Great President', 'Lord of Thirty-Eight Legions', 'Grimoire Seal: curse + lifesteal', '#fde68a', 'Curse of Buried Gold: Dragon Hoard', { onHit: 'curse', lifesteal: 0.1 }),
+  ],
+  grinmaw: [
+    S('Grinmaw, Ringmaster', 'Tent of Teeth', 'Razor Confetti: hits bleed', '#c084fc', 'Jack-in-the-Box: Double Crank', { onHit: 'bleed' }),
+    S('Grinmaw, Calliope', 'The Tune That Follows', 'Showtime: haste', '#facc15', 'Confetti Blades: Ticker-Tape Storm', { passive: 'haste' }),
+    S('Grinmaw, Last Clown Standing', 'Grin Without End', 'Encore: daze + lifesteal', '#fde047', 'Hypno-Lantern: Spiral of Sleep', { onHit: 'daze', lifesteal: 0.1 }),
+  ],
+  hook_abbot: [
+    S('The Hook Abbot, Flagellant', 'Bearer of the Bell', 'Barbed Faith: hits bleed', '#ea580c', 'Hooks from Below: Many Hooks', { onHit: 'bleed' }),
+    S('The Hook Abbot, Confessor', 'Ringer of Penance', 'Iron Vow: unstoppable', '#f97316', 'Bell of Penance: Leaden Toll', { passive: 'unstoppable' }),
+    S('The Hook Abbot, Iron Saint', 'Halo of Rust', 'Absolution: cripple + lifesteal', '#fdba74', 'Penance Brand: Stigmata', { onHit: 'cripple', lifesteal: 0.12 }),
+  ],
+  somnus: [
+    S('Somnus, Drowsing', 'Moth of Midnight', 'Lull: hits slow to sleep', '#c4b5fd', 'Sleep Fog: Lavender Haze', { onHit: 'daze' }),
+    S('Somnus, Dream-Eater', 'Silk-Winged Hunger', 'Night Flight: haste', '#a78bfa', 'Dream Drag: Bottomless Dream', { passive: 'haste' }),
+    S('Somnus, Endless Night', 'The Last Lullaby', 'Never Wake: nightmare + lifesteal', '#ede9fe', 'Moth Swarm: Eclipse of Moths', { onHit: 'nightmare', lifesteal: 0.12 }),
+  ],
+  mirelle: [
+    S('Mirelle, Rising Water', 'Girl in the Well', 'Cold Water: hits frostbite', '#2dd4bf', 'Rising-Water Lash: Torrent', { onHit: 'frostbite' }),
+    S('Mirelle, Reedbound', 'Mother of Reeds', 'Still Pond: regenerates', '#14b8a6', 'Reed Binding: Drowning Hair', { passive: 'regen' }),
+    S('Mirelle, the Deep Well', 'Queen Below the Water', 'Undertow: cripple + lifesteal', '#99f6e4', 'Well Ambush: Bottomless Well', { onHit: 'cripple', lifesteal: 0.1 }),
+  ],
+  marsh_butcher: [
+    S('The Marsh Butcher, Wading', 'Out of the Reeds', 'Rusty Hook: hits bleed', '#84cc16', 'Relentless: Unstoppable Stride', { onHit: 'bleed' }),
+    S('The Marsh Butcher, Mud-Born', 'Cannot Be Kept Down', 'Bog Hide: unstoppable', '#65a30d', 'Billhook Hurl: Long Chain', { passive: 'unstoppable' }),
+    S('The Marsh Butcher, Legend of the Bog', 'Every Campfire Story', 'Harvest Moon: hemorrhage + lifesteal', '#bef264', 'Lantern Out: Total Dark', { onHit: 'hemorrhage', lifesteal: 0.12 }),
+  ],
+  assimilant: [
+    S('Assimilant, Budding', 'Something Learning', 'Barbed Nodes: hits poison', '#22d3ee', 'Tendril Burst: Thicket', { onHit: 'poison' }),
+    S('Assimilant, Mimic', 'Wearing Your Shape', 'Cellular Haste: haste', '#67e8f9', 'Mimicry: Perfect Copy', { passive: 'haste' }),
+    S('Assimilant, Hive', 'All Become One', 'Absorption: lifesteal + regen', '#a5f3fc', 'Split: Brood', { lifesteal: 0.18, passive: 'regen' }),
+  ],
 };
 
 function upgradeSpecial(base: SpecialAttackDef, stageIdx: number, seed: StageSeed): SpecialAttackDef {

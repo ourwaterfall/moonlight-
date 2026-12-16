@@ -30,7 +30,13 @@ export type SurfaceTextureKind =
   | 'straw_weave'
   | 'cursed_silk'
   | 'devil_hide'
-  | 'cyborg_plating';
+  | 'cyborg_plating'
+  // Eldritch & Horror surfaces
+  | 'cosmic_void'
+  | 'pondweed'
+  | 'burlap'
+  | 'patchwork'
+  | 'parasite_flesh';
 
 // 32 distinct, mechanically active combat status effects
 export type StatusEffectType =
@@ -122,7 +128,18 @@ export type ArchetypeId =
   | 'rime'
   | 'zephyra'
   | 'seren'
-  | 'vharos';
+  | 'vharos'
+  // Eldritch & Horror
+  | 'azathoth'
+  | 'nyarlathotep'
+  | 'cthulhu'
+  | 'valak'
+  | 'grinmaw'
+  | 'hook_abbot'
+  | 'somnus'
+  | 'mirelle'
+  | 'marsh_butcher'
+  | 'assimilant';
   // Energy-beam special styles
   // 16 Iconic Anime Crossover Fighters (One Piece, Chainsaw Man, One Punch Man, Jujutsu Kaisen)
 
@@ -154,7 +171,18 @@ export type WeaponType =
   | 'steel_fans'
   | 'tentacles'
   | 'void_kunai'
-  | 'wrench';
+  | 'wrench'
+  // Eldritch & Horror weapons
+  | 'chaos_tendrils'
+  | 'shadow_ankh'
+  | 'abyssal_claws'
+  | 'serpent_staff'
+  | 'confetti_fan'
+  | 'penitent_bell'
+  | 'needle_fingers'
+  | 'reed_lash'
+  | 'billhook'
+  | 'tendril_mass';
   // Energy weapons & limbs
   // 16 Anime Crossover Signature Weapons
 
@@ -185,7 +213,18 @@ export type HeadgearStyle =
   | 'viking_helm'
   | 'void_cowl'
   | 'warden_crown'
-  | 'winged_helm';
+  | 'winged_helm'
+  // Eldritch & Horror heads
+  | 'chaos_nucleus'
+  | 'faceless_pharaoh'
+  | 'octopus_head'
+  | 'imp_horns'
+  | 'jester_grin'
+  | 'iron_halo_hood'
+  | 'porcelain_mask'
+  | 'drowned_hair'
+  | 'sack_hood'
+  | 'parasite_bloom';
   // Additional head styles
   // 16 Anime Crossover Signature Headgear
 
@@ -383,7 +422,58 @@ export type SpecialVisualStyle =
   | 'throne_gravity'
   | 'summon_wraiths'
   | 'dominion_beam'
-  | 'ult_imperial_cataclysm';
+  | 'ult_imperial_cataclysm'
+  // Eldritch & Horror
+  | 'piper_chorus'
+  | 'reality_tear'
+  | 'chaos_nova'
+  | 'blind_gravity'
+  | 'ult_daemon_sultan'
+  | 'mask_swap'
+  | 'madness_whisper'
+  | 'shadow_tendril_grab'
+  | 'pharaoh_blink'
+  | 'ult_crawling_chaos'
+  | 'tentacle_face_grab'
+  | 'rlyeh_tide'
+  | 'wing_buffet'
+  | 'dream_pulse'
+  | 'ult_sunken_city'
+  | 'twin_dragon_breath'
+  | 'serpent_swarm'
+  | 'treasure_curse'
+  | 'dive_bite'
+  | 'ult_goetic_host'
+  | 'spring_trap'
+  | 'confetti_fan_toss'
+  | 'hypno_lantern'
+  | 'funhouse_mirrors'
+  | 'ult_last_carnival'
+  | 'portal_hooks'
+  | 'bell_toll'
+  | 'penance_brand'
+  | 'chain_cage'
+  | 'ult_litany_iron'
+  | 'sleep_fog'
+  | 'dream_drag'
+  | 'moth_swarm'
+  | 'false_waking'
+  | 'ult_endless_night'
+  | 'water_lash'
+  | 'reed_binding'
+  | 'well_ambush'
+  | 'reflection_curse'
+  | 'ult_deep_well'
+  | 'relentless_walk'
+  | 'billhook_hurl'
+  | 'lantern_vanish'
+  | 'butcher_cleave'
+  | 'ult_harvest'
+  | 'tendril_burst'
+  | 'mimicry'
+  | 'crawler_split'
+  | 'infest'
+  | 'ult_total_assimilation';
 
 export interface ComboStepDef {
   name: string;
@@ -460,6 +550,12 @@ export interface ArchetypeDef {
   isMonster?: boolean;
   isNightmare?: boolean;
   isNewBlood?: boolean;
+  /** Eldritch & Horror roster group. */
+  isEldritch?: boolean;
+  /** Passive: rises once from a lethal blow with part of its health. */
+  riseAgain?: boolean;
+  /** Passive: takes reduced damage and shrugs off ragdolls while advancing. */
+  relentless?: boolean;
   canFly?: boolean;
   skinTone?: string;
   surfaceTexture?: SurfaceTextureKind;
@@ -610,7 +706,28 @@ export type AccessoryStyle =
   | 'silk_ribbons'
   | 'fan_tassels'
   | 'clock_gears'
-  | 'orbiting_orbs';
+  | 'orbiting_orbs'
+  // Eldritch & Horror
+  | 'chaos_mass'
+  | 'piper_orbs'
+  | 'shadow_tendrils'
+  | 'pharaoh_collar'
+  | 'face_tentacles'
+  | 'bat_wings_great'
+  | 'twin_dragon_mount'
+  | 'angel_wings'
+  | 'ruff_collar'
+  | 'jester_bells'
+  | 'iron_halo'
+  | 'ground_chains'
+  | 'moth_wings'
+  | 'fog_wisps'
+  | 'pondweed_wrap'
+  | 'water_drips'
+  | 'marsh_lantern'
+  | 'butcher_chains'
+  | 'cyan_nodes'
+  | 'flesh_tendrils';
 
 export interface EvolutionStageDef {
   stage: 1 | 2 | 3; // 1 = Stage 2, 2 = Stage 3, 3 = Final Form
@@ -691,6 +808,13 @@ export interface Fighter {
   specialCooldowns: number[];
   evolutionStage: 0 | 1 | 2 | 3;
   evolutionXp: number;
+  /** Eldritch & Horror mechanics (optional so older spawn paths stay valid). */
+  infestTimer?: number;
+  infestOwnerId?: number;
+  mirrorCurseTimer?: number;
+  reviveUsed?: boolean;
+  riseAgainFx?: boolean;
+  lastSpecialUsed?: SpecialAttackDef;
   blockTimer: number;
   blockCooldown: number;
   evadeCooldown: number;
@@ -844,7 +968,15 @@ export interface Projectile {
     | 'seed_pod'
     | 'gear_saw'
     | 'bile_glob'
-    | 'light_spear';
+    | 'light_spear'
+    // Eldritch & Horror
+    | 'piper_drone'
+    | 'moth'
+    | 'crawler'
+    | 'confetti_blade'
+    | 'billhook'
+    | 'serpent'
+    | 'tide_wave';
     // Anime Crossover Projectiles
   homing: boolean;
   piercing: boolean;
@@ -912,7 +1044,16 @@ export interface HazardZone {
     | 'ice_trail'
     | 'sigil_ring'
     | 'sanctuary'
-    | 'storm_field';
+    | 'storm_field'
+    // Eldritch & Horror
+    | 'reality_tear'
+    | 'chain_cage'
+    | 'dream_pit'
+    | 'well_portal'
+    | 'big_top'
+    | 'lantern_dark'
+    | 'sleep_fog'
+    | 'spring_box';
     // Anime Crossover Domains & Hazards
   triggered: boolean;
   endX?: number;
@@ -948,7 +1089,7 @@ export interface Particle {
   maxLife: number;
   gravity: number;
   drag: number;
-  kind: 'spark' | 'smoke' | 'ember' | 'ring' | 'shard' | 'slash' | 'blood' | 'gore' | 'dust';
+  kind: 'spark' | 'smoke' | 'ember' | 'ring' | 'shard' | 'slash' | 'blood' | 'gore' | 'dust' | 'moth' | 'confetti' | 'glyph' | 'link' | 'droplet' | 'ink';
   angle: number;
   spin: number;
   bounces?: number;

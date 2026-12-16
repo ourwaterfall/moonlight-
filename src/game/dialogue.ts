@@ -146,6 +146,67 @@ const SPECIFIC_LINES: Partial<Record<ArchetypeId, Partial<Record<SpeechBubble['k
     evolve: ['THE EMPIRE RISES!', 'Deathless and eternal!', 'ALL SHALL KNEEL!'],
     clash: ['You dare strike an emperor?', 'Impudent steel!'],
   },
+  // Eldritch & Horror
+  azathoth: {
+    chat: ['*A thin flute plays on and on*', '*The light boils and gibbers*', '*Something vast turns in its sleep*'],
+    taunt: ['*The pipers play faster*', '*A star goes out*'],
+    evolve: ['*THE PIPERS FALTER*', '*THE NUCLEUS SWELLS*', '*THE SULTAN ALMOST WAKES*'],
+    clash: ['*Chaos meets steel and laughs*'],
+  },
+  nyarlathotep: {
+    chat: ['Which face shall I wear for you?', 'I bring messages no one wants.', 'Listen. Closer.'],
+    taunt: ['You saw something, didn\'t you?', 'Another mind, unspooled.', 'I have worn kings. You are nothing.'],
+    evolve: ['A new mask. A worse one.', 'Behold the herald.', 'No more masks.'],
+    clash: ['You strike a shadow.', 'Amusing.'],
+  },
+  cthulhu: {
+    chat: ['*Deep, wet breathing*', '*The sea rises in answer*', '*A dream presses on your mind*'],
+    taunt: ['*The tide takes you*', '*Sleep, small thing*'],
+    evolve: ['*THE STARS ARE RIGHT*', '*THE CITY RISES*', '*THE DREAMER WAKES*'],
+    clash: ['*Scales shrug off the blow*'],
+  },
+  valak: {
+    chat: ['My serpents are hungry.', 'I know where the gold is buried.', 'Left head or right head? Both bite.'],
+    taunt: ['Coiled and caught!', 'Touch my treasure and wither.', 'Hiss!'],
+    evolve: ['The grimoire opens!', 'My legions stir!', 'Bow to the Great President!'],
+    clash: ['Scales and steel!', 'My dragon bites back!'],
+  },
+  grinmaw: {
+    chat: ['Step right up!', 'Smile! Mine is stitched on.', 'Hear the calliope? It plays for you.'],
+    taunt: ['What a show!', 'And the crowd goes silent!', 'Honk honk!'],
+    evolve: ['The tent grows bigger!', 'Encore! ENCORE!', 'Nobody leaves the carnival!'],
+    clash: ['Ooh, a heckler!', 'Juggle THIS!'],
+  },
+  hook_abbot: {
+    chat: ['Confess.', 'The bell tolls for the unrepentant.', 'Every chain is a prayer.'],
+    taunt: ['Penance is paid in iron.', 'Absolved.', 'Kneel in your chains.'],
+    evolve: ['The halo burns!', 'The litany deepens!', 'I am the bell!'],
+    clash: ['Iron does not yield.', 'Your sin rings hollow.'],
+  },
+  somnus: {
+    chat: ['Shhh. Close your eyes.', 'Your eyelids are heavy.', 'Dream with me.'],
+    taunt: ['Sweet dreams.', 'You will not wake.', 'Hush now.'],
+    evolve: ['The night lengthens.', 'More moths, more dreams.', 'Endless night.'],
+    clash: ['You fight in your sleep.'],
+  },
+  mirelle: {
+    chat: ['It is so cold down here.', 'Come see my well.', '*drip... drip...*'],
+    taunt: ['Down you go.', 'The water remembers.', 'See yourself in the water.'],
+    evolve: ['The well overflows!', 'The reeds rise!', 'Deeper. Deeper.'],
+    clash: ['You only splash.', 'Water cannot be cut.'],
+  },
+  marsh_butcher: {
+    chat: ['*Heavy, wet footsteps*', '*The lantern sways*', '*Chains drag through the mud*'],
+    taunt: ['*Wipes the billhook on the sack*', '*Silent stare*'],
+    evolve: ['*RISES FROM THE BOG*', '*THE LANTERN BURNS GREEN*', '*THE HARVEST BEGINS*'],
+    clash: ['*Does not stop walking*'],
+  },
+  assimilant: {
+    chat: ['*Wet clicking*', '*Cyan nodes pulse in rhythm*', 'L-learning... you.'],
+    taunt: ['*Absorbs the scraps*', 'Y-your shape. Mine now.'],
+    evolve: ['*SPLITS AND RECOMBINES*', 'MORE. SHAPES.', '*ONE HIVE*'],
+    clash: ['*Tendrils wrap the blade*', 'C-copying...'],
+  },
 };
 
 const PERSONALITY_LINES: Record<FighterPersonality, Record<SpeechBubble['kind'], string[]>> = {

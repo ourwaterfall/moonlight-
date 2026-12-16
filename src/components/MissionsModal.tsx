@@ -22,6 +22,7 @@ import {
   NEW_BLOOD_LIST,
   MONSTER_LIST,
   NIGHTMARE_LIST,
+  ELDRITCH_LIST,
 } from '../game/archetypes';
 import {
   getArchetypeCost,
@@ -41,7 +42,7 @@ interface Props {
 }
 
 type DiffFilter = 'all' | MissionDifficulty;
-type RosterFilter = 'all' | 'new_blood' | 'nightmare' | 'monsters' | FighterCategory;
+type RosterFilter = 'all' | 'new_blood' | 'eldritch' | 'nightmare' | 'monsters' | FighterCategory;
 
 const DIFF_FILTERS: { id: DiffFilter; label: string }[] = [
   { id: 'all', label: `All (${MISSIONS.length})` },
@@ -54,6 +55,7 @@ const DIFF_FILTERS: { id: DiffFilter; label: string }[] = [
 const ROSTER_FILTERS: { id: RosterFilter; label: string }[] = [
   { id: 'all', label: `All (${ARCHETYPE_LIST.length})` },
   { id: 'new_blood', label: `New Blood (${NEW_BLOOD_LIST.length})` },
+  { id: 'eldritch', label: `Eldritch & Horror (${ELDRITCH_LIST.length})` },
   { id: 'nightmare', label: `Nightmare (${NIGHTMARE_LIST.length})` },
   { id: 'monsters', label: `Monsters (${MONSTER_LIST.length})` },
   { id: 'melee', label: 'Melee' },
@@ -122,10 +124,11 @@ export const MissionsModal: React.FC<Props> = ({
   const filteredRoster = useMemo(() => {
     let base = ARCHETYPE_LIST;
     if (rosterFilter === 'new_blood') base = NEW_BLOOD_LIST;
+    else if (rosterFilter === 'eldritch') base = ELDRITCH_LIST;
     else if (rosterFilter === 'nightmare') base = NIGHTMARE_LIST;
     else if (rosterFilter === 'monsters') base = MONSTER_LIST;
     else if (rosterFilter !== 'all') {
-      base = ARCHETYPE_LIST.filter((a) => !a.isMonster && !a.isNightmare && !a.isNewBlood && a.category === rosterFilter);
+      base = ARCHETYPE_LIST.filter((a) => !a.isMonster && !a.isNightmare && !a.isNewBlood && !a.isEldritch && a.category === rosterFilter);
     }
     const q = searchQuery.trim().toLowerCase();
     if (q) {

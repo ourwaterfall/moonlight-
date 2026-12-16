@@ -35,6 +35,7 @@ import {
   NEW_BLOOD_LIST,
   MONSTER_LIST,
   NIGHTMARE_LIST,
+  ELDRITCH_LIST,
 } from '../game/archetypes';
 import {
   ArchetypeId,
@@ -100,11 +101,12 @@ interface Props {
 const TEAM_IDS: TeamId[] = ['crimson', 'azure', 'emerald', 'amber'];
 const SPEED_OPTIONS = [0.25, 0.5, 1, 2];
 
-type CategoryFilter = 'all' | 'new_blood' | 'nightmare' | 'monsters' | FighterCategory;
+type CategoryFilter = 'all' | 'new_blood' | 'eldritch' | 'nightmare' | 'monsters' | FighterCategory;
 
 const CATEGORY_TABS: { id: CategoryFilter; label: string; groupTitle: string }[] = [
   { id: 'all', label: 'All', groupTitle: 'All Entities' },
   { id: 'new_blood', label: 'New Blood', groupTitle: 'New Blood Legends' },
+  { id: 'eldritch', label: 'Eldritch', groupTitle: 'Eldritch & Horror' },
   { id: 'nightmare', label: 'Nightmare', groupTitle: 'Nightmare Horror Entities' },
   { id: 'monsters', label: 'Monsters', groupTitle: 'Apex Monsters & Beasts' },
   { id: 'melee', label: 'Melee', groupTitle: 'Melee Duelists' },
@@ -159,6 +161,7 @@ function getCategoryCounts(): Record<CategoryFilter, number> {
   const counts: Record<CategoryFilter, number> = {
     all: ARCHETYPE_LIST.length,
     new_blood: NEW_BLOOD_LIST.length,
+    eldritch: ELDRITCH_LIST.length,
     nightmare: NIGHTMARE_LIST.length,
     monsters: MONSTER_LIST.length,
     basic: 0,
@@ -168,7 +171,7 @@ function getCategoryCounts(): Record<CategoryFilter, number> {
     heavy: 0,
   };
   for (const a of ARCHETYPE_LIST) {
-    if (!a.isMonster && !a.isNightmare && !a.isNewBlood) counts[a.category] += 1;
+    if (!a.isMonster && !a.isNightmare && !a.isNewBlood && !a.isEldritch) counts[a.category] += 1;
   }
   return counts;
 }
@@ -176,11 +179,12 @@ function getCategoryCounts(): Record<CategoryFilter, number> {
 function filterArchetypes(categoryFilter: CategoryFilter, queryText: string) {
   let base = ARCHETYPE_LIST;
   if (categoryFilter === 'new_blood') base = NEW_BLOOD_LIST;
+  else if (categoryFilter === 'eldritch') base = ELDRITCH_LIST;
   else if (categoryFilter === 'nightmare') base = NIGHTMARE_LIST;
   else if (categoryFilter === 'monsters') base = MONSTER_LIST;
   else if (categoryFilter !== 'all') {
     base = ARCHETYPE_LIST.filter(
-      (a) => !a.isMonster && !a.isNightmare && !a.isNewBlood && a.category === categoryFilter
+      (a) => !a.isMonster && !a.isNightmare && !a.isNewBlood && !a.isEldritch && a.category === categoryFilter
     );
   }
   const q = queryText.trim().toLowerCase();
@@ -1072,12 +1076,14 @@ export const HudOverlay: React.FC<Props> = ({
               const items =
                 cat.id === 'new_blood'
                   ? filteredArchetypes.filter((a) => !!a.isNewBlood)
+                  : cat.id === 'eldritch'
+                    ? filteredArchetypes.filter((a) => !!a.isEldritch)
                   : cat.id === 'nightmare'
                     ? filteredArchetypes.filter((a) => !!a.isNightmare)
                     : cat.id === 'monsters'
-                      ? filteredArchetypes.filter((a) => !!a.isMonster && !a.isNightmare)
+                      ? filteredArchetypes.filter((a) => !!a.isMonster && !a.isNightmare && !a.isEldritch)
                       : filteredArchetypes.filter(
-                              (a) => !a.isMonster && !a.isNightmare && !a.isNewBlood && a.category === cat.id
+                              (a) => !a.isMonster && !a.isNightmare && !a.isNewBlood && !a.isEldritch && a.category === cat.id
                             );
               if (items.length === 0) return null;
               return (
@@ -1085,7 +1091,7 @@ export const HudOverlay: React.FC<Props> = ({
                   <div className="flex items-center justify-between border-b border-white/8 pb-1">
                     <h3
                       className={`font-display text-xs font-bold tracking-wider uppercase ${
-                        cat.id === 'nightmare' ? 'text-rose-400' : 'text-amber-400'
+                        cat.id === 'nightmare' ? 'text-rose-400' : cat.id === 'eldritch' ? 'text-fuchsia-400' : 'text-amber-400'
                       }`}
                     >
                       {cat.groupTitle}

@@ -6,6 +6,7 @@ import {
   MONSTER_LIST,
   NEW_BLOOD_LIST,
   NIGHTMARE_LIST,
+  ELDRITCH_LIST,
   WARRIOR_LIST,
 } from './archetypes';
 import { getChoreography, NATIVE_SPECIAL_STYLES, SPECIAL_CHOREOGRAPHY } from './specialChoreography';
@@ -41,8 +42,8 @@ const TEST_BOUNDS: ArenaBounds = {
   floorY: 680,
 };
 
-test('roster of 30-36 original fighters with unique ids, full combos, 3-4 specials, ultimate and finisher', () => {
-  assert.ok(ARCHETYPE_LIST.length >= 30 && ARCHETYPE_LIST.length <= 36, `Expected 30-36 fighters, got ${ARCHETYPE_LIST.length}`);
+test('roster of 40-48 original fighters with unique ids, full combos, 3-4 specials, ultimate and finisher', () => {
+  assert.ok(ARCHETYPE_LIST.length >= 40 && ARCHETYPE_LIST.length <= 48, `Expected 40-48 fighters, got ${ARCHETYPE_LIST.length}`);
   assert.ok(MONSTER_LIST.length >= 6, `Expected >= 6 monsters, got ${MONSTER_LIST.length}`);
   assert.ok(WARRIOR_LIST.length >= 12, `Expected >= 12 warriors, got ${WARRIOR_LIST.length}`);
   assert.ok(NEW_BLOOD_LIST.length >= 6 && NEW_BLOOD_LIST.length <= 8, `Expected 6-8 new fighters, got ${NEW_BLOOD_LIST.length}`);
@@ -576,4 +577,50 @@ test('AI fires the ultimate once the super meter is full and never charges energ
     const cmd2 = decideFighterAi(f, [f, enemy], 1200, () => 0.01);
     assert.notEqual(cmd2.triggerSpecialIndex, getFighterEffectiveSpecials(f).length - 1, `${id} must not ultimate without meter`);
   }
+});
+
+test('Eldritch & Horror group: 10 fighters with signature kits, passives and original-only content', () => {
+  const ids: ArchetypeId[] = ['azathoth', 'nyarlathotep', 'cthulhu', 'valak', 'grinmaw', 'hook_abbot', 'somnus', 'mirelle', 'marsh_butcher', 'assimilant'];
+  assert.equal(ELDRITCH_LIST.length, 10);
+  for (const id of ids) {
+    const a = ARCHETYPES[id];
+    assert.ok(a && a.isEldritch, `${id} must be in the Eldritch group`);
+    assert.ok(!WARRIOR_LIST.includes(a) && !MONSTER_LIST.includes(a), `${id} must not leak into other groups`);
+    assert.ok(pickDialogueLine(id, a.personality, 'chat', () => 0.25).length > 2, `${id} needs dialogue`);
+    assert.equal(EVOLUTION_PATHS[id].length, 3);
+    for (const sp of [...a.specials, a.ultimate]) assert.ok(getChoreography(sp.style), `${id}: ${sp.style} must be choreographed`);
+  }
+  // Bosses are bigger but still fit the arena
+  assert.ok(ARCHETYPES.azathoth.maxHp >= 1100 && ARCHETYPES.cthulhu.maxHp >= 1100);
+  assert.ok(ARCHETYPES.azathoth.scale <= 1.55 && ARCHETYPES.cthulhu.scale <= 1.55);
+  assert.ok(ARCHETYPES.marsh_butcher.riseAgain && ARCHETYPES.marsh_butcher.relentless);
+  assert.ok(getChoreography('mimicry')!.beats.some((b) => b.kind === 'mimic'));
+  assert.ok(getChoreography('infest')!.beats.some((b) => b.kind === 'infest'));
+  assert.ok(getChoreography('reflection_curse')!.beats.some((b) => b.kind === 'mirror_curse'));
+  assert.ok(ARCHETYPES.valak.accessories.includes('twin_dragon_mount') && ARCHETYPES.valak.accessories.includes('angel_wings'));
+  // Original characters only: no names or terms borrowed from film horror franchises
+  const banned = /pennywise|balloon|deadlight|derry|pinhead|cenobite|lament|puzzle box|krueger|freddy|elm street|sweater|fedora|sadako|samara|videotape|seven days|voorhees|jason|crystal lake|hockey|antarctic|macready|the thing|conjuring|nun/i;
+  for (const id of ids) {
+    const a = ARCHETYPES[id];
+    const text = [a.name, a.title, a.role, a.about, a.finisher.name, a.finisher.description, ...a.basicCombo.map((c) => c.name), ...[...a.specials, a.ultimate].flatMap((s) => [s.name, s.description, s.id])].join(' ');
+    assert.ok(!banned.test(text), `${id} references a franchise: ${text.match(banned)?.[0]}`);
+    for (const kind of ['chat', 'taunt', 'evolve', 'clash'] as const) {
+      for (let r = 0; r < 1; r += 0.1) assert.ok(!banned.test(pickDialogueLine(id, a.personality, kind, () => r)));
+    }
+  }
+});
+
+test('Marsh Butcher rises once from a lethal blow, and relentless advance soaks damage', () => {
+  const butcher = createFighter('marsh_butcher', 'crimson', 400, 620, 1);
+  const foe = createFighter('ronin', 'azure', 460, 620, -1);
+  const res = resolveHit(foe, butcher, 5000, 200, -100, 0.5, foe.x, true);
+  assert.equal(res.killed, false);
+  assert.ok(butcher.hp > 0 && butcher.reviveUsed);
+  butcher.invulnTimer = 0;
+  const res2 = resolveHit(foe, butcher, 5000, 200, -100, 0.5, foe.x, true);
+  assert.equal(res2.killed, true);
+  const walker = createFighter('marsh_butcher', 'crimson', 400, 620, 1);
+  walker.action = 'advance';
+  const soak = resolveHit(foe, walker, 100, 200, -100, 0.9, foe.x, true);
+  assert.ok(soak.finalDamage <= 70 && soak.ragdollTriggered === false);
 });

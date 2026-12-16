@@ -276,10 +276,11 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
       def.monsterBody === 'winged_fiend' ||
       def.monsterBody === 'nm_wraith' ||
       id === 'frost_mage' || id === 'reaper' || id === 'pyromancer' || id === 'druid' ||
-      id === 'nm_weeping_bride' || id === 'seren' || id === 'vharos'
+      id === 'nm_weeping_bride' || id === 'seren' || id === 'vharos' ||
+      id === 'azathoth' || id === 'nyarlathotep' || id === 'somnus' || id === 'mirelle' || id === 'valak'
     ) return 'hover';
     if (
-      id === 'nm_flesh_weaver'
+      id === 'nm_flesh_weaver' || id === 'assimilant' || id === 'grinmaw'
     ) return 'twitch_stalk';
     if (
       id === 'umbra' || id === 'zephyra'
@@ -292,7 +293,8 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
       id === 'titan' || id === 'executioner' ||
       id === 'warden' || id === 'paladin' ||
       id === 'magma_elemental' || id === 'minotaur' ||
-      id === 'barbarian' || id === 'nm_clockwork_fiend' || id === 'nm_hungry_maw'
+      id === 'barbarian' || id === 'nm_clockwork_fiend' || id === 'nm_hungry_maw' ||
+      id === 'cthulhu' || id === 'marsh_butcher' || id === 'hook_abbot'
     ) return 'heavy';
     if (
       id === 'sniper' ||
@@ -2085,7 +2087,19 @@ export function resolveHit(
     }
   }
 
+  // Relentless (Marsh Butcher): advancing soaks part of the blow and shrugs off ragdolls
+  const relentlessSoak = !!def.relentless && !parried && !blocked && (defender.action === 'advance' || (defender.statusEffects?.unstoppable ?? 0) > 0);
+  if (relentlessSoak) finalDamage = Math.max(1, Math.round(finalDamage * 0.7));
+
   defender.hp = Math.max(0, defender.hp - finalDamage);
+  // Rise Again: the first lethal blow drops him, but he gets back up with part of his health
+  if (defender.hp <= 0 && def.riseAgain && !defender.reviveUsed) {
+    defender.reviveUsed = true;
+    defender.riseAgainFx = true;
+    defender.hp = Math.max(1, Math.round(defender.maxHp * 0.35));
+    defender.invulnTimer = Math.max(defender.invulnTimer, 1.4);
+    defender.statusEffects.unstoppable = Math.max(defender.statusEffects.unstoppable ?? 0, 3);
+  }
   defender.hitFlashTimer = parried ? 0.04 : 0.09;
   if (attacker) {
     defender.lastAttackerId = attacker.id;
@@ -2108,7 +2122,7 @@ export function resolveHit(
     airJuggle = defender.airJuggleCount;
     effKbY = Math.min(effKbY, -185);
   }
-  const effRagdoll = parried || blocked ? 0 : guardBroken ? Math.max(ragdollForce, 0.72) : ragdollForce;
+  const effRagdoll = parried || blocked ? 0 : relentlessSoak && defender.hp > 0 ? 0 : guardBroken ? Math.max(ragdollForce, 0.72) : ragdollForce;
 
   applyImpulseToFighter(defender, effKbX, effKbY, effRagdoll);
 

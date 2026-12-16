@@ -34,6 +34,7 @@ import {
   stepFighterPhysics,
 } from './physics';
 import { sound } from './sound';
+import { drawHorrorParticle, drawHorrorProjectile, drawHorrorZone, drawMadnessOverlay } from './horrorVfx';
 import { BeatVfx, getChoreography, getChoreographyForSpecial, SpecialBeatSpec } from './specialChoreography';
 import {
   Afterimage,
@@ -204,6 +205,9 @@ export class SandboxEngine {
   private pendingStrikes: { attackerId: number; targetId: number; delay: number; damage: number; kbX: number; kbY: number; rag: number; color: string; range: number }[] = [];
   private finisherBanner: { text: string; sub: string; color: string; life: number; maxLife: number } | null = null;
   private trauma = 0;
+  /** Seconds of eldritch madness screen distortion (chromatic jitter) left. */
+  private madnessTimer = 0;
+  private reflectingDamage = false;
   private titleTourTime = 0;
   private matchEndDelay = 0;
   private hudSyncTimer = 0;
@@ -556,6 +560,7 @@ export class SandboxEngine {
       this.pausedFrameRendered = false;
     }
     if (!ok(this.trauma)) this.trauma = 0;
+    if (!ok(this.madnessTimer)) this.madnessTimer = 0;
     if (!ok(this.cinematicFocusX) || !ok(this.cinematicFocusY)) {
       this.cinematicFocusX = 0;
       this.cinematicFocusY = 0;
@@ -1236,6 +1241,7 @@ export class SandboxEngine {
     // Always update ambient embers & camera trauma decay
     this.titleTourTime += realDt;
     this.trauma = Math.max(0, this.trauma - realDt * 2.1);
+    if (this.madnessTimer > 0) this.madnessTimer = Math.max(0, this.madnessTimer - realDt);
     this.cinematicTimer = Math.max(0, this.cinematicTimer - realDt);
     this.slowmoTimer = Math.max(0, this.slowmoTimer - realDt);
     if (this.finisherBanner) {
@@ -1605,6 +1611,7 @@ export class SandboxEngine {
     if (f.shieldBuffTimer > 0) f.shieldBuffTimer = Math.max(0, f.shieldBuffTimer - dt);
     if (f.stealthTimer > 0) f.stealthTimer = Math.max(0, f.stealthTimer - dt);
     if (f.phaseCloakTimer > 0) f.phaseCloakTimer = Math.max(0, f.phaseCloakTimer - dt);
+    this.tickHorrorEffects(f, dt);
     if (f.guardBreakTimer > 0) {
       f.guardBreakTimer = Math.max(0, f.guardBreakTimer - dt);
       if (f.guardBreakTimer <= 0 && f.guardMeter < 65) {
@@ -2441,6 +2448,7 @@ export class SandboxEngine {
   }
 
   private onSpecialStart(f: Fighter, sp: SpecialAttackDef) {
+    if (!sp.isUltimate) f.lastSpecialUsed = sp;
     const target = findNearestEnemy(f, this.fighters, this.ffaMode);
     const dir = target ? (target.x >= f.x ? 1 : -1) : f.facing;
     f.facing = dir;
@@ -3515,6 +3523,60 @@ export class SandboxEngine {
       case 'sparks': this.spawnBurst(x, y, color, 16, 340, 'spark'); break;
       case 'runes': this.spawnRing(x, y, radius * 0.7, color, 0.5, 2); this.spawnRing(x, y, radius, color, 0.6, 1.5); break;
       case 'lightning': this.spawnLightning(x, y - 260, x + (Math.random() - 0.5) * 40, y, color, 3); break;
+      case 'glyphs': {
+        // Eldritch glyph ring: two counter-rotating rings studded with drifting sigils
+        this.spawnRing(x, y, radius * 0.75, color, 0.55, 2);
+        this.spawnRing(x, y, radius * 1.05, '#f5d0fe', 0.45, 1.2);
+        const n = 10;
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2;
+          const r = radius * 0.85;
+          this.spawnParticle(x + Math.cos(a) * r, y + Math.sin(a) * r * 0.55, -Math.sin(a) * 40, -30 + Math.cos(a) * 20, i % 2 ? color : '#fdf4ff', 5 + Math.random() * 2, 0.9, 'glyph', -20);
+        }
+        break;
+      }
+      case 'ink': for (let i = 0; i < 14; i++) { const a = Math.random() * Math.PI * 2; const v = 60 + Math.random() * 200; this.spawnParticle(x, y, Math.cos(a) * v, Math.sin(a) * v - 30, i % 3 === 0 ? color : '#05030a', 4 + Math.random() * 5, 0.7 + Math.random() * 0.4, 'ink', -10); } break;
+      case 'moths': for (let i = 0; i < 10; i++) this.spawnParticle(x + (Math.random() - 0.5) * radius, y - Math.random() * 40, (Math.random() - 0.5) * 160, -40 - Math.random() * 90, i % 3 === 0 ? '#fde68a' : color, 4 + Math.random() * 2, 1.1 + Math.random() * 0.5, 'moth', -25); break;
+      case 'chains': for (let i = 0; i < 12; i++) { const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2; const v = 180 + Math.random() * 220; this.spawnParticle(x + (Math.random() - 0.5) * 30, y, Math.cos(a) * v, Math.sin(a) * v, i % 2 ? '#a8a29e' : '#78716c', 3.5 + Math.random() * 1.5, 0.7, 'link', 700); } break;
+      case 'confetti': for (let i = 0; i < 18; i++) { const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.6; const v = 160 + Math.random() * 260; const pal = ['#facc15', '#a855f7', '#f472b6', '#22d3ee', '#4ade80']; this.spawnParticle(x, y, Math.cos(a) * v, Math.sin(a) * v, pal[i % pal.length], 3 + Math.random() * 2, 1.0 + Math.random() * 0.5, 'confetti', 220); } break;
+      case 'splash': {
+        this.spawnRing(x, y + 10, radius * 0.6, '#5eead4', 0.32, 2.5);
+        for (let i = 0; i < 16; i++) { const a = -Math.PI / 2 + (Math.random() - 0.5) * 1.8; const v = 200 + Math.random() * 260; this.spawnParticle(x + (Math.random() - 0.5) * radius * 0.5, y + 10, Math.cos(a) * v, Math.sin(a) * v, i % 3 === 0 ? '#ccfbf1' : color, 2.5 + Math.random() * 2, 0.6 + Math.random() * 0.3, 'droplet', 900); }
+        break;
+      }
+      case 'madness':
+        this.madnessTimer = Math.min(2.2, Math.max(this.madnessTimer, 1.4));
+        this.spawnRing(x, y, radius, '#ef4444', 0.3, 2);
+        this.spawnRing(x + 4, y, radius, '#22d3ee', 0.3, 2);
+        break;
+    }
+  }
+
+  /** Eldritch & Horror per-fighter timers: infest drain, reflection curse, the bog butcher rising again. */
+  private tickHorrorEffects(f: Fighter, dt: number) {
+    if ((f.infestTimer ?? 0) > 0) {
+      f.infestTimer = Math.max(0, (f.infestTimer ?? 0) - dt);
+      if (f.action !== 'dead') {
+        const drain = 15 * dt;
+        f.hp = Math.max(1, f.hp - drain);
+        const host = this.fighters.find((o) => o.id === f.infestOwnerId);
+        if (host && host.action !== 'dead') host.hp = Math.min(host.maxHp, host.hp + drain * 0.8);
+        if (Math.random() < dt * 9) this.spawnParticle(f.x + (Math.random() - 0.5) * 16, f.y - 20 + (Math.random() - 0.5) * 20, (Math.random() - 0.5) * 30, -40, Math.random() < 0.5 ? '#22d3ee' : '#be123c', 3, 0.45, 'ink', -20);
+      }
+    }
+    if ((f.mirrorCurseTimer ?? 0) > 0) {
+      f.mirrorCurseTimer = Math.max(0, (f.mirrorCurseTimer ?? 0) - dt);
+      if (Math.random() < dt * 6) this.spawnParticle(f.x + (Math.random() - 0.5) * 24, f.y - 30, 0, -30, '#5eead4', 2.6, 0.5, 'droplet', 200);
+    }
+    if (f.riseAgainFx) {
+      f.riseAgainFx = false;
+      const c = ARCHETYPES[f.archetypeId].auraColor;
+      this.spawnFloater(f.x, f.y - 80, 'RISES AGAIN', c, 1.4);
+      this.spawnRing(f.x, f.y - 20, 140, c, 0.5, 4);
+      this.spawnBurst(f.x, f.y - 10, '#3f6212', 18, 220, 'ink');
+      this.beatVfx('splash', f.x, f.y - 10, '#65a30d', 90);
+      this.trauma = Math.min(1, this.trauma + 0.5);
+      sound.playMonsterRoar(true);
     }
   }
 
@@ -3583,7 +3645,7 @@ export class SandboxEngine {
         const count = beat.projCount ?? 1;
         const speed = beat.projSpeed ?? 600;
         const kind = beat.projKind ?? 'spark_orb';
-        const groundKind = kind === 'ground_wave' || kind === 'gear_saw';
+        const groundKind = kind === 'ground_wave' || kind === 'gear_saw' || kind === 'crawler' || kind === 'tide_wave';
         const sx = f.x + dir * 24;
         const sy = groundKind ? b.floorY - 16 : f.y - 22 + (beat.offsetY ?? 0);
         const pdir = speed < 0 ? -dir : dir;
@@ -3820,10 +3882,11 @@ export class SandboxEngine {
         const perDmg = Math.max(1, Math.round(dmg / Math.max(1, count * 0.7)));
         for (let i = 0; i < count; i++) {
           const ox = f.x + (i - (count - 1) / 2) * 40;
-          const oy = f.y - 60 - (i % 2) * 24;
+          const crawls = beat.projKind === 'crawler';
+          const oy = crawls ? b.floorY - 12 : f.y - 60 - (i % 2) * 24;
           const spd = beat.projSpeed ?? 280;
-          const a = target ? Math.atan2(target.y - 16 - oy, target.x - ox) : dir === 1 ? 0 : Math.PI;
-          this.spawnProjectile(f, ox, oy, Math.cos(a) * spd, Math.sin(a) * spd, beat.projRadius ?? 12, perDmg, sp.knockbackX * 0.6, sp.knockbackY * 0.6, sp.ragdollForce * 0.5, color, beat.projKind ?? 'soul_wisp', true, false, { status, statusDuration });
+          const a = crawls ? (dir === 1 ? 0 : Math.PI) : target ? Math.atan2(target.y - 16 - oy, target.x - ox) : dir === 1 ? 0 : Math.PI;
+          this.spawnProjectile(f, ox, oy, Math.cos(a) * spd, crawls ? 0 : Math.sin(a) * spd, beat.projRadius ?? 12, perDmg, sp.knockbackX * 0.6, sp.knockbackY * 0.6, sp.ragdollForce * 0.5, color, beat.projKind ?? 'soul_wisp', true, false, { status, statusDuration });
           const p = this.projectiles[this.projectiles.length - 1];
           p.maxLife = 4.2;
           this.spawnBurst(ox, oy, color, 6, 110, 'smoke');
@@ -3856,7 +3919,68 @@ export class SandboxEngine {
         this.beatVfx(beat.vfx, f.x, f.y - 20, color, 90);
         break;
       }
+      case 'mimic': {
+        this.runMimicBeat(f, sp, target);
+        break;
+      }
+      case 'infest': {
+        const radius = beat.radius ?? 140;
+        let hits = 0;
+        for (const other of this.livingEnemies(f, 6)) {
+          if (Math.hypot(other.x - f.x, other.y - f.y) > radius) continue;
+          hits++;
+          const res = this.applyHitWithEffects(f, other, dmg, sp.knockbackX * 0.5, sp.knockbackY * 0.5, 0.1, f.x, true, color, status, statusDuration);
+          if (res.finalDamage > 0 && other.action !== 'dead') {
+            other.infestTimer = Math.max(other.infestTimer ?? 0, beat.statusDuration ?? 4.5);
+            other.infestOwnerId = f.id;
+            this.spawnFloater(other.x, other.y - 64, 'INFESTED', color, 0.9);
+            this.spawnLightning(f.x, f.y - 20, other.x, other.y - 20, color, 1.4);
+          }
+        }
+        if (hits === 0) this.spawnSlashArc(f.x + dir * 30, f.y - 20, 70, color, dir, 'claw');
+        this.beatVfx(beat.vfx, f.x, f.y - 20, color, radius * 0.6);
+        break;
+      }
+      case 'mirror_curse': {
+        const radius = beat.radius ?? 400;
+        for (const other of this.livingEnemies(f, 6)) {
+          if (Math.hypot(other.x - f.x, other.y - f.y) > radius) continue;
+          if (share > 0) this.applyHitWithEffects(f, other, dmg, 0, -60, 0, f.x, true, color, status, statusDuration);
+          if ((other.action as string) === 'dead') continue;
+          other.mirrorCurseTimer = Math.max(other.mirrorCurseTimer ?? 0, beat.statusDuration ?? 5);
+          this.spawnFloater(other.x, other.y - 66, 'REFLECTION CURSE', color, 1);
+          this.spawnRing(other.x, other.y - 20, 48, color, 0.4, 2.5);
+          this.beatVfx('splash', other.x, other.y - 10, color, 70);
+        }
+        this.beatVfx(beat.vfx, f.x, f.y - 20, color, 100);
+        break;
+      }
     }
+  }
+
+  /** Assimilant's Mimicry: replay the target's most recent special as a weaker cyan copy. */
+  private runMimicBeat(f: Fighter, sp: SpecialAttackDef, target: Fighter | null) {
+    const copied = target?.lastSpecialUsed;
+    const color = sp.accentColor;
+    const copyCh = copied && copied.style !== sp.style ? getChoreography(copied.style) : undefined;
+    if (target && copied && copyCh) {
+      const weak: SpecialAttackDef = { ...copied, damage: Math.max(4, Math.round(copied.damage * 0.6)), accentColor: color, isUltimate: false };
+      this.spawnFloater(f.x, f.y - 76, `MIMIC: ${copied.name}`, color, 1.2);
+      this.beatVfx('glyphs', f.x, f.y - 24, color, 80);
+      for (const b of copyCh.beats) {
+        if (b.kind === 'mimic' || b.kind === 'counter' || b.kind === 'rewind') continue;
+        this.runBeat(f, weak, b);
+      }
+      return;
+    }
+    // Nothing to copy yet: spit a cyan imitation bolt instead
+    if (target) {
+      const sx = f.x + f.facing * 20;
+      const sy = f.y - 24;
+      const a = Math.atan2(target.y - 16 - sy, target.x - sx);
+      this.spawnProjectile(f, sx, sy, Math.cos(a) * 620, Math.sin(a) * 620, 12, Math.max(4, Math.round(sp.damage * 0.8)), sp.knockbackX, sp.knockbackY, sp.ragdollForce, color, 'shadow_ball', true, false, { status: sp.status, statusDuration: sp.statusDuration });
+    }
+    this.spawnFloater(f.x, f.y - 76, 'MIMIC', color, 0.9);
   }
 
   /** Called from applyHitWithEffects: a defender in counter stance parries and ripostes. */
@@ -4106,6 +4230,25 @@ export class SandboxEngine {
         if (p.kind === 'gear_saw' && Math.random() < dt * 30) {
           this.spawnParticle(p.x - Math.sign(p.vx) * p.radius, bounds.floorY - 3, -p.vx * 0.3, -120 - Math.random() * 120, '#fde68a', 2, 0.25, 'spark');
         }
+      } else if (p.kind === 'crawler' || p.kind === 'tide_wave') {
+        p.rotation = 0;
+        p.y = bounds.floorY - (p.kind === 'tide_wave' ? p.radius * 0.8 : 10);
+        p.vy = 0;
+        if (p.kind === 'crawler') {
+          const prey = this.fighters.find((o) => o.id !== p.ownerId && o.team !== p.team && o.action !== 'dead' && Math.abs(o.x - p.x) < 420);
+          if (prey) p.vx += Math.sign(prey.x - p.x) * 900 * dt;
+          const sp0 = Math.abs(p.vx);
+          if (sp0 > 380) p.vx = (p.vx / sp0) * 380;
+        } else if (Math.random() < dt * 40) {
+          this.spawnParticle(p.x - Math.sign(p.vx) * p.radius * 0.5, bounds.floorY - p.radius * 1.4, -p.vx * 0.2 + (Math.random() - 0.5) * 60, -180 - Math.random() * 160, Math.random() < 0.4 ? '#ccfbf1' : p.color, 2.5 + Math.random() * 2, 0.5, 'droplet', 900);
+        }
+      } else if (p.kind === 'piper_drone' || p.kind === 'moth' || p.kind === 'serpent') {
+        p.rotation = Math.atan2(p.vy, p.vx);
+        if (p.kind === 'moth') p.vy += Math.sin(p.life * 18 + p.id) * 420 * dt;
+        if (p.kind === 'piper_drone' && Math.random() < dt * 8) this.spawnParticle(p.x, p.y - 6, (Math.random() - 0.5) * 30, -40, p.color, 4, 0.7, 'glyph', -30);
+      } else if (p.kind === 'confetti_blade') {
+        p.rotation += dt * 18;
+        if (Math.random() < dt * 20) this.spawnParticle(p.x, p.y, -p.vx * 0.1, -20, ['#facc15', '#a855f7', '#f472b6', '#22d3ee'][Math.floor(Math.random() * 4)], 2.4, 0.6, 'confetti', 160);
       } else if (p.kind === 'ground_wave') {
         p.rotation = 0;
         if (Math.random() < dt * 40) this.spawnGroundDust(p.x, bounds.floorY, -Math.sign(p.vx), 1, '#a8a29e');
@@ -4189,7 +4332,7 @@ export class SandboxEngine {
           p.hitIds.add(target.id);
           let kbX = p.knockbackX;
           let originX = p.x - p.vx * 0.1;
-          if ((p.kind === 'hook_chain' || p.kind === 'flesh_hook') && owner) {
+          if ((p.kind === 'hook_chain' || p.kind === 'flesh_hook' || p.kind === 'billhook') && owner) {
             kbX = 540;
             originX = target.x + (target.x >= owner.x ? 10 : -10);
             this.spawnLightning(owner.x, owner.y - 18, target.x, target.y - 18, p.color, 3);
@@ -4508,6 +4651,52 @@ export class SandboxEngine {
         }
         if (pulse(14)) this.spawnParticle(h.x + (Math.random() - 0.5) * h.radius * 1.8, bounds.floorY - 6, 0, -70, h.color, 2.6, 0.9, 'ember', -30);
         break;
+      case 'reality_tear':
+        // A wound in space: drags foes toward its seam, scrambles them and spits void ink
+        for (const f of enemiesIn(h.radius * 1.5)) {
+          const dx = h.x - f.x;
+          f.vx += Math.sign(dx) * Math.min(520, Math.abs(dx) * 5) * dt;
+          f.dazeTimer = Math.max(f.dazeTimer, 0.5);
+          f.hp = Math.max(1, f.hp - 9 * dt);
+        }
+        if (pulse(22)) this.spawnParticle(h.x + (Math.random() - 0.5) * 30, bounds.floorY - 40 - Math.random() * 140, (Math.random() - 0.5) * 160, (Math.random() - 0.5) * 80, Math.random() < 0.4 ? h.color : '#05030a', 3 + Math.random() * 3, 0.6, 'ink', 0);
+        if (pulse(4)) this.spawnParticle(h.x + (Math.random() - 0.5) * 50, bounds.floorY - 60 - Math.random() * 100, 0, -20, '#fdf4ff', 5, 0.8, 'glyph', -10);
+        break;
+      case 'chain_cage':
+        for (const f of enemiesIn(h.radius)) {
+          f.rootTimer = Math.max(f.rootTimer, 0.3);
+          f.vx *= 0.7;
+        }
+        if (pulse(5)) this.spawnParticle(h.x + (Math.random() - 0.5) * h.radius * 1.4, bounds.floorY - Math.random() * 140, 0, 60, '#a8a29e', 3.4, 0.5, 'link', 400);
+        break;
+      case 'dream_pit':
+        for (const f of enemiesIn(h.radius * 1.4)) {
+          const dx = h.x - f.x;
+          f.vx += Math.sign(dx) * Math.min(460, Math.abs(dx) * 5) * dt;
+          f.slowTimer = Math.max(f.slowTimer, 0.6);
+          if (Math.abs(dx) < h.radius * 0.5) f.statusEffects.nightmare = Math.max(f.statusEffects.nightmare ?? 0, 0.6);
+        }
+        if (pulse(10)) this.spawnParticle(h.x + (Math.random() - 0.5) * h.radius * 1.6, bounds.floorY - 6, (Math.random() - 0.5) * 30, -50 - Math.random() * 60, Math.random() < 0.6 ? '#c4b5fd' : '#fde68a', 3.5, 1.0, 'moth', -30);
+        break;
+      case 'well_portal':
+        if (pulse(14)) this.spawnParticle(h.x + (Math.random() - 0.5) * h.radius, bounds.floorY - 8, (Math.random() - 0.5) * 80, -220 - Math.random() * 200, Math.random() < 0.4 ? '#ccfbf1' : h.color, 2.6, 0.6, 'droplet', 900);
+        for (const f of enemiesIn(h.radius * 0.8)) f.slowTimer = Math.max(f.slowTimer, 0.5);
+        break;
+      case 'lantern_dark':
+        for (const f of enemiesIn(h.radius)) {
+          f.statusEffects.blind = Math.max(f.statusEffects.blind ?? 0, 0.4);
+        }
+        if (pulse(8)) this.spawnParticle(h.x + (Math.random() - 0.5) * h.radius * 1.8, bounds.floorY - Math.random() * 160, 0, -10, '#020617', 10 + Math.random() * 6, 1.0, 'smoke', -10);
+        break;
+      case 'sleep_fog':
+        for (const f of enemiesIn(h.radius)) {
+          f.slowTimer = Math.max(f.slowTimer, 0.7);
+          f.hp = Math.max(1, f.hp - Math.max(2, h.damage * 0.15) * dt);
+          if (pulse(0.35)) this.applyStatusEffect(f, 'sleep', 1.0);
+        }
+        if (pulse(12)) this.spawnParticle(h.x + (Math.random() - 0.5) * h.radius * 1.8, bounds.floorY - 10 - Math.random() * 80, (Math.random() - 0.5) * 30, -12, '#ddd6fe', 9 + Math.random() * 6, 1.4, 'smoke', -6);
+        if (pulse(3)) this.spawnParticle(h.x + (Math.random() - 0.5) * h.radius * 1.4, bounds.floorY - 30 - Math.random() * 60, (Math.random() - 0.5) * 60, -30, '#fde68a', 3.2, 1.2, 'moth', -20);
+        break;
       case 'storm_field':
         if (pulse(2.4) && owner) {
           const victims = enemiesIn(h.radius);
@@ -4525,7 +4714,7 @@ export class SandboxEngine {
   private triggerHazardExplosion(h: HazardZone, bounds: ArenaBounds) {
     const owner = this.fighters.find((f) => f.id === h.ownerId) ?? null;
     // Deploy-only zones do their work per tick rather than with an opening blast
-    if (h.kind === 'turret' || h.kind === 'sanctuary' || h.kind === 'ice_trail' || h.kind === 'thorn_hedge' || h.kind === 'storm_field' || h.kind === 'whirlpool') {
+    if (h.kind === 'turret' || h.kind === 'sanctuary' || h.kind === 'ice_trail' || h.kind === 'thorn_hedge' || h.kind === 'storm_field' || h.kind === 'whirlpool' || h.kind === 'lantern_dark' || h.kind === 'sleep_fog') {
       this.spawnRing(h.x, h.y - 8, h.radius, h.color, 0.4, 3);
       this.spawnGroundDust(h.x, bounds.floorY, 0, 6, '#d6d3d1');
       if (h.kind === 'turret') {
@@ -4545,7 +4734,8 @@ export class SandboxEngine {
       h.kind === 'eclipse_shroud' ||
       h.kind === 'omega_meteor' ||
       h.kind === 'meteor_pillar' ||
-      h.kind === 'counter_barrier';
+      h.kind === 'counter_barrier' ||
+      h.kind === 'big_top';
 
     if (isMajorCataclysm) {
       sound.playExplosion();
@@ -4608,6 +4798,7 @@ export class SandboxEngine {
           h.kind === 'bone_cage_trap' ||
           h.kind === 'void_tendril_pit';
         if (h.kind === 'vine_trap') f.slowTimer = Math.max(f.slowTimer, 2.4);
+        if (h.kind === 'chain_cage') f.rootTimer = Math.max(f.rootTimer, 1.6);
         const hRes = this.applyHitWithEffects(owner, f, h.damage, 380, h.knockbackY, h.ragdollForce, h.x, unblockable, h.color, h.status, h.statusDuration);
         if (h.kind === 'abyssal_maw_trap' && owner && owner.action !== 'dead') {
           mawHeal += Math.round(hRes.finalDamage * 0.45);
@@ -4722,6 +4913,18 @@ export class SandboxEngine {
     const scaledKbX = Math.round(kbX * (1 + (chargeBoost - 1) * 0.55));
     const res = resolveHit(attacker, defender, scaledDamage, scaledKbX, kbY, ragdollForce, originX, unblockable, isBreaker);
     if (res.finalDamage <= 0 && !res.parried && !res.blocked && !res.guardBroken) return res;
+    // Reflection curse: a cursed attacker takes part of the damage it deals back onto itself
+    if (attacker && (attacker.mirrorCurseTimer ?? 0) > 0 && attacker.id !== defender.id && res.finalDamage > 0 && !this.reflectingDamage && attacker.action !== 'dead') {
+      this.reflectingDamage = true;
+      try {
+        const back = Math.max(1, Math.round(res.finalDamage * 0.4));
+        resolveHit(null, attacker, back, 0, -40, 0, attacker.x, true, false);
+        this.spawnFloater(attacker.x, attacker.y - 60, `-${back} REFLECTED`, '#5eead4', 0.9);
+        this.beatVfx('splash', attacker.x, attacker.y - 14, '#2dd4bf', 50);
+      } finally {
+        this.reflectingDamage = false;
+      }
+    }
 
     const hitDir = defender.x >= originX ? 1 : -1;
 
@@ -5530,6 +5733,10 @@ export class SandboxEngine {
     const shakeY = shakeMag > 0.1 ? (Math.random() * 2 - 1) * shakeMag : 0;
 
     ctx.translate(shakeX, shakeY);
+    if (this.madnessTimer > 0) {
+      const m = Math.min(1, this.madnessTimer / 1.2) * 3;
+      ctx.translate((Math.random() - 0.5) * m, (Math.random() - 0.5) * m * 0.5);
+    }
 
     const bounds = this.getBounds();
     this.renderBackdrop(ctx, bounds);
@@ -5596,6 +5803,7 @@ export class SandboxEngine {
   /** Ultimate cinematic (darken + speed lines toward the caster) and finisher name banner. */
   private renderCinematicOverlay(ctx: CanvasRenderingContext2D, bounds: ArenaBounds, worldW: number) {
     const worldH = this.height / this.getViewScale();
+    if (this.madnessTimer > 0) drawMadnessOverlay(ctx, worldW, worldH, Math.min(1, this.madnessTimer / 1.2), this.titleTourTime);
     if (this.cinematicTimer > 0) {
       const t = this.cinematicTimer / this.cinematicMaxTimer;
       const a = Math.sin(Math.min(1, t) * Math.PI) * 0.55;
@@ -6311,7 +6519,7 @@ export class SandboxEngine {
         return true;
       }
       default:
-        return false;
+        return drawHorrorProjectile(ctx, p);
     }
   }
 
@@ -6514,7 +6722,7 @@ export class SandboxEngine {
         return true;
       }
       default:
-        return false;
+        return drawHorrorZone(ctx, h, b, now, fade);
     }
   }
 
@@ -6885,7 +7093,7 @@ export class SandboxEngine {
   private renderProjectiles(ctx: CanvasRenderingContext2D) {
     for (const p of this.projectiles) {
       // Tethered chain/sinew line for hook_chain & flesh_hook
-      if (p.kind === 'hook_chain' || p.kind === 'flesh_hook') {
+      if (p.kind === 'hook_chain' || p.kind === 'flesh_hook' || p.kind === 'billhook') {
         const owner = this.fighters.find((f) => f.id === p.ownerId);
         if (owner) {
           ctx.save();
@@ -7217,6 +7425,8 @@ export class SandboxEngine {
         ctx.beginPath();
         ctx.ellipse(0, 0, p.size * grow * 1.3, p.size * grow * 0.8, 0, 0, Math.PI * 2);
         ctx.fill();
+      } else if (drawHorrorParticle(ctx, p)) {
+        // moths, confetti, glyphs, chain links, droplets and ink are drawn by the horror VFX module
       } else if (p.kind === 'shard') {
         ctx.beginPath();
         ctx.moveTo(-p.size, p.size);

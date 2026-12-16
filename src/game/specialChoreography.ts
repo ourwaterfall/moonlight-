@@ -29,9 +29,30 @@ export type BeatKind =
   | 'grab' // seize nearest foe and throw them
   | 'counter' // parry stance; a hit during the window triggers a riposte
   | 'summon' // homing minions
-  | 'rewind'; // return to an earlier position and restore recent HP
+  | 'rewind' // return to an earlier position and restore recent HP
+  | 'mimic' // copy the target's most recent special as a weaker version
+  | 'infest' // plant a parasite: damage over time on the target that heals the caster
+  | 'mirror_curse'; // curse enemies in radius: damage they deal is reflected back onto them
 
-export type BeatVfx = 'ring' | 'pillar' | 'starburst' | 'petals' | 'shards' | 'embers' | 'smoke' | 'sparks' | 'runes' | 'lightning';
+export type BeatVfx =
+  | 'ring'
+  | 'pillar'
+  | 'starburst'
+  | 'petals'
+  | 'shards'
+  | 'embers'
+  | 'smoke'
+  | 'sparks'
+  | 'runes'
+  | 'lightning'
+  // Eldritch & Horror
+  | 'glyphs'
+  | 'ink'
+  | 'moths'
+  | 'chains'
+  | 'confetti'
+  | 'splash'
+  | 'madness';
 
 export interface SpecialBeatSpec {
   at: number;
@@ -699,6 +720,387 @@ export const SPECIAL_CHOREOGRAPHY: Partial<Record<SpecialVisualStyle, SpecialCho
     { at: 0.15, kind: 'hazard', damageShare: 0.3, atTarget: true, hazardKind: 'gravity_well', radius: 240, hazardDelay: 0.2, hazardDuration: 2.0 },
     { at: 0.35, kind: 'proj', damageShare: 0.3, projKind: 'soul_orb', projCount: 10, radial: true, projSpeed: 420, projRadius: 12, homing: true },
     { at: 0.75, kind: 'rain', damageShare: 0.4, allEnemies: true, hazardKind: 'omega_meteor', count: 1, radius: 100, hazardDelay: 0.3, hazardDuration: 0.35 },
+  ]),
+
+  // ============================ ELDRITCH & HORROR ============================
+  piper_chorus: {
+    signature: 'azathoth_chorus_of_pipers',
+    poseAs: 'soul_wisps',
+    beats: [
+      { at: 0.05, kind: 'buff', damageShare: 0, vfx: 'glyphs', sfx: 'magic' },
+      { at: 0.2, kind: 'summon', damageShare: 0.55, projKind: 'piper_drone', count: 3, projSpeed: 210, projRadius: 13, status: 'daze', statusDuration: 2 },
+      { at: 0.55, kind: 'summon', damageShare: 0.45, projKind: 'piper_drone', count: 2, projSpeed: 240, projRadius: 13, vfx: 'madness' },
+    ],
+  },
+  reality_tear: {
+    signature: 'azathoth_reality_tear',
+    poseAs: 'void_vortex',
+    beats: [
+      { at: 0.1, kind: 'hazard', damageShare: 1, atTarget: true, hazardKind: 'reality_tear', radius: 120, hazardDelay: 0.35, hazardDuration: 2.4, vfx: 'glyphs', sfx: 'warp' },
+    ],
+  },
+  chaos_nova: {
+    signature: 'azathoth_chaos_nova',
+    poseAs: 'solar_nova',
+    beats: [
+      { at: 0.1, kind: 'roar', damageShare: 0.5, radius: 230, shake: 0.5, sfx: 'explosion', vfx: 'ink' },
+      { at: 0.35, kind: 'proj', damageShare: 0.5, projKind: 'purple_orb', projCount: 10, radial: true, projSpeed: 460, projRadius: 11, vfx: 'glyphs' },
+    ],
+  },
+  blind_gravity: {
+    signature: 'azathoth_blind_gravity',
+    poseAs: 'stone_gaze',
+    beats: [
+      { at: 0.1, kind: 'hazard', damageShare: 0.6, atTarget: true, hazardKind: 'gravity_well', radius: 190, hazardDelay: 0.25, hazardDuration: 2.2, vfx: 'ink' },
+      { at: 0.7, kind: 'slam', damageShare: 0.4, atTarget: true, radius: 130, shake: 0.5, sfx: 'explosion', vfx: 'glyphs' },
+    ],
+  },
+  mask_swap: {
+    signature: 'nyarlathotep_mask_swap',
+    poseAs: 'blood_frenzy',
+    beats: [
+      { at: 0.05, kind: 'buff', damageShare: 0, haste: 3.5, shield: 3, status: 'rage', statusDuration: 3.5, vfx: 'ink', sfx: 'warp' },
+      { at: 0.45, kind: 'slash', damageShare: 0.5, radius: 110, slashKind: 'claw', sfx: 'slash' },
+      { at: 0.7, kind: 'slash', damageShare: 0.5, radius: 120, slashKind: 'overhead', knockbackMult: 1.2, sfx: 'slash', vfx: 'sparks' },
+    ],
+  },
+  madness_whisper: {
+    signature: 'nyarlathotep_whispers',
+    poseAs: 'nm_maddening_gaze',
+    beats: [
+      { at: 0.1, kind: 'roar', damageShare: 0.4, radius: 280, status: 'daze', statusDuration: 3, vfx: 'madness', sfx: 'magic' },
+      { at: 0.5, kind: 'roar', damageShare: 0.6, radius: 200, status: 'curse', statusDuration: 2.6, vfx: 'glyphs' },
+    ],
+  },
+  shadow_tendril_grab: {
+    signature: 'nyarlathotep_black_pharaoh_grasp',
+    poseAs: 'nm_tendril_impale',
+    beats: [
+      { at: 0.05, kind: 'pull', damageShare: 0.2, radius: 260, pullStrength: 620, vfx: 'ink' },
+      { at: 0.45, kind: 'grab', damageShare: 0.8, radius: 150, vx: 380, vy: -480, shake: 0.4, sfx: 'hit', vfx: 'ink' },
+    ],
+  },
+  pharaoh_blink: {
+    signature: 'nyarlathotep_faceless_step',
+    poseAs: 'shadow_step',
+    beats: [
+      { at: 0.05, kind: 'buff', damageShare: 0, stealth: 0.5, vfx: 'ink', sfx: 'warp' },
+      { at: 0.3, kind: 'blink', damageShare: 1, blinkMode: 'behind', slashKind: 'thrust', radius: 100, vfx: 'ink' },
+    ],
+  },
+  tentacle_face_grab: {
+    signature: 'cthulhu_tentacle_embrace',
+    poseAs: 'kraken_crush',
+    beats: [
+      { at: 0.1, kind: 'pull', damageShare: 0.15, radius: 220, pullStrength: 560, vfx: 'splash' },
+      { at: 0.4, kind: 'grab', damageShare: 0.85, radius: 170, vx: 420, vy: -560, shake: 0.55, hitstop: 0.08, sfx: 'hit', vfx: 'ink' },
+    ],
+  },
+  rlyeh_tide: {
+    signature: 'cthulhu_rlyeh_tide',
+    poseAs: 'earthshaker',
+    beats: [
+      { at: 0.1, kind: 'slam', damageShare: 0.2, radius: 120, shake: 0.4, sfx: 'explosion', vfx: 'splash' },
+      { at: 0.25, kind: 'proj', damageShare: 0.8, projKind: 'tide_wave', projSpeed: 520, projRadius: 34, piercing: true, vfx: 'splash' },
+    ],
+  },
+  wing_buffet: {
+    signature: 'cthulhu_wing_buffet',
+    poseAs: 'wing_gust',
+    beats: [
+      { at: 0.1, kind: 'slash', damageShare: 0.4, radius: 160, offsetX: 0, slashKind: 'spin', sfx: 'slash', vfx: 'smoke' },
+      { at: 0.5, kind: 'lift', damageShare: 0.6, radius: 230, vy: -620, shake: 0.4, vfx: 'ink' },
+    ],
+  },
+  dream_pulse: {
+    signature: 'cthulhu_dream_pulse',
+    poseAs: 'nm_screaming_choir',
+    beats: [
+      { at: 0.1, kind: 'roar', damageShare: 0.4, radius: 340, status: 'nightmare', statusDuration: 3, vfx: 'madness', sfx: 'roar' },
+      { at: 0.55, kind: 'roar', damageShare: 0.6, radius: 240, status: 'knockdown', statusDuration: 1.2, vfx: 'glyphs', shake: 0.4 },
+    ],
+  },
+  twin_dragon_breath: {
+    signature: 'valak_twin_dragon_breath',
+    poseAs: 'dragon_fire',
+    beats: [
+      { at: 0.1, kind: 'beam', damageShare: 0.5, beamWidth: 26, beamDuration: 0.35, status: 'burn', statusDuration: 2.4, sfx: 'explosion', vfx: 'embers' },
+      { at: 0.45, kind: 'proj', damageShare: 0.5, projKind: 'venom_glob', projCount: 4, projSpread: 0.14, projSpeed: 560, projRadius: 10, status: 'poison', statusDuration: 2.6 },
+    ],
+  },
+  serpent_swarm: {
+    signature: 'valak_serpent_swarm',
+    poseAs: 'bat_swarm',
+    beats: [
+      { at: 0.15, kind: 'summon', damageShare: 0.6, projKind: 'serpent', count: 4, projSpeed: 300, projRadius: 11 },
+      { at: 0.55, kind: 'summon', damageShare: 0.4, projKind: 'serpent', count: 2, projSpeed: 340, projRadius: 11, vfx: 'runes' },
+    ],
+  },
+  treasure_curse: {
+    signature: 'valak_buried_gold',
+    poseAs: 'meteor_call',
+    beats: [
+      { at: 0.1, kind: 'rain', damageShare: 0.7, atTarget: true, hazardKind: 'sigil_ring', count: 3, spacing: 60, radius: 55, hazardDelay: 0.35, hazardDuration: 0.4, status: 'curse', statusDuration: 3 },
+      { at: 0.6, kind: 'roar', damageShare: 0.3, radius: 200, status: 'weakness', statusDuration: 2.6, vfx: 'sparks' },
+    ],
+  },
+  dive_bite: {
+    signature: 'valak_dragon_dive',
+    poseAs: 'demon_dive',
+    beats: [
+      { at: 0, kind: 'leap', damageShare: 0, vy: -640, vx: 260 },
+      { at: 0.4, kind: 'blink', damageShare: 0, blinkMode: 'above' },
+      { at: 0.45, kind: 'leap', damageShare: 0, vy: 760, vx: 0 },
+      { at: 0.75, kind: 'slam', damageShare: 1, radius: 120, shake: 0.5, slashKind: 'claw', sfx: 'hit', vfx: 'embers' },
+    ],
+  },
+  spring_trap: {
+    signature: 'grinmaw_jack_in_the_box',
+    poseAs: 'arc_mine',
+    beats: [
+      { at: 0.1, kind: 'hazard', damageShare: 1, atTarget: true, hazardKind: 'spring_box', radius: 70, hazardDelay: 0.45, hazardDuration: 0.5, vfx: 'confetti' },
+    ],
+  },
+  confetti_fan_toss: {
+    signature: 'grinmaw_confetti_blades',
+    poseAs: 'lance_throw',
+    beats: [
+      { at: 0.15, kind: 'proj', damageShare: 1, projKind: 'confetti_blade', projCount: 3, projSpread: 0.18, projSpeed: 600, projRadius: 13, returning: true, piercing: true, sfx: 'slash', vfx: 'confetti' },
+    ],
+  },
+  hypno_lantern: {
+    signature: 'grinmaw_hypno_lantern',
+    poseAs: 'eyebeam',
+    beats: [
+      { at: 0.1, kind: 'buff', damageShare: 0, vfx: 'glyphs' },
+      { at: 0.35, kind: 'beam', damageShare: 1, beamWidth: 34, beamDuration: 0.5, status: 'stun', statusDuration: 1.6, sfx: 'magic', vfx: 'madness' },
+    ],
+  },
+  funhouse_mirrors: {
+    signature: 'grinmaw_hall_of_mirrors',
+    poseAs: 'shadow_step',
+    beats: [
+      { at: 0.05, kind: 'buff', damageShare: 0, stealth: 0.6, vfx: 'confetti', sfx: 'warp' },
+      ...[0.15, 0.3, 0.45].map((at): Beat => ({ at, kind: 'clone', damageShare: 0.3, allEnemies: true, projSpeed: 740, projRadius: 18, status: 'daze', statusDuration: 1.4 })),
+    ],
+  },
+  portal_hooks: {
+    signature: 'abbot_hooks_from_below',
+    poseAs: 'chain_hook',
+    beats: [
+      { at: 0.05, kind: 'rain', damageShare: 0.5, atTarget: true, hazardKind: 'void_tendril_pit', count: 2, spacing: 90, radius: 50, hazardDelay: 0.3, hazardDuration: 0.4, vfx: 'chains' },
+      { at: 0.4, kind: 'proj', damageShare: 0.5, projKind: 'hook_chain', projCount: 2, projSpread: 0.2, projSpeed: 820, projRadius: 12, vfx: 'chains' },
+    ],
+  },
+  bell_toll: {
+    signature: 'abbot_bell_of_penance',
+    poseAs: 'static_halo',
+    beats: [
+      { at: 0.1, kind: 'roar', damageShare: 0.5, radius: 300, status: 'cripple', statusDuration: 3, sfx: 'hit', vfx: 'ring' },
+      { at: 0.6, kind: 'roar', damageShare: 0.5, radius: 200, status: 'daze', statusDuration: 1.6, vfx: 'chains' },
+    ],
+  },
+  penance_brand: {
+    signature: 'abbot_penance_brand',
+    poseAs: 'lightning_palm',
+    beats: [
+      { at: 0.1, kind: 'slash', damageShare: 0.4, radius: 100, slashKind: 'thrust', sfx: 'slash', vfx: 'embers' },
+      { at: 0.5, kind: 'slash', damageShare: 0.6, radius: 110, slashKind: 'overhead', status: 'hemorrhage', statusDuration: 3.2, vfx: 'glyphs' },
+    ],
+  },
+  chain_cage: {
+    signature: 'abbot_cage_of_chains',
+    poseAs: 'nm_bone_prison',
+    beats: [
+      { at: 0.1, kind: 'hazard', damageShare: 1, atTarget: true, hazardKind: 'chain_cage', radius: 75, hazardDelay: 0.3, hazardDuration: 2.4, vfx: 'chains', sfx: 'hit' },
+    ],
+  },
+  sleep_fog: {
+    signature: 'somnus_sleep_fog',
+    poseAs: 'nm_blood_rain',
+    beats: [
+      { at: 0.1, kind: 'hazard', damageShare: 0.6, offsetX: 80, hazardKind: 'sleep_fog', radius: 160, hazardDelay: 0.2, hazardDuration: 3.4, vfx: 'moths' },
+      { at: 0.5, kind: 'roar', damageShare: 0.4, radius: 160, status: 'sleep', statusDuration: 1.2, vfx: 'smoke' },
+    ],
+  },
+  dream_drag: {
+    signature: 'somnus_dream_drag',
+    poseAs: 'nm_void_possess',
+    beats: [
+      { at: 0.1, kind: 'hazard', damageShare: 0.7, atTarget: true, hazardKind: 'dream_pit', radius: 130, hazardDelay: 0.3, hazardDuration: 2.2, vfx: 'ink' },
+      { at: 0.5, kind: 'pull', damageShare: 0.3, radius: 320, pullStrength: 480, vfx: 'moths' },
+    ],
+  },
+  moth_swarm: {
+    signature: 'somnus_moth_swarm',
+    poseAs: 'soul_wisps',
+    beats: [
+      { at: 0.1, kind: 'summon', damageShare: 0.6, projKind: 'moth', count: 5, projSpeed: 260, projRadius: 8, vfx: 'moths' },
+      { at: 0.5, kind: 'summon', damageShare: 0.4, projKind: 'moth', count: 3, projSpeed: 300, projRadius: 8 },
+    ],
+  },
+  false_waking: {
+    signature: 'somnus_false_waking',
+    poseAs: 'blink_ember',
+    beats: [
+      { at: 0.05, kind: 'blink', damageShare: 0, blinkMode: 'away', vfx: 'moths' },
+      { at: 0.15, kind: 'buff', damageShare: 0, stealth: 0.6, invuln: 0.5 },
+      { at: 0.55, kind: 'blink', damageShare: 1, blinkMode: 'behind', slashKind: 'thrust', radius: 100, sfx: 'slash', vfx: 'moths' },
+    ],
+  },
+  water_lash: {
+    signature: 'mirelle_rising_water_lash',
+    poseAs: 'vine_snare',
+    beats: [
+      { at: 0.1, kind: 'rain', damageShare: 0.6, hazardKind: 'well_portal', count: 3, spacing: 85, offsetX: 70, radius: 45, hazardDelay: 0.2, hazardDuration: 0.5, vfx: 'splash' },
+      { at: 0.45, kind: 'beam', damageShare: 0.4, beamWidth: 20, beamDuration: 0.3, sfx: 'ice', vfx: 'splash' },
+    ],
+  },
+  reed_binding: {
+    signature: 'mirelle_reed_binding',
+    poseAs: 'chain_hook',
+    beats: [
+      { at: 0.15, kind: 'proj', damageShare: 0.6, projKind: 'web_net', projSpeed: 620, projRadius: 14, status: 'root', statusDuration: 2.4 },
+      { at: 0.5, kind: 'hazard', damageShare: 0.4, atTarget: true, hazardKind: 'vine_trap', radius: 70, hazardDelay: 0.15, hazardDuration: 1.6, status: 'root', statusDuration: 2.0, vfx: 'splash' },
+    ],
+  },
+  well_ambush: {
+    signature: 'mirelle_well_ambush',
+    poseAs: 'nm_abyssal_maw',
+    beats: [
+      { at: 0.1, kind: 'hazard', damageShare: 1, atTarget: true, hazardKind: 'well_portal', radius: 85, hazardDelay: 0.45, hazardDuration: 0.9, vfx: 'splash', sfx: 'warp' },
+    ],
+  },
+  reflection_curse: {
+    signature: 'mirelle_reflection_curse',
+    poseAs: 'stone_gaze',
+    beats: [
+      { at: 0.15, kind: 'mirror_curse', damageShare: 1, radius: 420, statusDuration: 5, vfx: 'splash', sfx: 'magic' },
+    ],
+  },
+  relentless_walk: {
+    signature: 'butcher_relentless',
+    poseAs: 'crusader_ram',
+    continuousDash: { vx: 230, particle: 'dust', afterimageRate: 6, hitRadius: 80, damageShare: 0.7 },
+    beats: [
+      { at: 0, kind: 'buff', damageShare: 0, unstoppable: 3, shield: 2.4, vfx: 'smoke', sfx: 'roar' },
+      { at: 0.85, kind: 'slash', damageShare: 0.3, radius: 120, slashKind: 'overhead', shake: 0.4, sfx: 'hit' },
+    ],
+  },
+  billhook_hurl: {
+    signature: 'butcher_billhook_hurl',
+    poseAs: 'chain_hook',
+    beats: [{ at: 0.15, kind: 'proj', damageShare: 1, projKind: 'billhook', projSpeed: 760, projRadius: 14, sfx: 'slash', vfx: 'chains' }],
+  },
+  lantern_vanish: {
+    signature: 'butcher_lantern_out',
+    poseAs: 'shadow_step',
+    beats: [
+      { at: 0.05, kind: 'hazard', damageShare: 0, hazardKind: 'lantern_dark', radius: 220, hazardDelay: 0.05, hazardDuration: 2.0, status: 'blind', statusDuration: 1.2, vfx: 'smoke' },
+      { at: 0.1, kind: 'buff', damageShare: 0, stealth: 1.0, invuln: 0.6 },
+      { at: 0.6, kind: 'blink', damageShare: 1, blinkMode: 'behind', slashKind: 'overhead', radius: 110, shake: 0.4, sfx: 'hit', vfx: 'embers' },
+    ],
+  },
+  butcher_cleave: {
+    signature: 'butcher_mire_cleave',
+    poseAs: 'guillotine_chop',
+    beats: [
+      { at: 0.35, kind: 'slash', damageShare: 0.7, radius: 140, slashKind: 'overhead', knockbackMult: 1.2, shake: 0.6, hitstop: 0.09, sfx: 'hit', vfx: 'shards' },
+      { at: 0.4, kind: 'proj', damageShare: 0.3, projKind: 'ground_wave', projSpeed: 480, projRadius: 22, piercing: true, vfx: 'splash' },
+    ],
+  },
+  tendril_burst: {
+    signature: 'assimilant_tendril_burst',
+    poseAs: 'nm_tendril_impale',
+    beats: [
+      { at: 0.1, kind: 'rain', damageShare: 1, hazardKind: 'void_tendril_pit', count: 4, spacing: 70, offsetX: 60, radius: 45, hazardDelay: 0.2, hazardDuration: 0.4, vfx: 'ink' },
+    ],
+  },
+  mimicry: {
+    signature: 'assimilant_mimicry',
+    poseAs: 'nm_void_possess',
+    beats: [
+      { at: 0.1, kind: 'buff', damageShare: 0, vfx: 'glyphs', sfx: 'warp' },
+      { at: 0.35, kind: 'mimic', damageShare: 1 },
+    ],
+  },
+  crawler_split: {
+    signature: 'assimilant_split',
+    poseAs: 'hydra_barrage',
+    beats: [
+      { at: 0.1, kind: 'summon', damageShare: 0.6, projKind: 'crawler', count: 3, projSpeed: 300, projRadius: 12, vfx: 'ink' },
+      { at: 0.5, kind: 'summon', damageShare: 0.4, projKind: 'crawler', count: 2, projSpeed: 360, projRadius: 12 },
+    ],
+  },
+  infest: {
+    signature: 'assimilant_infest',
+    poseAs: 'vampire_bite',
+    beats: [
+      { at: 0.1, kind: 'leap', damageShare: 0, vy: -260, vx: 260 },
+      { at: 0.45, kind: 'infest', damageShare: 1, radius: 140, statusDuration: 5, sfx: 'hit', vfx: 'ink' },
+    ],
+  },
+  ult_daemon_sultan: ult('azathoth_ult_daemon_sultan', 'solar_nova', [
+    { at: 0, kind: 'buff', damageShare: 0, unstoppable: 3.5, shield: 3, vfx: 'glyphs', sfx: 'magic' },
+    { at: 0.1, kind: 'summon', damageShare: 0.2, projKind: 'piper_drone', count: 5, projSpeed: 240, projRadius: 13, vfx: 'madness' },
+    { at: 0.35, kind: 'rain', damageShare: 0.35, allEnemies: true, hazardKind: 'reality_tear', count: 1, radius: 120, hazardDelay: 0.3, hazardDuration: 1.4 },
+    { at: 0.7, kind: 'roar', damageShare: 0.45, radius: 1000, shake: 0.9, hitstop: 0.12, sfx: 'explosion', vfx: 'ink' },
+    { at: 0.72, kind: 'proj', damageShare: 0.15, projKind: 'purple_orb', projCount: 14, radial: true, projSpeed: 520, projRadius: 12, vfx: 'glyphs' },
+  ]),
+  ult_crawling_chaos: ult('nyarlathotep_ult_true_form', 'nm_maddening_gaze', [
+    { at: 0, kind: 'buff', damageShare: 0, unstoppable: 3, invuln: 0.8, vfx: 'madness', sfx: 'roar' },
+    { at: 0.15, kind: 'pull', damageShare: 0.2, radius: 700, pullStrength: 640, vfx: 'ink' },
+    ...[0.3, 0.42, 0.54].map((at): Beat => ({ at, kind: 'blink', damageShare: 0.15, blinkMode: 'behind', slashKind: 'claw', radius: 110, sfx: 'slash', vfx: 'ink' })),
+    { at: 0.75, kind: 'roar', damageShare: 0.35, radius: 320, status: 'fear', statusDuration: 2.6, shake: 0.7, vfx: 'glyphs', sfx: 'explosion' },
+  ]),
+  ult_sunken_city: ult('cthulhu_ult_sunken_city', 'kraken_crush', [
+    { at: 0, kind: 'buff', damageShare: 0, unstoppable: 3.5, vfx: 'splash', sfx: 'roar' },
+    { at: 0.1, kind: 'rain', damageShare: 0.35, allEnemies: true, hazardKind: 'meteor_pillar', count: 2, spacing: 90, radius: 70, hazardDelay: 0.35, hazardDuration: 0.5, vfx: 'splash' },
+    { at: 0.4, kind: 'proj', damageShare: 0.25, projKind: 'tide_wave', projSpeed: 600, projRadius: 40, piercing: true },
+    { at: 0.42, kind: 'proj', damageShare: 0.1, projKind: 'tide_wave', projSpeed: -600, projRadius: 40, piercing: true },
+    { at: 0.75, kind: 'roar', damageShare: 0.3, radius: 420, status: 'nightmare', statusDuration: 3, shake: 0.9, hitstop: 0.12, vfx: 'madness', sfx: 'explosion' },
+  ]),
+  ult_goetic_host: ult('valak_ult_goetic_host', 'dragon_fire', [
+    { at: 0.05, kind: 'rain', damageShare: 0.3, allEnemies: true, hazardKind: 'sigil_ring', count: 1, radius: 90, hazardDelay: 0.5, hazardDuration: 0.4, vfx: 'runes' },
+    { at: 0.25, kind: 'summon', damageShare: 0.3, projKind: 'serpent', count: 6, projSpeed: 320, projRadius: 11 },
+    { at: 0.55, kind: 'beam', damageShare: 0.2, beamWidth: 34, beamDuration: 0.4, status: 'burn', statusDuration: 2.6, sfx: 'explosion', vfx: 'embers' },
+    { at: 0.7, kind: 'proj', damageShare: 0.2, projKind: 'venom_glob', projCount: 6, projSpread: 0.16, projSpeed: 580, projRadius: 10, status: 'poison', statusDuration: 3 },
+  ]),
+  ult_last_carnival: ult('grinmaw_ult_last_carnival', 'meteor_call', [
+    { at: 0.05, kind: 'roar', damageShare: 0.1, radius: 300, status: 'daze', statusDuration: 1.6, vfx: 'confetti', sfx: 'magic' },
+    { at: 0.15, kind: 'hazard', damageShare: 0.7, atTarget: true, hazardKind: 'big_top', radius: 180, hazardDelay: 0.8, hazardDuration: 0.6, vfx: 'confetti' },
+    { at: 0.8, kind: 'proj', damageShare: 0.2, projKind: 'confetti_blade', projCount: 8, radial: true, projSpeed: 520, projRadius: 12, piercing: true, vfx: 'confetti' },
+  ]),
+  ult_litany_iron: ult('abbot_ult_litany_of_iron', 'static_halo', [
+    ...[0.05, 0.2, 0.35].map((at): Beat => ({ at, kind: 'roar', damageShare: 0.08, radius: 400, status: 'cripple', statusDuration: 2, vfx: 'chains', sfx: 'hit' })),
+    { at: 0.4, kind: 'rain', damageShare: 0.4, allEnemies: true, hazardKind: 'chain_cage', count: 1, radius: 80, hazardDelay: 0.25, hazardDuration: 1.8 },
+    { at: 0.7, kind: 'rain', damageShare: 0.36, allEnemies: true, hazardKind: 'void_tendril_pit', count: 3, spacing: 70, radius: 50, hazardDelay: 0.2, hazardDuration: 0.4, shake: 0.7, vfx: 'chains' },
+  ]),
+  ult_endless_night: ult('somnus_ult_endless_night', 'void_vortex', [
+    { at: 0.05, kind: 'roar', damageShare: 0.15, radius: 1000, status: 'blind', statusDuration: 2.4, vfx: 'moths', sfx: 'warp' },
+    { at: 0.2, kind: 'rain', damageShare: 0.3, allEnemies: true, hazardKind: 'dream_pit', count: 1, radius: 120, hazardDelay: 0.2, hazardDuration: 1.8 },
+    { at: 0.45, kind: 'summon', damageShare: 0.25, projKind: 'moth', count: 8, projSpeed: 300, projRadius: 8, vfx: 'moths' },
+    { at: 0.75, kind: 'roar', damageShare: 0.3, radius: 1000, status: 'sleep', statusDuration: 1.8, shake: 0.5, vfx: 'madness' },
+  ]),
+  ult_deep_well: ult('mirelle_ult_flood_of_the_deep_well', 'nm_abyssal_maw', [
+    { at: 0.05, kind: 'hazard', damageShare: 0.3, hazardKind: 'whirlpool', radius: 300, hazardDelay: 0.2, hazardDuration: 2.4, vfx: 'splash' },
+    { at: 0.3, kind: 'rain', damageShare: 0.4, allEnemies: true, hazardKind: 'well_portal', count: 1, radius: 90, hazardDelay: 0.35, hazardDuration: 0.9, vfx: 'splash' },
+    { at: 0.65, kind: 'mirror_curse', damageShare: 0.1, radius: 900, statusDuration: 4 },
+    { at: 0.75, kind: 'pull', damageShare: 0.2, radius: 600, pullStrength: 600, vfx: 'splash' },
+  ]),
+  ult_harvest: ult('butcher_ult_harvest', 'guillotine_chop', [
+    { at: 0, kind: 'buff', damageShare: 0, unstoppable: 3, vfx: 'smoke', sfx: 'roar' },
+    { at: 0.08, kind: 'proj', damageShare: 0.15, projKind: 'billhook', projSpeed: 900, projRadius: 16, vfx: 'chains' },
+    { at: 0.35, kind: 'pull', damageShare: 0.1, radius: 700, pullStrength: 820 },
+    { at: 0.5, kind: 'hazard', damageShare: 0, hazardKind: 'lantern_dark', radius: 260, hazardDelay: 0.02, hazardDuration: 1.2 },
+    { at: 0.55, kind: 'slash', damageShare: 0.3, radius: 130, slashKind: 'claw', sfx: 'slash' },
+    { at: 0.8, kind: 'slash', damageShare: 0.45, radius: 150, slashKind: 'overhead', knockbackMult: 1.4, shake: 0.9, hitstop: 0.14, sfx: 'hit', vfx: 'starburst' },
+  ]),
+  ult_total_assimilation: ult('assimilant_ult_total_assimilation', 'nm_void_possess', [
+    { at: 0.05, kind: 'roar', damageShare: 0.15, radius: 360, vfx: 'ink', sfx: 'roar' },
+    { at: 0.2, kind: 'rain', damageShare: 0.3, allEnemies: true, hazardKind: 'void_tendril_pit', count: 2, spacing: 60, radius: 55, hazardDelay: 0.2, hazardDuration: 0.4 },
+    { at: 0.45, kind: 'summon', damageShare: 0.2, projKind: 'crawler', count: 4, projSpeed: 380, projRadius: 12 },
+    { at: 0.7, kind: 'infest', damageShare: 0.35, radius: 700, statusDuration: 5, vfx: 'glyphs', shake: 0.6 },
   ]),
 };
 

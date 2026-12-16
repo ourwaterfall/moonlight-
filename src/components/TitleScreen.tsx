@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { BookOpen, Flame, Play, Skull, Swords, Trophy } from 'lucide-react';
-import { ARCHETYPE_LIST, NEW_BLOOD_LIST } from '../game/archetypes';
+import { ARCHETYPE_LIST, ELDRITCH_LIST, NEW_BLOOD_LIST } from '../game/archetypes';
 import { BOSS_BATTLES, loadBossProgress } from '../game/bossBattles';
 import { loadMissionProgress, MISSIONS } from '../game/missions';
 import { ArchetypeId, STATUS_EFFECT_LIST } from '../game/types';
@@ -30,10 +30,9 @@ export const TitleScreen: React.FC<Props> = ({
     [bossProgress]
   );
 
-  // Showcase the six New Blood legends first, then a rotating pick of veterans, all with procedural portraits
+  // Showcase the New Blood legends and the Eldritch & Horror arrivals, all with procedural portraits
   const featuredLegends = useMemo(() => {
-    const veterans = ARCHETYPE_LIST.filter((a) => !a.isNewBlood && (a.tier === 'elite' || a.isNightmare));
-    return [...NEW_BLOOD_LIST, ...veterans].slice(0, 12);
+    return [...NEW_BLOOD_LIST.slice(0, 6), ...ELDRITCH_LIST.slice(0, 6)].slice(0, 12);
   }, []);
 
   return (
@@ -56,6 +55,8 @@ export const TitleScreen: React.FC<Props> = ({
           <span>{ARCHETYPE_LIST.length} Fighters &amp; Beasts</span>
           <span className="text-stone-600">·</span>
           <span className="text-amber-300 font-bold">{NEW_BLOOD_LIST.length} New Blood</span>
+          <span className="text-stone-600">·</span>
+          <span className="text-fuchsia-300 font-bold">{ELDRITCH_LIST.length} Eldritch &amp; Horror</span>
           <span className="text-stone-600">·</span>
           <span>{MISSIONS.length} Missions</span>
           <span className="text-stone-600 hidden sm:inline">·</span>
@@ -175,7 +176,7 @@ export const TitleScreen: React.FC<Props> = ({
           <div className="flex flex-wrap items-center justify-between gap-1 text-xs mb-1.5 px-0.5">
             <span className="font-display text-xs sm:text-sm font-bold tracking-wider uppercase text-amber-400 flex items-center gap-1.5">
               <Swords size={13} />
-              New Blood &amp; Legends
+              New Blood &amp; Eldritch Horrors
             </span>
             <button
               type="button"
