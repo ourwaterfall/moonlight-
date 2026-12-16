@@ -17,11 +17,9 @@ import {
   X,
 } from 'lucide-react';
 import {
-  ANIME_LIST,
   ARCHETYPES,
   ARCHETYPE_LIST,
-  DBZ_LIST,
-  KOMBAT_LIST,
+  NEW_BLOOD_LIST,
   MONSTER_LIST,
   NIGHTMARE_LIST,
 } from '../game/archetypes';
@@ -43,22 +41,20 @@ interface Props {
 }
 
 type DiffFilter = 'all' | MissionDifficulty;
-type RosterFilter = 'all' | 'anime' | 'dbz' | 'nightmare' | 'kombat' | 'monsters' | FighterCategory;
+type RosterFilter = 'all' | 'new_blood' | 'nightmare' | 'monsters' | FighterCategory;
 
 const DIFF_FILTERS: { id: DiffFilter; label: string }[] = [
   { id: 'all', label: `All (${MISSIONS.length})` },
   { id: 'Initiate', label: 'Initiate' },
   { id: 'Warrior', label: 'Warrior' },
-  { id: 'Kommander', label: 'Kommander' },
-  { id: 'Outworld Boss', label: 'Outworld Boss' },
+  { id: 'Champion', label: 'Champion' },
+  { id: 'Warlord', label: 'Warlord' },
 ];
 
 const ROSTER_FILTERS: { id: RosterFilter; label: string }[] = [
   { id: 'all', label: `All (${ARCHETYPE_LIST.length})` },
-  { id: 'anime', label: `Anime (${ANIME_LIST.length})` },
-  { id: 'dbz', label: `DBZ (${DBZ_LIST.length})` },
+  { id: 'new_blood', label: `New Blood (${NEW_BLOOD_LIST.length})` },
   { id: 'nightmare', label: `Nightmare (${NIGHTMARE_LIST.length})` },
-  { id: 'kombat', label: `MK (${KOMBAT_LIST.length})` },
   { id: 'monsters', label: `Monsters (${MONSTER_LIST.length})` },
   { id: 'melee', label: 'Melee' },
   { id: 'ranged', label: 'Ranged' },
@@ -72,9 +68,9 @@ function diffAccent(diff: MissionDifficulty): string {
       return '#4ade80';
     case 'Warrior':
       return '#38bdf8';
-    case 'Kommander':
+    case 'Champion':
       return '#f59e0b';
-    case 'Outworld Boss':
+    case 'Warlord':
       return '#ef4444';
   }
 }
@@ -125,13 +121,11 @@ export const MissionsModal: React.FC<Props> = ({
 
   const filteredRoster = useMemo(() => {
     let base = ARCHETYPE_LIST;
-    if (rosterFilter === 'anime') base = ANIME_LIST;
-    else if (rosterFilter === 'dbz') base = DBZ_LIST;
+    if (rosterFilter === 'new_blood') base = NEW_BLOOD_LIST;
     else if (rosterFilter === 'nightmare') base = NIGHTMARE_LIST;
-    else if (rosterFilter === 'kombat') base = KOMBAT_LIST;
     else if (rosterFilter === 'monsters') base = MONSTER_LIST;
     else if (rosterFilter !== 'all') {
-      base = ARCHETYPE_LIST.filter((a) => !a.isMonster && !a.isKombat && !a.isNightmare && !a.isDbz && !a.isAnime && a.category === rosterFilter);
+      base = ARCHETYPE_LIST.filter((a) => !a.isMonster && !a.isNightmare && !a.isNewBlood && a.category === rosterFilter);
     }
     const q = searchQuery.trim().toLowerCase();
     if (q) {

@@ -1,13 +1,13 @@
 import React, { useMemo } from 'react';
 import { BookOpen, Flame, Play, Skull, Swords, Trophy } from 'lucide-react';
-import { ARCHETYPE_LIST, KOMBAT_LIST } from '../game/archetypes';
+import { ARCHETYPE_LIST, NEW_BLOOD_LIST } from '../game/archetypes';
 import { BOSS_BATTLES, loadBossProgress } from '../game/bossBattles';
 import { loadMissionProgress, MISSIONS } from '../game/missions';
 import { ArchetypeId, STATUS_EFFECT_LIST } from '../game/types';
 import { FighterPortrait } from './FighterPortrait';
 
 interface Props {
-  onStart: (preset: 'skirmish' | 'duel' | 'empty' | 'mk_clash' | 'kombat_5v5') => void;
+  onStart: (preset: 'skirmish' | 'duel' | 'empty' | 'legends_5v5') => void;
   onOpenMissions: () => void;
   onOpenBossBattles: () => void;
   onOpenCodex: (archetypeId?: ArchetypeId) => void;
@@ -30,11 +30,10 @@ export const TitleScreen: React.FC<Props> = ({
     [bossProgress]
   );
 
-  // Showcase the 12 MK & Horror Legends with generated portraits first so every card shines above the fold
+  // Showcase the six New Blood legends first, then a rotating pick of veterans, all with procedural portraits
   const featuredLegends = useMemo(() => {
-    const withAvatars = KOMBAT_LIST.filter((k) => Boolean(k.avatarUrl));
-    const withoutAvatars = KOMBAT_LIST.filter((k) => !k.avatarUrl);
-    return [...withAvatars, ...withoutAvatars].slice(0, 12);
+    const veterans = ARCHETYPE_LIST.filter((a) => !a.isNewBlood && (a.tier === 'elite' || a.isNightmare));
+    return [...NEW_BLOOD_LIST, ...veterans].slice(0, 12);
   }, []);
 
   return (
@@ -56,7 +55,7 @@ export const TitleScreen: React.FC<Props> = ({
         <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 text-stone-300">
           <span>{ARCHETYPE_LIST.length} Fighters &amp; Beasts</span>
           <span className="text-stone-600">·</span>
-          <span className="text-amber-300 font-bold">{KOMBAT_LIST.length} MK &amp; Horror</span>
+          <span className="text-amber-300 font-bold">{NEW_BLOOD_LIST.length} New Blood</span>
           <span className="text-stone-600">·</span>
           <span>{MISSIONS.length} Missions</span>
           <span className="text-stone-600 hidden sm:inline">·</span>
@@ -109,7 +108,7 @@ export const TitleScreen: React.FC<Props> = ({
           className="mt-2 text-xs sm:text-sm text-stone-200 max-w-xl font-medium"
           style={{ textShadow: '0 2px 8px rgba(0,0,0,0.95)' }}
         >
-          Command {KOMBAT_LIST.length} Mortal Kombat &amp; horror legends, apex beasts, and warriors in textured physics combat with guard crushes, krushing blows, and {MISSIONS.length} fight missions.
+          Command {ARCHETYPE_LIST.length} original warriors, nightmares and apex beasts, each with a unique combo, signature specials, a super-meter ultimate and a finisher, across {MISSIONS.length} fight missions.
         </p>
 
         {/* Primary Command Actions */}
@@ -152,18 +151,18 @@ export const TitleScreen: React.FC<Props> = ({
 
           <button
             type="button"
-            data-testid="title-mk-clash-btn"
-            onClick={() => onStart('kombat_5v5')}
+            data-testid="title-legends-btn"
+            onClick={() => onStart('legends_5v5')}
             className="flex items-center gap-1.5 px-3.5 sm:px-4 py-2 sm:py-2.5 bg-[#1c1318] hover:bg-[#2a1920] text-red-100 border border-red-500/45 font-semibold text-xs sm:text-sm rounded transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <Flame size={14} className="text-red-400" />
-            <span>MK Legends 5v5</span>
+            <span>Legends 5v5</span>
           </button>
 
           <button
             type="button"
             data-testid="title-codex-btn"
-            onClick={() => onOpenCodex('mk_scorpion')}
+            onClick={() => onOpenCodex('umbra')}
             className="flex items-center gap-1.5 px-3.5 sm:px-4 py-2 sm:py-2.5 bg-[#141822] hover:bg-[#1d2332] text-stone-200 border border-white/15 font-semibold text-xs sm:text-sm rounded transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <BookOpen size={14} className="text-sky-400" />
@@ -171,19 +170,19 @@ export const TitleScreen: React.FC<Props> = ({
           </button>
         </div>
 
-        {/* Mortal Kombat & Horror Legends Avatar Showcase (12 featured cards in 2 compact rows) */}
+        {/* Featured legends showcase (12 cards in 2 compact rows) */}
         <div className="mt-4 sm:mt-5 w-full max-w-3xl">
           <div className="flex flex-wrap items-center justify-between gap-1 text-xs mb-1.5 px-0.5">
             <span className="font-display text-xs sm:text-sm font-bold tracking-wider uppercase text-amber-400 flex items-center gap-1.5">
               <Swords size={13} />
-              Mortal Kombat &amp; Horror Legends ({KOMBAT_LIST.length})
+              New Blood &amp; Legends
             </span>
             <button
               type="button"
-              onClick={() => onOpenCodex('mk_shangtsung')}
+              onClick={() => onOpenCodex('vharos')}
               className="text-stone-300 hover:text-amber-300 text-[11px] font-semibold cursor-pointer"
             >
-              Inspect all {KOMBAT_LIST.length} legends in Codex →
+              Inspect all {ARCHETYPE_LIST.length} fighters in Codex →
             </button>
           </div>
 

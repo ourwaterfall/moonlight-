@@ -30,11 +30,9 @@ import {
 } from 'lucide-react';
 import { getUnitCost } from '../game/bossBattles';
 import {
-  ANIME_LIST,
   ARCHETYPES,
   ARCHETYPE_LIST,
-  DBZ_LIST,
-  KOMBAT_LIST,
+  NEW_BLOOD_LIST,
   MONSTER_LIST,
   NIGHTMARE_LIST,
 } from '../game/archetypes';
@@ -53,16 +51,9 @@ import { FighterPortrait } from './FighterPortrait';
 export type PresetId =
   | 'duel'
   | 'clash'
-  | 'mk_clash'
-  | 'kombat_5v5'
-  | 'slasher_nightmare'
+  | 'legends_5v5'
+  | 'shadow_court'
   | 'nightmare_legion'
-  | 'dbz_clash'
-  | 'dbz_fusions'
-  | 'anime_allstars'
-  | 'one_piece_clash'
-  | 'jjk_vs_csm'
-  | 'opm_clash'
   | 'chaos'
   | 'ffa_brawl'
   | 'titan_raid'
@@ -109,14 +100,12 @@ interface Props {
 const TEAM_IDS: TeamId[] = ['crimson', 'azure', 'emerald', 'amber'];
 const SPEED_OPTIONS = [0.25, 0.5, 1, 2];
 
-type CategoryFilter = 'all' | 'anime' | 'dbz' | 'nightmare' | 'kombat' | 'monsters' | FighterCategory;
+type CategoryFilter = 'all' | 'new_blood' | 'nightmare' | 'monsters' | FighterCategory;
 
 const CATEGORY_TABS: { id: CategoryFilter; label: string; groupTitle: string }[] = [
   { id: 'all', label: 'All', groupTitle: 'All Entities' },
-  { id: 'anime', label: 'Anime', groupTitle: 'One Piece · Chainsaw Man · OPM · JJK' },
-  { id: 'dbz', label: 'DBZ', groupTitle: 'Dragon Ball Z Powerhouses' },
+  { id: 'new_blood', label: 'New Blood', groupTitle: 'New Blood Legends' },
   { id: 'nightmare', label: 'Nightmare', groupTitle: 'Nightmare Horror Entities' },
-  { id: 'kombat', label: 'MK', groupTitle: 'Mortal Kombat Champions' },
   { id: 'monsters', label: 'Monsters', groupTitle: 'Apex Monsters & Beasts' },
   { id: 'melee', label: 'Melee', groupTitle: 'Melee Duelists' },
   { id: 'ranged', label: 'Ranged', groupTitle: 'Ranged & Tinkers' },
@@ -156,7 +145,7 @@ function formatActionLabel(action: FighterActionState): string {
     case 'special_active':
       return 'Special Art';
     case 'charge':
-      return 'Charging Ki';
+      return 'Charging Aura';
     case 'ragdoll':
       return 'Ragdoll';
     case 'dead':
@@ -169,10 +158,8 @@ function formatActionLabel(action: FighterActionState): string {
 function getCategoryCounts(): Record<CategoryFilter, number> {
   const counts: Record<CategoryFilter, number> = {
     all: ARCHETYPE_LIST.length,
-    anime: ANIME_LIST.length,
-    dbz: DBZ_LIST.length,
+    new_blood: NEW_BLOOD_LIST.length,
     nightmare: NIGHTMARE_LIST.length,
-    kombat: KOMBAT_LIST.length,
     monsters: MONSTER_LIST.length,
     basic: 0,
     melee: 0,
@@ -181,21 +168,19 @@ function getCategoryCounts(): Record<CategoryFilter, number> {
     heavy: 0,
   };
   for (const a of ARCHETYPE_LIST) {
-    if (!a.isMonster && !a.isKombat && !a.isNightmare && !a.isDbz && !a.isAnime) counts[a.category] += 1;
+    if (!a.isMonster && !a.isNightmare && !a.isNewBlood) counts[a.category] += 1;
   }
   return counts;
 }
 
 function filterArchetypes(categoryFilter: CategoryFilter, queryText: string) {
   let base = ARCHETYPE_LIST;
-  if (categoryFilter === 'anime') base = ANIME_LIST;
+  if (categoryFilter === 'new_blood') base = NEW_BLOOD_LIST;
   else if (categoryFilter === 'nightmare') base = NIGHTMARE_LIST;
-  else if (categoryFilter === 'kombat') base = KOMBAT_LIST;
   else if (categoryFilter === 'monsters') base = MONSTER_LIST;
-  else if (categoryFilter === 'dbz') base = DBZ_LIST;
   else if (categoryFilter !== 'all') {
     base = ARCHETYPE_LIST.filter(
-      (a) => !a.isMonster && !a.isKombat && !a.isNightmare && !a.isDbz && !a.isAnime && a.category === categoryFilter
+      (a) => !a.isMonster && !a.isNightmare && !a.isNewBlood && a.category === categoryFilter
     );
   }
   const q = queryText.trim().toLowerCase();
@@ -505,24 +490,17 @@ export const HudOverlay: React.FC<Props> = ({
               <option value="" disabled>
                 Presets...
               </option>
-              <option value="anime_allstars">Anime All-Stars 4v4</option>
-              <option value="one_piece_clash">One Piece Straw Hats vs Kaido</option>
-              <option value="jjk_vs_csm">Jujutsu Kaisen vs Chainsaw Man</option>
-              <option value="opm_clash">One Punch Man Hero vs Monster</option>
-              <option value="dbz_clash">Dragon Ball Z 4v4</option>
-              <option value="dbz_fusions">DBZ Fusions vs Broly</option>
-              <option value="nightmare_legion">Nightmare Legion 5v5</option>
-              <option value="kombat_5v5">MK Kommanders 5v5</option>
-              <option value="slasher_nightmare">Slashers &amp; Nightmares</option>
-              <option value="mk_clash">MK Kommanders 3v3</option>
+              <option value="duel">1v1 Ronin vs Rime</option>
+              <option value="clash">3v3 Faction Clash</option>
+              <option value="shadow_court">New Blood 3v3</option>
+              <option value="legends_5v5">Legends 5v5</option>
+              <option value="nightmare_legion">Nightmare Legion 4v4</option>
               <option value="monster_horde">Monster Horde vs Champions</option>
               <option value="boss_monsters">Apex Boss Monsters Clash</option>
-              <option value="ffa_brawl">8-Fighter Free-For-All</option>
-              <option value="duel">1v1 Ronin vs Valkyrie</option>
-              <option value="clash">3v3 Faction Clash</option>
-              <option value="champion_uprising">Champion Uprising vs Boss</option>
-              <option value="chaos">4-Team Chaos Brawl</option>
+              <option value="champion_uprising">Champions vs Emperor Vharos</option>
               <option value="titan_raid">Titan Boss Raid</option>
+              <option value="chaos">4-Team Chaos Brawl</option>
+              <option value="ffa_brawl">8-Fighter Free-For-All</option>
             </select>
 
             <button
@@ -848,7 +826,7 @@ export const HudOverlay: React.FC<Props> = ({
                 />
               </div>
 
-              {/* Guard, Krushing, Flight & Ki Charge Meters */}
+              {/* Guard, Super & Flight Meters */}
               <div className="grid grid-cols-2 gap-x-2.5 gap-y-1.5 mt-2">
                 <div>
                   <div className="flex items-center justify-between text-[10px] mb-0.5">
@@ -870,7 +848,7 @@ export const HudOverlay: React.FC<Props> = ({
 
                 <div>
                   <div className="flex items-center justify-between text-[10px] mb-0.5">
-                    <span className="text-stone-400">Krushing</span>
+                    <span className="text-stone-400">Breaker</span>
                     <span
                       className={`font-mono-num font-bold ${
                         inspected.superMeter >= 100 ? 'text-amber-300' : 'text-stone-300'
@@ -909,24 +887,7 @@ export const HudOverlay: React.FC<Props> = ({
                   </div>
                 )}
 
-                {inspectedDef.isDbz && (
-                  <div>
-                    <div className="flex items-center justify-between text-[10px] mb-0.5">
-                      <span className="text-stone-400">Ki Charge</span>
-                      <span className="font-mono-num font-bold text-yellow-300">
-                        {Math.round(inspected.chargePower)}%
-                      </span>
-                    </div>
-                    <div className="w-full h-1.5 bg-black/60 rounded-xs overflow-hidden">
-                      <div
-                        className="h-full transition-all duration-100 bg-yellow-400"
-                        style={{
-                          width: `${Math.max(0, Math.min(100, inspected.chargePower))}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                )}
+
               </div>
 
               {/* Multi-Stage Evolution Tracker */}
@@ -1109,18 +1070,14 @@ export const HudOverlay: React.FC<Props> = ({
               (tab) => tab.id !== 'all' && (categoryFilter === 'all' || categoryFilter === tab.id)
             ).map((cat) => {
               const items =
-                cat.id === 'anime'
-                  ? filteredArchetypes.filter((a) => !!a.isAnime)
+                cat.id === 'new_blood'
+                  ? filteredArchetypes.filter((a) => !!a.isNewBlood)
                   : cat.id === 'nightmare'
                     ? filteredArchetypes.filter((a) => !!a.isNightmare)
-                    : cat.id === 'kombat'
-                      ? filteredArchetypes.filter((a) => !!a.isKombat)
-                      : cat.id === 'monsters'
-                        ? filteredArchetypes.filter((a) => !!a.isMonster && !a.isNightmare)
-                        : cat.id === 'dbz'
-                          ? filteredArchetypes.filter((a) => !!a.isDbz)
-                          : filteredArchetypes.filter(
-                              (a) => !a.isMonster && !a.isKombat && !a.isNightmare && !a.isDbz && !a.isAnime && a.category === cat.id
+                    : cat.id === 'monsters'
+                      ? filteredArchetypes.filter((a) => !!a.isMonster && !a.isNightmare)
+                      : filteredArchetypes.filter(
+                              (a) => !a.isMonster && !a.isNightmare && !a.isNewBlood && a.category === cat.id
                             );
               if (items.length === 0) return null;
               return (

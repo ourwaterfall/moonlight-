@@ -144,12 +144,12 @@ export default function App() {
   }, []);
 
   const handleStart = useCallback(
-    (preset: 'skirmish' | 'duel' | 'empty' | 'mk_clash' | 'kombat_5v5' = 'skirmish') => {
+    (preset: 'skirmish' | 'duel' | 'empty' | 'legends_5v5' = 'skirmish') => {
       if (document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
       }
       setMissionsOpen(false);
-      if (preset === 'mk_clash' || preset === 'kombat_5v5') {
+      if (preset === 'legends_5v5') {
         lastPresetRef.current = preset;
         engineRef.current?.enterArena('empty');
         engineRef.current?.loadPreset(preset, false);
@@ -457,7 +457,7 @@ export default function App() {
               onStart={handleStart}
               onOpenMissions={() => setMissionsOpen(true)}
               onOpenBossBattles={() => setBossesOpen(true)}
-              onOpenCodex={(id) => setCodexArchetype(id ?? 'mk_scorpion')}
+              onOpenCodex={(id) => setCodexArchetype(id ?? 'umbra')}
             />
           )}
 

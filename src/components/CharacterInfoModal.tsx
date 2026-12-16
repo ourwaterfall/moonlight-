@@ -1,12 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Play, Search, Shield, Sparkles, Swords, X, Zap } from 'lucide-react';
 import {
-  ANIME_LIST,
   ARCHETYPES,
   ARCHETYPE_LIST,
-  DBZ_LIST,
-  KOMBAT_LIST,
   MONSTER_LIST,
+  NEW_BLOOD_LIST,
   NIGHTMARE_LIST,
   WARRIOR_LIST,
 } from '../game/archetypes';
@@ -194,34 +192,26 @@ export const CharacterInfoModal: React.FC<Props> = ({
   const [viewMode, setViewMode] = useState<'codex' | 'effects'>('codex');
   const [animMode, setAnimMode] = useState<PreviewAnimMode>('combo');
   const [specialIdx, setSpecialIdx] = useState(0);
-  const [tab, setTab] = useState<'all' | 'anime' | 'dbz' | 'nightmare' | 'kombat' | 'warriors' | 'monsters'>(
-    ARCHETYPES[initialArchetypeId]?.isAnime
-      ? 'anime'
-      : ARCHETYPES[initialArchetypeId]?.isDbz
-        ? 'dbz'
-        : ARCHETYPES[initialArchetypeId]?.isNightmare
-          ? 'nightmare'
-          : ARCHETYPES[initialArchetypeId]?.isKombat
-            ? 'kombat'
-            : 'all'
+  const [tab, setTab] = useState<'all' | 'new_blood' | 'nightmare' | 'warriors' | 'monsters'>(
+    ARCHETYPES[initialArchetypeId]?.isNewBlood
+      ? 'new_blood'
+      : ARCHETYPES[initialArchetypeId]?.isNightmare
+        ? 'nightmare'
+        : 'all'
   );
   const [query, setQuery] = useState('');
 
   const list = useMemo(() => {
     const base =
-      tab === 'anime'
-        ? ANIME_LIST
-        : tab === 'dbz'
-          ? DBZ_LIST
-          : tab === 'nightmare'
-            ? NIGHTMARE_LIST
-            : tab === 'kombat'
-              ? KOMBAT_LIST
-              : tab === 'monsters'
-                ? MONSTER_LIST
-                : tab === 'warriors'
-                  ? WARRIOR_LIST
-                  : ARCHETYPE_LIST;
+      tab === 'new_blood'
+        ? NEW_BLOOD_LIST
+        : tab === 'nightmare'
+          ? NIGHTMARE_LIST
+          : tab === 'monsters'
+            ? MONSTER_LIST
+            : tab === 'warriors'
+              ? WARRIOR_LIST
+              : ARCHETYPE_LIST;
     const q = query.trim().toLowerCase();
     if (!q) return base;
     return base.filter(
@@ -257,7 +247,7 @@ export const CharacterInfoModal: React.FC<Props> = ({
               FIGHTER &amp; MONSTER CODEX
             </h2>
             <span className="font-mono-num text-xs text-stone-400 hidden sm:inline">
-              {ANIME_LIST.length} Anime · {DBZ_LIST.length} DBZ · {NIGHTMARE_LIST.length} NM · {KOMBAT_LIST.length} MK · {WARRIOR_LIST.length} War · {MONSTER_LIST.length} Mon
+              {NEW_BLOOD_LIST.length} New · {WARRIOR_LIST.length} War · {MONSTER_LIST.length} Mon · {NIGHTMARE_LIST.length} NM
             </span>
           </div>
 
@@ -373,21 +363,12 @@ export const CharacterInfoModal: React.FC<Props> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setTab('anime')}
+                    onClick={() => setTab('new_blood')}
                     className={`px-2 py-1 text-[10px] font-semibold rounded-xs cursor-pointer whitespace-nowrap shrink-0 ${
-                      tab === 'anime' ? 'bg-cyan-500 text-stone-950' : 'text-stone-400 hover:text-white'
+                      tab === 'new_blood' ? 'bg-violet-500 text-white' : 'text-stone-400 hover:text-white'
                     }`}
                   >
-                    Anime ({ANIME_LIST.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTab('dbz')}
-                    className={`px-2 py-1 text-[10px] font-semibold rounded-xs cursor-pointer whitespace-nowrap shrink-0 ${
-                      tab === 'dbz' ? 'bg-yellow-400 text-stone-950' : 'text-stone-400 hover:text-white'
-                    }`}
-                  >
-                    DBZ ({DBZ_LIST.length})
+                    New ({NEW_BLOOD_LIST.length})
                   </button>
                   <button
                     type="button"
@@ -399,17 +380,6 @@ export const CharacterInfoModal: React.FC<Props> = ({
                     }`}
                   >
                     NM ({NIGHTMARE_LIST.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTab('kombat')}
-                    className={`px-2 py-1 text-[10px] font-semibold rounded-xs cursor-pointer whitespace-nowrap shrink-0 ${
-                      tab === 'kombat'
-                        ? 'bg-red-500 text-white'
-                        : 'text-stone-400 hover:text-white'
-                    }`}
-                  >
-                    MK ({KOMBAT_LIST.length})
                   </button>
                   <button
                     type="button"
@@ -460,27 +430,19 @@ export const CharacterInfoModal: React.FC<Props> = ({
                           <span className="text-xs font-bold truncate">{item.name}</span>
                           <span
                             className={`text-[10px] font-mono-num px-1 rounded-xs ${
-                              item.isAnime
-                                ? 'bg-cyan-500/20 text-cyan-300'
-                                : item.isDbz
-                                  ? 'bg-yellow-500/20 text-yellow-300'
-                                  : item.isNightmare
+                              item.isNewBlood
+                                ? 'bg-violet-500/20 text-violet-300'
+                                : item.isNightmare
                                     ? 'bg-rose-500/20 text-rose-300'
-                                    : item.isKombat
-                                      ? 'bg-red-500/20 text-red-300'
                                       : item.isMonster
                                         ? 'bg-emerald-500/15 text-emerald-300'
                                         : 'bg-white/8 text-stone-400'
                             }`}
                           >
-                            {item.isAnime
-                              ? 'ANIME'
-                              : item.isDbz
-                                ? 'DBZ'
+                            {item.isNewBlood
+                              ? 'NEW'
                                 : item.isNightmare
                                   ? 'NIGHTMARE'
-                                  : item.isKombat
-                                    ? 'MK'
                                     : item.isMonster
                                       ? 'MONSTER'
                                       : item.tier.toUpperCase()}
@@ -544,8 +506,8 @@ export const CharacterInfoModal: React.FC<Props> = ({
                           className={`px-1.5 py-0.5 rounded-xs text-[10px] font-mono-num font-bold uppercase border ${
                             def.isNightmare
                               ? 'bg-rose-500/15 text-rose-300 border-rose-500/45'
-                              : def.isKombat
-                                ? 'bg-red-500/15 text-red-300 border-red-500/40'
+                              : def.isNewBlood
+                                ? 'bg-violet-500/15 text-violet-300 border-violet-500/40'
                                 : def.isMonster
                                   ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
                                   : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
@@ -553,8 +515,8 @@ export const CharacterInfoModal: React.FC<Props> = ({
                         >
                           {def.isNightmare
                             ? 'Nightmare Horror'
-                            : def.isKombat
-                              ? 'Mortal Kombat / Legend'
+                            : def.isNewBlood
+                              ? 'New Blood Legend'
                               : def.isMonster
                                 ? 'Monster'
                                 : 'Warrior'}{' '}
