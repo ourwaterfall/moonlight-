@@ -1,403 +1,734 @@
-import { SpecialVisualStyle, SpecialAttackDef } from './types';
+import { HazardZone, Particle, Projectile, SlashEffect, SpecialAttackDef, SpecialVisualStyle, StatusEffectType } from './types';
+
+/**
+ * Beat choreography for specials and ultimates.
+ *
+ * A special whose style has an entry here is executed by the engine's beat runner: each beat fires once
+ * when the special's active phase reaches `at` (0..1). Beats are small, composable behaviours
+ * (projectiles, beams, teleports, grabs, counters, summons, zones...), so every choreographed special
+ * plays out as its own sequence instead of a shared generic attack.
+ *
+ * Styles NOT listed here have bespoke handlers inside the engine (see NATIVE_SPECIAL_STYLES).
+ */
+
+export type BeatKind =
+  | 'slash' // melee arc in front of the caster
+  | 'slam' // ground impact around the caster (or the target with atTarget)
+  | 'proj' // projectile(s)
+  | 'beam' // instant line beam toward the target
+  | 'hazard' // delayed ground zone at the target
+  | 'rain' // several hazards scattered around the target(s)
+  | 'pull' // drag enemies toward the caster
+  | 'lift' // launch enemies upward
+  | 'blink' // teleport (behind / above / away / front / origin)
+  | 'dash' // burst of velocity, damage handled by continuousDash
+  | 'leap' // jump arc toward the target
+  | 'buff' // heal / shield / haste / armour on self (and allies)
+  | 'roar' // radial status burst
+  | 'clone' // void echo that sprints at the target
+  | 'grab' // seize nearest foe and throw them
+  | 'counter' // parry stance; a hit during the window triggers a riposte
+  | 'summon' // homing minions
+  | 'rewind'; // return to an earlier position and restore recent HP
+
+export type BeatVfx = 'ring' | 'pillar' | 'starburst' | 'petals' | 'shards' | 'embers' | 'smoke' | 'sparks' | 'runes' | 'lightning';
 
 export interface SpecialBeatSpec {
-  at: number; // normalized time 0.0 to 0.95 within active duration
-  kind: 'slash' | 'beam' | 'proj' | 'hazard' | 'slam' | 'pull' | 'blink' | 'buff' | 'roar';
-  damageShare: number; // fraction of total special damage (sums to ~1.0)
+  at: number;
+  kind: BeatKind;
+  damageShare: number;
   knockbackMult?: number;
+  radius?: number;
+  offsetX?: number;
+  offsetY?: number;
+  atTarget?: boolean;
+  allEnemies?: boolean;
   vx?: number;
   vy?: number;
-  projKind?: string;
+  projKind?: Projectile['kind'];
   projCount?: number;
   projSpread?: number;
   projSpeed?: number;
   projRadius?: number;
+  radial?: boolean;
   homing?: boolean;
   piercing?: boolean;
   returning?: boolean;
   gravity?: number;
-  hazardKind?: string;
-  hazardRadius?: number;
+  hazardKind?: HazardZone['kind'];
   hazardDelay?: number;
   hazardDuration?: number;
-  beamKind?: string;
+  count?: number;
+  spacing?: number;
   beamWidth?: number;
   beamDuration?: number;
-  aoeRadius?: number;
-  healRatio?: number;
-  lifestealRatio?: number;
-  shieldDuration?: number;
-  invulnDuration?: number;
-  stealthDuration?: number;
-  phaseDuration?: number;
-  haloDuration?: number;
-  status?: string;
+  blinkMode?: 'behind' | 'above' | 'away' | 'front' | 'origin';
+  heal?: number;
+  shield?: number;
+  haste?: number;
+  unstoppable?: number;
+  invuln?: number;
+  stealth?: number;
+  allies?: boolean;
+  cleanse?: boolean;
+  pullStrength?: number;
+  window?: number;
+  status?: StatusEffectType;
   statusDuration?: number;
-  unstoppableDuration?: number;
-  bloomRadius?: number;
   shake?: number;
-  sfx?: 'slash' | 'zap' | 'explosion' | 'hit' | 'roar';
-  offsetX?: number;
-  offsetY?: number;
-  liftTargetVy?: number;
+  hitstop?: number;
+  sfx?: 'slash' | 'zap' | 'explosion' | 'hit' | 'roar' | 'magic' | 'ice' | 'heal' | 'warp';
+  slashKind?: SlashEffect['kind'];
+  vfx?: BeatVfx;
 }
 
 export interface SpecialChoreoEntry {
   signature: string;
+  /** Bespoke style whose body pose the physics rig should borrow while this plays. */
+  poseAs: SpecialVisualStyle;
   continuousDash?: {
     vx?: number;
     vy?: number;
-    particle?: 'spark' | 'ember' | 'shard' | 'smoke' | 'blood';
+    particle?: Particle['kind'];
     afterimageRate?: number;
+    hitRadius?: number;
+    damageShare?: number;
   };
+  /** Ultimates darken the arena and freeze time briefly when they start. */
+  cinematic?: boolean;
   beats: SpecialBeatSpec[];
 }
 
-export const SPECIAL_CHOREOGRAPHY: Record<string, SpecialChoreoEntry> = {
-  // --- WARRIOR / CLASSIC ---
-  slash: {
-    signature: 'cls_slash_v1_single_arc',
-    beats: [
-      { at: 0.15, kind: 'slash', damageShare: 1.0, knockbackMult: 1.0, aoeRadius: 65, shake: 0.12, sfx: 'slash', offsetX: 30, offsetY: -20 }
-    ]
+/** Styles with hand-written engine handlers (start + optional per-tick behaviour). */
+export const NATIVE_SPECIAL_STYLES: ReadonlySet<SpecialVisualStyle> = new Set<SpecialVisualStyle>([
+  'arc_mine', 'backflip_scatter', 'bastion_heal', 'bat_swarm', 'blink_ember', 'blood_frenzy', 'bone_eruption', 'bull_stampede',
+  'chain_hook', 'colossus_throw', 'crescent_wave', 'crusader_ram', 'dash_slash', 'demon_dive', 'dragon_fire', 'dread_harvest',
+  'earthshaker', 'eyebeam', 'fear_howl', 'fireball_volley', 'flame_jet', 'frost_nova', 'gargoyle_drop', 'guillotine_chop',
+  'hydra_barrage', 'hydra_cone', 'hydra_thrash', 'ice_breath', 'ice_lance', 'kraken_crush', 'lance_throw', 'launcher_slam',
+  'lich_dive', 'lightning_palm', 'magma_eruption', 'meteor_call', 'nm_abyssal_maw', 'nm_blood_rain', 'nm_bone_prison',
+  'nm_flesh_hook', 'nm_maddening_gaze', 'nm_screaming_choir', 'nm_soul_harvest', 'nm_tendril_impale', 'nm_void_possess',
+  'orbital_strike', 'pounce_maul', 'railbeam', 'rally_cry', 'scythe_reap', 'shadow_step', 'shield_charge', 'shock_uppercut',
+  'solar_nova', 'soul_wisps', 'spear_wall', 'static_halo', 'stone_gaze', 'storm_call', 'sun_slam', 'tempest_beam',
+  'thunderclap_dash', 'tornado_kick', 'totem_shock', 'vampire_bite', 'vine_snare', 'void_vortex', 'whirlwind', 'wing_gust',
+  'wolf_frenzy',
+]);
+
+type Beat = SpecialBeatSpec;
+const ult = (signature: string, poseAs: SpecialVisualStyle, beats: Beat[], continuousDash?: SpecialChoreoEntry['continuousDash']): SpecialChoreoEntry => ({
+  signature,
+  poseAs,
+  cinematic: true,
+  beats,
+  continuousDash,
+});
+
+export const SPECIAL_CHOREOGRAPHY: Partial<Record<SpecialVisualStyle, SpecialChoreoEntry>> = {
+  // ============================ BLADE & STEEL ============================
+  iai_counter: {
+    signature: 'ronin_still_water_riposte',
+    poseAs: 'dash_slash',
+    beats: [{ at: 0, kind: 'counter', damageShare: 1, window: 1.0, slashKind: 'counter', status: 'bleed', statusDuration: 3.2, sfx: 'slash', vfx: 'ring' }],
   },
-  heavy_slash: {
-    signature: 'cls_heavy_slash_v2_shatter',
-    beats: [
-      { at: 0.25, kind: 'slash', damageShare: 1.0, knockbackMult: 1.4, aoeRadius: 85, shake: 0.25, sfx: 'slash', offsetX: 35, offsetY: -22, status: 'armor_break', statusDuration: 2.5 }
-    ]
+  axe_boomerang: {
+    signature: 'barbarian_returning_axe',
+    poseAs: 'lance_throw',
+    beats: [{ at: 0.2, kind: 'proj', damageShare: 1, projKind: 'axe_spin', projSpeed: 620, projRadius: 15, returning: true, piercing: true, sfx: 'slash' }],
   },
-  spin_slash: {
-    signature: 'cls_spin_slash_v3_dual_orbit',
+  war_leap: {
+    signature: 'barbarian_avalanche_leap',
+    poseAs: 'sun_slam',
     beats: [
-      { at: 0.1, kind: 'slash', damageShare: 0.4, knockbackMult: 0.8, aoeRadius: 75, shake: 0.1, sfx: 'slash', offsetX: -20, offsetY: -18 },
-      { at: 0.5, kind: 'slash', damageShare: 0.6, knockbackMult: 1.2, aoeRadius: 90, shake: 0.22, sfx: 'slash', offsetX: 25, offsetY: -18, status: 'bleed', statusDuration: 2.0 }
-    ]
+      { at: 0, kind: 'leap', damageShare: 0, vy: -560, vx: 320 },
+      { at: 0.78, kind: 'slam', damageShare: 1, radius: 140, shake: 0.55, hitstop: 0.06, sfx: 'explosion', vfx: 'shards', status: 'knockdown', statusDuration: 1.8 },
+    ],
   },
-  fireball: {
-    signature: 'cls_fireball_v4_ignite_bolt',
+  holy_smite: {
+    signature: 'paladin_pillar_of_judgement',
+    poseAs: 'storm_call',
     beats: [
-      { at: 0.3, kind: 'proj', damageShare: 1.0, projKind: 'fireball', projCount: 1, projSpeed: 520, projRadius: 10, aoeRadius: 55, shake: 0.15, sfx: 'explosion', status: 'burn', statusDuration: 3.0 }
-    ]
+      { at: 0.05, kind: 'buff', damageShare: 0, vfx: 'runes', sfx: 'magic' },
+      { at: 0.3, kind: 'hazard', damageShare: 1, atTarget: true, hazardKind: 'lightning_pillar', radius: 70, hazardDelay: 0.32, hazardDuration: 0.4, vfx: 'pillar' },
+    ],
   },
-  fireball_volley: {
-    signature: 'cls_fireball_volley_v5_triple_arc',
+  sanctuary_mend: {
+    signature: 'paladin_consecrated_ground',
+    poseAs: 'bastion_heal',
     beats: [
-      { at: 0.2, kind: 'proj', damageShare: 0.35, projKind: 'fireball', projCount: 1, projSpread: -0.18, projSpeed: 480, projRadius: 8, shake: 0.1, sfx: 'explosion' },
-      { at: 0.45, kind: 'proj', damageShare: 0.35, projKind: 'fireball', projCount: 1, projSpread: 0, projSpeed: 520, projRadius: 8, shake: 0.12, sfx: 'explosion' },
-      { at: 0.7, kind: 'proj', damageShare: 0.3, projKind: 'fireball', projCount: 1, projSpread: 0.18, projSpeed: 480, projRadius: 8, shake: 0.15, sfx: 'explosion', status: 'burn', statusDuration: 2.5 }
-    ]
+      { at: 0.1, kind: 'hazard', damageShare: 0, hazardKind: 'sanctuary', radius: 150, hazardDelay: 0.05, hazardDuration: 3.2 },
+      { at: 0.2, kind: 'buff', damageShare: 0, heal: 0.12, allies: true, radius: 200, cleanse: true, sfx: 'heal', vfx: 'pillar' },
+    ],
   },
-  meteor_call: {
-    signature: 'cls_meteor_call_v6_celestial_impact',
-    beats: [
-      { at: 0.1, kind: 'buff', damageShare: 0.0, shake: 0.1 },
-      { at: 0.65, kind: 'hazard', damageShare: 1.0, hazardKind: 'meteor', hazardRadius: 110, hazardDelay: 0.1, hazardDuration: 0.35, knockbackMult: 1.8, shake: 0.55, sfx: 'explosion', status: 'knockdown', statusDuration: 1.5 }
-    ]
+  vow_of_steel: {
+    signature: 'paladin_unbreaking_vow',
+    poseAs: 'bastion_heal',
+    beats: [{ at: 0.1, kind: 'buff', damageShare: 0, shield: 4.0, unstoppable: 4.0, sfx: 'hit', vfx: 'ring' }],
   },
-  blink_ember: {
-    signature: 'cls_blink_ember_v7_teleport_burst',
-    continuousDash: { vx: -360, particle: 'ember', afterimageRate: 18 },
+  iron_sweep: {
+    signature: 'executioner_low_greatsword_sweep',
+    poseAs: 'scythe_reap',
     beats: [
-      { at: 0.2, kind: 'blink', damageShare: 0.5, aoeRadius: 115, shake: 0.2, sfx: 'explosion', offsetX: -160, offsetY: 0 },
-      { at: 0.6, kind: 'slash', damageShare: 0.5, knockbackMult: 1.2, aoeRadius: 80, shake: 0.25, sfx: 'slash', status: 'burn', statusDuration: 2.0 }
-    ]
+      { at: 0.15, kind: 'slash', damageShare: 0.45, radius: 150, slashKind: 'sweep', status: 'knockdown', statusDuration: 1.4, sfx: 'slash' },
+      { at: 0.55, kind: 'slash', damageShare: 0.55, radius: 170, slashKind: 'sweep', knockbackMult: 1.3, shake: 0.3, sfx: 'slash', vfx: 'sparks' },
+    ],
   },
-  solar_nova: {
-    signature: 'cls_solar_nova_v8_blazing_sphere',
-    beats: [
-      { at: 0.35, kind: 'hazard', damageShare: 1.0, hazardKind: 'solar', hazardRadius: 175, hazardDelay: 0.05, hazardDuration: 0.34, knockbackMult: 1.6, shake: 0.6, sfx: 'explosion', status: 'burn', statusDuration: 3.5 }
-    ]
+  dread_pull: {
+    signature: 'executioner_condemned_hook',
+    poseAs: 'chain_hook',
+    beats: [{ at: 0.15, kind: 'proj', damageShare: 1, projKind: 'hook_chain', projSpeed: 820, projRadius: 12, sfx: 'slash' }],
   },
-  earthshaker: {
-    signature: 'cls_earthshaker_v9_tectonic_slam',
+  warden_quake: {
+    signature: 'warden_rolling_fissure',
+    poseAs: 'earthshaker',
     beats: [
-      { at: 0.4, kind: 'slam', damageShare: 1.0, knockbackMult: 1.9, aoeRadius: 210, shake: 0.7, sfx: 'explosion', status: 'armor_break', statusDuration: 3.0 }
-    ]
+      { at: 0.1, kind: 'slam', damageShare: 0.3, radius: 110, shake: 0.4, sfx: 'explosion', vfx: 'shards' },
+      { at: 0.2, kind: 'proj', damageShare: 0.7, projKind: 'ground_wave', projSpeed: 520, projRadius: 22, piercing: true },
+    ],
   },
-  colossus_throw: {
-    signature: 'cls_colossus_throw_v10_grapple_hurl',
+  halberd_sweep: {
+    signature: 'warden_gatekeeper_spin',
+    poseAs: 'whirlwind',
     beats: [
-      { at: 0.25, kind: 'pull', damageShare: 0.4, knockbackMult: 1.0, aoeRadius: 90, shake: 0.2, sfx: 'hit' },
-      { at: 0.6, kind: 'slam', damageShare: 0.6, knockbackMult: 2.1, aoeRadius: 120, shake: 0.45, sfx: 'explosion', status: 'knockdown', statusDuration: 1.8 }
-    ]
+      { at: 0.1, kind: 'slash', damageShare: 0.5, radius: 160, slashKind: 'spin', offsetX: 0, sfx: 'slash' },
+      { at: 0.5, kind: 'slash', damageShare: 0.5, radius: 170, slashKind: 'spin', offsetX: 0, knockbackMult: 1.4, shake: 0.25, sfx: 'slash' },
+    ],
   },
-  railbeam: {
-    signature: 'cls_railbeam_v11_plasma_railgun',
+  sky_vault: {
+    signature: 'warden_rampart_vault',
+    poseAs: 'launcher_slam',
     beats: [
-      { at: 0.3, kind: 'beam', damageShare: 1.0, beamKind: 'beam_line', beamWidth: 26, beamDuration: 0.28, knockbackMult: 1.5, shake: 0.5, sfx: 'zap', status: 'shock', statusDuration: 2.0 }
-    ]
-  },
-  backflip_scatter: {
-    signature: 'cls_backflip_scatter_v12_evade_arrows',
-    continuousDash: { vx: -420, vy: -320, particle: 'spark', afterimageRate: 15 },
-    beats: [
-      { at: 0.15, kind: 'proj', damageShare: 0.4, projKind: 'scatter', projCount: 3, projSpread: 0.22, projSpeed: 680, projRadius: 7, shake: 0.15, sfx: 'slash' },
-      { at: 0.5, kind: 'proj', damageShare: 0.6, projKind: 'scatter', projCount: 2, projSpread: -0.15, projSpeed: 720, projRadius: 7, shake: 0.18, sfx: 'slash', status: 'cripple', statusDuration: 2.0 }
-    ]
-  },
-  arc_mine: {
-    signature: 'cls_arc_mine_v13_proximity_trap',
-    beats: [
-      { at: 0.25, kind: 'hazard', damageShare: 1.0, hazardKind: 'arc_mine', hazardRadius: 90, hazardDelay: 0.2, hazardDuration: 6.0, knockbackMult: 1.3, shake: 0.2, sfx: 'zap', status: 'shock', statusDuration: 2.5 }
-    ]
-  },
-  orbital_strike: {
-    signature: 'cls_orbital_strike_v14_laser_beacon',
-    beats: [
-      { at: 0.1, kind: 'buff', damageShare: 0.0, shake: 0.1 },
-      { at: 0.6, kind: 'hazard', damageShare: 1.0, hazardKind: 'orbital', hazardRadius: 90, hazardDelay: 0.55, hazardDuration: 0.35, knockbackMult: 1.7, shake: 0.55, sfx: 'zap', status: 'armor_break', statusDuration: 2.5 }
-    ]
-  },
-  shadow_step: {
-    signature: 'cls_shadow_step_v15_assassins_strike',
-    continuousDash: { vx: 500, particle: 'smoke', afterimageRate: 22 },
-    beats: [
-      { at: 0.2, kind: 'blink', damageShare: 0.3, aoeRadius: 100, shake: 0.15, sfx: 'slash' },
-      { at: 0.65, kind: 'slash', damageShare: 0.7, knockbackMult: 1.4, aoeRadius: 75, shake: 0.3, sfx: 'slash', status: 'bleed', statusDuration: 2.5 }
-    ]
-  },
-  shuriken_fan: {
-    signature: 'cls_shuriken_fan_v16_multi_blade',
-    beats: [
-      { at: 0.2, kind: 'proj', damageShare: 0.5, projKind: 'shuriken', projCount: 3, projSpread: -0.2, projSpeed: 640, projRadius: 8, shake: 0.1, sfx: 'slash' },
-      { at: 0.55, kind: 'proj', damageShare: 0.5, projKind: 'shuriken', projCount: 2, projSpread: 0.2, projSpeed: 680, projRadius: 8, shake: 0.12, sfx: 'slash', status: 'bleed', statusDuration: 1.8 }
-    ]
-  },
-  chain_hook: {
-    signature: 'cls_chain_hook_v17_reeler',
-    beats: [
-      { at: 0.3, kind: 'proj', damageShare: 1.0, projKind: 'hook_chain', projCount: 1, projSpeed: 780, projRadius: 12,  knockbackMult: 0.5, shake: 0.2, sfx: 'slash', status: 'cripple', statusDuration: 2.0 }
-    ]
-  },
-  void_vortex: {
-    signature: 'cls_void_vortex_v18_singularity',
-    beats: [
-      { at: 0.4, kind: 'hazard', damageShare: 1.0, hazardKind: 'void_vortex', hazardRadius: 140, hazardDelay: 0.65, hazardDuration: 0.3, knockbackMult: 1.5, shake: 0.5, sfx: 'zap', status: 'shadow_bind', statusDuration: 2.5 }
-    ]
-  },
-  execution_dive: {
-    signature: 'cls_execution_dive_v19_aerial_smash',
-    continuousDash: { vx: 280, vy: -420, particle: 'spark', afterimageRate: 16 },
-    beats: [
-      { at: 0.15, kind: 'buff', damageShare: 0.0, vy: -450, shake: 0.15 },
-      { at: 0.8, kind: 'slam', damageShare: 1.0, knockbackMult: 1.9, aoeRadius: 100, shake: 0.5, sfx: 'explosion', status: 'knockdown', statusDuration: 1.5 }
-    ]
-  },
-  lightning_palm: {
-    signature: 'cls_lightning_palm_v20_chain_shock',
-    beats: [
-      { at: 0.2, kind: 'beam', damageShare: 0.5, beamKind: 'beam_line', beamWidth: 18, beamDuration: 0.2, shake: 0.25, sfx: 'zap' },
-      { at: 0.6, kind: 'slash', damageShare: 0.5, knockbackMult: 1.3, aoeRadius: 95, shake: 0.35, sfx: 'zap', status: 'shock', statusDuration: 3.0 }
-    ]
-  },
-  frost_nova: {
-    signature: 'cls_frost_nova_v21_glacial_burst',
-    beats: [
-      { at: 0.35, kind: 'hazard', damageShare: 1.0, hazardKind: 'frost_zone', hazardRadius: 155, hazardDelay: 0.05, hazardDuration: 3.5, knockbackMult: 1.2, shake: 0.4, sfx: 'explosion', status: 'freeze', statusDuration: 2.2 }
-    ]
-  },
-  poison_cloud: {
-    signature: 'cls_poison_cloud_v22_toxic_miasma',
-    beats: [
-      { at: 0.3, kind: 'hazard', damageShare: 1.0, hazardKind: 'spore_cloud', hazardRadius: 140, hazardDelay: 0.1, hazardDuration: 4.5, knockbackMult: 0.8, shake: 0.2, sfx: 'explosion', status: 'poison', statusDuration: 4.0 }
-    ]
-  },
-  healing_light: {
-    signature: 'cls_healing_light_v23_sanctuary_mend',
-    beats: [
-      { at: 0.3, kind: 'buff', damageShare: 0.0, healRatio: 0.35, status: 'regen', statusDuration: 4.0, shake: 0.2, sfx: 'zap' }
-    ]
-  },
-  shield_wall: {
-    signature: 'cls_shield_wall_v24_bastion_fortress',
-    beats: [
-      { at: 0.2, kind: 'buff', damageShare: 0.0, shieldDuration: 5.0, unstoppableDuration: 2.0, shake: 0.25, sfx: 'hit', status: 'haste', statusDuration: 3.0 }
-    ]
-  },
-  berserk_rage: {
-    signature: 'cls_berserk_rage_v25_bloodlust',
-    beats: [
-      { at: 0.25, kind: 'buff', damageShare: 0.0, lifestealRatio: 0.2, unstoppableDuration: 2.5, shake: 0.35, sfx: 'roar', status: 'rage', statusDuration: 4.5 }
-    ]
-  },
-  whirlwind: {
-    signature: 'cls_whirlwind_v26_cyclone_slash',
-    beats: [
-      { at: 0.15, kind: 'slash', damageShare: 0.3, knockbackMult: 1.0, aoeRadius: 80, shake: 0.15, sfx: 'slash' },
-      { at: 0.45, kind: 'slash', damageShare: 0.3, knockbackMult: 1.2, aoeRadius: 95, shake: 0.22, sfx: 'slash' },
-      { at: 0.75, kind: 'slash', damageShare: 0.4, knockbackMult: 1.6, aoeRadius: 110, shake: 0.35, sfx: 'slash', status: 'armor_break', statusDuration: 2.0 }
-    ]
+      { at: 0, kind: 'leap', damageShare: 0, vy: -620, vx: 420 },
+      { at: 0.75, kind: 'slam', damageShare: 1, radius: 120, shake: 0.45, sfx: 'explosion', vfx: 'starburst' },
+    ],
   },
 
-  // --- MONSTER / BOSS ---
-  monster_bite: {
-    signature: 'mon_bite_v1_ferocious_jaws',
-    beats: [
-      { at: 0.25, kind: 'slash', damageShare: 1.0, knockbackMult: 1.3, aoeRadius: 65, lifestealRatio: 0.25, shake: 0.25, sfx: 'slash', status: 'bleed', statusDuration: 2.5 }
-    ]
+  // ============================ ARCANE ============================
+  blizzard_ring: {
+    signature: 'frost_mage_blizzard',
+    poseAs: 'frost_nova',
+    beats: [{ at: 0.2, kind: 'hazard', damageShare: 1, atTarget: true, hazardKind: 'frost_zone', radius: 130, hazardDelay: 0.2, hazardDuration: 3.0, sfx: 'ice', vfx: 'shards' }],
   },
-  monster_roar: {
-    signature: 'mon_roar_v2_terror_sonic',
+  natures_bloom: {
+    signature: 'druid_bloom_of_renewal',
+    poseAs: 'bastion_heal',
     beats: [
-      { at: 0.3, kind: 'roar', damageShare: 0.4, knockbackMult: 1.5, aoeRadius: 180, shake: 0.4, sfx: 'roar', status: 'fear', statusDuration: 3.0 }
-    ]
+      { at: 0.1, kind: 'buff', damageShare: 0, heal: 0.1, allies: true, radius: 220, sfx: 'heal', vfx: 'petals' },
+      { at: 0.6, kind: 'buff', damageShare: 0, heal: 0.08, allies: true, radius: 220, vfx: 'petals' },
+    ],
   },
-  slime_spit: {
-    signature: 'mon_slime_spit_v3_acid_glob',
-    beats: [
-      { at: 0.3, kind: 'proj', damageShare: 1.0, projKind: 'acid_glob', projCount: 1, projSpeed: 460, projRadius: 12, aoeRadius: 60, shake: 0.15, sfx: 'explosion', status: 'acid', statusDuration: 4.0 }
-    ]
+  seed_barrage: {
+    signature: 'druid_bursting_seeds',
+    poseAs: 'fireball_volley',
+    beats: [{ at: 0.2, kind: 'proj', damageShare: 1, projKind: 'seed_pod', projCount: 5, projSpread: 0.16, projSpeed: 470, projRadius: 9, gravity: 520, sfx: 'magic' }],
   },
-  tail_swipe: {
-    signature: 'mon_tail_swipe_v4_sweeping_mass',
-    beats: [
-      { at: 0.2, kind: 'slash', damageShare: 0.4, knockbackMult: 1.1, aoeRadius: 90, shake: 0.2, sfx: 'slash', offsetX: -30 },
-      { at: 0.55, kind: 'slash', damageShare: 0.6, knockbackMult: 1.8, aoeRadius: 125, shake: 0.4, sfx: 'slash', status: 'knockdown', statusDuration: 1.5, offsetX: 40 }
-    ]
+  thorn_wall: {
+    signature: 'druid_thornwall',
+    poseAs: 'vine_snare',
+    beats: [{ at: 0.2, kind: 'hazard', damageShare: 1, offsetX: 140, hazardKind: 'thorn_hedge', radius: 70, hazardDelay: 0.15, hazardDuration: 3.4, sfx: 'magic', vfx: 'petals' }],
   },
-  ground_pound: {
-    signature: 'mon_ground_pound_v5_seismic_shock',
-    beats: [
-      { at: 0.45, kind: 'slam', damageShare: 1.0, knockbackMult: 2.0, aoeRadius: 200, shake: 0.65, sfx: 'explosion', status: 'daze', statusDuration: 2.5 }
-    ]
+  shock_mine: {
+    signature: 'engineer_shock_mine',
+    poseAs: 'arc_mine',
+    beats: [{ at: 0.2, kind: 'hazard', damageShare: 1, atTarget: true, hazardKind: 'arc_mine', radius: 80, hazardDelay: 0.7, hazardDuration: 0.3, sfx: 'zap' }],
   },
-  acid_pool: {
-    signature: 'mon_acid_pool_v6_caustic_puddle',
+  coil_beam: {
+    signature: 'engineer_tesla_coil',
+    poseAs: 'railbeam',
     beats: [
-      { at: 0.3, kind: 'hazard', damageShare: 1.0, hazardKind: 'acid_pool', hazardRadius: 130, hazardDelay: 0.05, hazardDuration: 5.0, knockbackMult: 0.9, shake: 0.25, sfx: 'explosion', status: 'acid', statusDuration: 4.0 }
-    ]
+      { at: 0.1, kind: 'beam', damageShare: 0.5, beamWidth: 22, beamDuration: 0.25, sfx: 'zap', vfx: 'lightning' },
+      { at: 0.55, kind: 'beam', damageShare: 0.5, beamWidth: 26, beamDuration: 0.25, sfx: 'zap', vfx: 'lightning' },
+    ],
   },
-  fire_breath: {
-    signature: 'mon_fire_breath_v7_inferno_stream',
-    beats: [
-      { at: 0.2, kind: 'beam', damageShare: 0.3, beamKind: 'beam_line', beamWidth: 32, beamDuration: 0.2, shake: 0.25, sfx: 'explosion' },
-      { at: 0.55, kind: 'beam', damageShare: 0.7, beamKind: 'beam_line', beamWidth: 38, beamDuration: 0.35, knockbackMult: 1.5, shake: 0.45, sfx: 'explosion', status: 'burn', statusDuration: 3.5 }
-    ]
+  wrench_overdrive: {
+    signature: 'engineer_overdrive',
+    poseAs: 'bastion_heal',
+    beats: [{ at: 0.1, kind: 'buff', damageShare: 0, haste: 5, shield: 3, sfx: 'zap', vfx: 'sparks' }],
   },
-  venom_spit: {
-    signature: 'mon_venom_spit_v8_neurotoxin',
-    beats: [
-      { at: 0.3, kind: 'proj', damageShare: 1.0, projKind: 'venom_glob', projCount: 2, projSpread: 0.1, projSpeed: 500, projRadius: 9, aoeRadius: 55, shake: 0.15, sfx: 'explosion', status: 'poison', statusDuration: 4.5 }
-    ]
+  deploy_turret: {
+    signature: 'engineer_sentry',
+    poseAs: 'arc_mine',
+    beats: [{ at: 0.2, kind: 'hazard', damageShare: 1, offsetX: 40, hazardKind: 'turret', radius: 30, hazardDelay: 0.3, hazardDuration: 6.0, sfx: 'hit' }],
   },
-  rock_throw: {
-    signature: 'mon_rock_throw_v9_boulder_launch',
-    beats: [
-      { at: 0.35, kind: 'proj', damageShare: 1.0, projKind: 'boulder', projCount: 1, projSpeed: 440, projRadius: 16, aoeRadius: 75, knockbackMult: 1.7, shake: 0.35, sfx: 'explosion', status: 'knockdown', statusDuration: 1.8 }
-    ]
+  ancestral_mend: {
+    signature: 'shaman_ancestors',
+    poseAs: 'bastion_heal',
+    beats: [{ at: 0.15, kind: 'buff', damageShare: 0, heal: 0.18, cleanse: true, haste: 2, sfx: 'heal', vfx: 'runes' }],
   },
-  ice_breath: {
-    signature: 'mon_ice_breath_v10_blizzard_frost',
+  mist_step: {
+    signature: 'vampire_mistform',
+    poseAs: 'shadow_step',
     beats: [
-      { at: 0.3, kind: 'beam', damageShare: 1.0, beamKind: 'beam_line', beamWidth: 35, beamDuration: 0.35, knockbackMult: 1.4, shake: 0.4, sfx: 'zap', status: 'freeze', statusDuration: 2.5 }
-    ]
+      { at: 0, kind: 'buff', damageShare: 0, stealth: 0.4, invuln: 0.35, vfx: 'smoke', sfx: 'warp' },
+      { at: 0.25, kind: 'blink', damageShare: 0, blinkMode: 'behind', vfx: 'smoke' },
+      { at: 0.4, kind: 'slash', damageShare: 1, radius: 90, slashKind: 'claw', sfx: 'slash' },
+    ],
   },
-  lightning_roar: {
-    signature: 'mon_lightning_roar_v11_storm_discharge',
+
+  // ============================ BEASTS ============================
+  minotaur_quake: {
+    signature: 'minotaur_fissure_stomp',
+    poseAs: 'earthshaker',
     beats: [
-      { at: 0.35, kind: 'hazard', damageShare: 1.0, hazardKind: 'lightning_pillar', hazardRadius: 160, hazardDelay: 0.15, hazardDuration: 0.3, knockbackMult: 1.8, shake: 0.55, sfx: 'zap', status: 'shock', statusDuration: 3.0 }
-    ]
+      { at: 0.1, kind: 'slam', damageShare: 0.25, radius: 90, shake: 0.35, sfx: 'explosion' },
+      { at: 0.2, kind: 'rain', damageShare: 0.75, hazardKind: 'bone_spikes', count: 4, spacing: 85, offsetX: 90, radius: 60, hazardDelay: 0.12, hazardDuration: 0.35 },
+    ],
   },
-  earthquake: {
-    signature: 'mon_earthquake_v12_continental_crush',
-    beats: [
-      { at: 0.4, kind: 'slam', damageShare: 1.0, knockbackMult: 2.2, aoeRadius: 240, shake: 0.8, sfx: 'explosion', status: 'stun', statusDuration: 2.0 }
-    ]
+  bull_toss: {
+    signature: 'minotaur_horn_toss',
+    poseAs: 'colossus_throw',
+    beats: [{ at: 0.2, kind: 'grab', damageShare: 1, radius: 120, vy: -760, vx: -200, shake: 0.4, sfx: 'hit' }],
   },
-  magma_eruption: {
-    signature: 'mon_magma_eruption_v13_volcanic_geyser',
+  meteor_toss: {
+    signature: 'magma_molten_boulder',
+    poseAs: 'lance_throw',
     beats: [
-      { at: 0.2, kind: 'buff', damageShare: 0.0, shake: 0.2 },
-      { at: 0.65, kind: 'hazard', damageShare: 1.0, hazardKind: 'magma_pool', hazardRadius: 150, hazardDelay: 0.1, hazardDuration: 4.5, knockbackMult: 1.7, shake: 0.6, sfx: 'explosion', status: 'hellfire', statusDuration: 3.5 }
-    ]
+      { at: 0.2, kind: 'proj', damageShare: 0.6, projKind: 'boulder', projSpeed: 520, projRadius: 16, gravity: 560, sfx: 'explosion' },
+      { at: 0.55, kind: 'hazard', damageShare: 0.4, atTarget: true, hazardKind: 'magma_pool', radius: 90, hazardDelay: 0.25, hazardDuration: 2.4 },
+    ],
   },
-  storm_surge: {
-    signature: 'mon_storm_surge_v14_tempest_wave',
+  hydra_regen: {
+    signature: 'hydra_regrowth',
+    poseAs: 'bastion_heal',
     beats: [
-      { at: 0.3, kind: 'hazard', damageShare: 1.0, hazardKind: 'wind_cyclone', hazardRadius: 170, hazardDelay: 0.05, hazardDuration: 3.0, knockbackMult: 1.6, shake: 0.5, sfx: 'zap', status: 'cripple', statusDuration: 2.5 }
-    ]
+      { at: 0.1, kind: 'buff', damageShare: 0, heal: 0.12, vfx: 'runes', sfx: 'heal' },
+      { at: 0.6, kind: 'buff', damageShare: 0, heal: 0.1, unstoppable: 2.0 },
+    ],
   },
-  life_drain: {
-    signature: 'mon_life_drain_v15_soul_siphon',
-    beats: [
-      { at: 0.2, kind: 'beam', damageShare: 0.4, beamKind: 'beam_line', beamWidth: 20, beamDuration: 0.2, lifestealRatio: 0.3, shake: 0.2, sfx: 'zap' },
-      { at: 0.6, kind: 'beam', damageShare: 0.6, beamKind: 'beam_line', beamWidth: 24, beamDuration: 0.3, lifestealRatio: 0.5, shake: 0.35, sfx: 'zap', status: 'soul_drain', statusDuration: 3.0 }
-    ]
+  beholder_wisps: {
+    signature: 'beholder_lesser_eyes',
+    poseAs: 'soul_wisps',
+    beats: [{ at: 0.2, kind: 'summon', damageShare: 1, projKind: 'cursed_eye', count: 4, projSpeed: 300, projRadius: 10, sfx: 'magic' }],
   },
-  berserk_charge: {
-    signature: 'mon_berserk_charge_v16_gargantuan_stampede',
-    continuousDash: { vx: 620, particle: 'shard', afterimageRate: 14 },
+  beholder_blink: {
+    signature: 'beholder_phase_blink',
+    poseAs: 'blink_ember',
     beats: [
-      { at: 0.2, kind: 'buff', damageShare: 0.0, unstoppableDuration: 2.0, shake: 0.2 },
-      { at: 0.7, kind: 'slam', damageShare: 1.0, knockbackMult: 2.1, aoeRadius: 130, shake: 0.6, sfx: 'explosion', status: 'knockdown', statusDuration: 2.0 }
-    ]
+      { at: 0, kind: 'roar', damageShare: 1, radius: 150, vfx: 'starburst', sfx: 'warp' },
+      { at: 0.15, kind: 'blink', damageShare: 0, blinkMode: 'away' },
+    ],
   },
-  bone_crush: {
-    signature: 'mon_bone_crush_v17_skull_shatter',
-    beats: [
-      { at: 0.35, kind: 'slash', damageShare: 1.0, knockbackMult: 1.9, aoeRadius: 95, shake: 0.5, sfx: 'hit', status: 'armor_break', statusDuration: 3.0 }
-    ]
+  lich_spikes: {
+    signature: 'lich_ossuary_spikes',
+    poseAs: 'bone_eruption',
+    beats: [{ at: 0.2, kind: 'rain', damageShare: 1, atTarget: true, hazardKind: 'bone_spikes', count: 3, spacing: 70, radius: 60, hazardDelay: 0.3, hazardDuration: 0.4, vfx: 'shards' }],
   },
-  toxic_spores: {
-    signature: 'mon_toxic_spores_v18_fungal_bloom',
-    beats: [
-      { at: 0.3, kind: 'hazard', damageShare: 1.0, hazardKind: 'spore_cloud', hazardRadius: 165, hazardDelay: 0.1, hazardDuration: 5.0, knockbackMult: 0.9, shake: 0.3, sfx: 'explosion', status: 'poison', statusDuration: 4.5 }
-    ]
+  lich_nova: {
+    signature: 'lich_phylactery_nova',
+    poseAs: 'frost_nova',
+    beats: [{ at: 0.15, kind: 'roar', damageShare: 1, radius: 200, vfx: 'shards', sfx: 'ice', shake: 0.3 }],
   },
-  frost_slam: {
-    signature: 'mon_frost_slam_v19_glacial_avalanche',
-    beats: [
-      { at: 0.4, kind: 'slam', damageShare: 1.0, knockbackMult: 2.0, aoeRadius: 180, shake: 0.65, sfx: 'explosion', status: 'freeze', statusDuration: 2.5 }
-    ]
+  kraken_hook: {
+    signature: 'kraken_trench_hook',
+    poseAs: 'chain_hook',
+    beats: [{ at: 0.15, kind: 'proj', damageShare: 1, projKind: 'flesh_hook', projSpeed: 780, projRadius: 14, sfx: 'slash' }],
   },
-  abyssal_maw: {
-    signature: 'mon_abyssal_maw_v20_void_devour',
+  kraken_storm: {
+    signature: 'kraken_brine_tempest',
+    poseAs: 'storm_call',
     beats: [
-      { at: 0.35, kind: 'hazard', damageShare: 1.0, hazardKind: 'abyssal_maw_trap', hazardRadius: 150, hazardDelay: 0.15, hazardDuration: 0.35, knockbackMult: 1.8, lifestealRatio: 0.4, shake: 0.6, sfx: 'explosion', status: 'shadow_bind', statusDuration: 2.5 }
-    ]
-  }
+      { at: 0.15, kind: 'hazard', damageShare: 0.4, atTarget: true, hazardKind: 'storm_field', radius: 140, hazardDelay: 0.2, hazardDuration: 2.4 },
+      { at: 0.4, kind: 'rain', damageShare: 0.6, atTarget: true, hazardKind: 'lightning_pillar', count: 3, spacing: 80, radius: 50, hazardDelay: 0.35, hazardDuration: 0.3 },
+    ],
+  },
+  demon_meteor: {
+    signature: 'fiend_black_meteor',
+    poseAs: 'meteor_call',
+    beats: [{ at: 0.2, kind: 'hazard', damageShare: 1, atTarget: true, hazardKind: 'omega_meteor', radius: 120, hazardDelay: 0.7, hazardDuration: 0.35, shake: 0.2 }],
+  },
+  demon_roar: {
+    signature: 'fiend_dread_sovereign',
+    poseAs: 'fear_howl',
+    beats: [{ at: 0.1, kind: 'roar', damageShare: 1, radius: 260, sfx: 'roar', vfx: 'embers', shake: 0.4 }],
+  },
+
+  // ============================ NIGHTMARES ============================
+  veil_drift: {
+    signature: 'bride_veil_drift',
+    poseAs: 'shadow_step',
+    continuousDash: { vx: 520, particle: 'smoke', afterimageRate: 26, hitRadius: 70, damageShare: 0.5 },
+    beats: [
+      { at: 0, kind: 'buff', damageShare: 0, invuln: 0.5, stealth: 0.5 },
+      { at: 0.05, kind: 'dash', damageShare: 0, vx: 520 },
+      { at: 0.7, kind: 'blink', damageShare: 0, blinkMode: 'behind' },
+      { at: 0.78, kind: 'slash', damageShare: 0.5, radius: 90, slashKind: 'claw', sfx: 'slash', vfx: 'smoke' },
+    ],
+  },
+  gear_grinder: {
+    signature: 'clockwork_rolling_saw',
+    poseAs: 'lance_throw',
+    beats: [{ at: 0.2, kind: 'proj', damageShare: 1, projKind: 'gear_saw', projSpeed: 460, projRadius: 18, piercing: true, sfx: 'slash' }],
+  },
+  devour_lunge: {
+    signature: 'maw_devouring_lunge',
+    poseAs: 'pounce_maul',
+    beats: [
+      { at: 0, kind: 'dash', damageShare: 0, vx: 520 },
+      { at: 0.35, kind: 'grab', damageShare: 1, radius: 130, vx: 520, vy: -260, shake: 0.45, sfx: 'hit' },
+    ],
+  },
+  bile_geyser: {
+    signature: 'maw_bile_geyser',
+    poseAs: 'dragon_fire',
+    beats: [
+      { at: 0.15, kind: 'proj', damageShare: 0.5, projKind: 'bile_glob', projCount: 3, projSpread: 0.2, projSpeed: 440, projRadius: 11, gravity: 520 },
+      { at: 0.45, kind: 'hazard', damageShare: 0.5, atTarget: true, hazardKind: 'acid_pool', radius: 95, hazardDelay: 0.15, hazardDuration: 2.6 },
+    ],
+  },
+
+  // ============================ NEW BLOOD ============================
+  void_clone_tag: {
+    signature: 'umbra_hollow_twin',
+    poseAs: 'shadow_step',
+    beats: [{ at: 0.1, kind: 'clone', damageShare: 1, projSpeed: 760, projRadius: 20, sfx: 'warp', vfx: 'smoke' }],
+  },
+  umbral_drop: {
+    signature: 'umbra_umbral_drop',
+    poseAs: 'sun_slam',
+    beats: [
+      { at: 0, kind: 'buff', damageShare: 0, invuln: 0.5, stealth: 0.3, vfx: 'smoke', sfx: 'warp' },
+      { at: 0.15, kind: 'blink', damageShare: 0, blinkMode: 'above', vfx: 'ring' },
+      { at: 0.2, kind: 'leap', damageShare: 0, vy: 760, vx: 0 },
+      { at: 0.55, kind: 'slam', damageShare: 1, radius: 110, shake: 0.5, hitstop: 0.07, sfx: 'explosion', vfx: 'starburst' },
+    ],
+  },
+  void_portal: {
+    signature: 'umbra_riftgate',
+    poseAs: 'void_vortex',
+    beats: [{ at: 0.2, kind: 'hazard', damageShare: 1, atTarget: true, hazardKind: 'void_portal', radius: 120, hazardDelay: 0.25, hazardDuration: 1.8, sfx: 'warp' }],
+  },
+  bola_snare: {
+    signature: 'harrow_weighted_bola',
+    poseAs: 'lance_throw',
+    beats: [{ at: 0.2, kind: 'proj', damageShare: 1, projKind: 'bola', projSpeed: 620, projRadius: 12, gravity: 160, sfx: 'slash' }],
+  },
+  harpoon_vault: {
+    signature: 'harrow_harpoon_vault',
+    poseAs: 'chain_hook',
+    beats: [
+      { at: 0.1, kind: 'beam', damageShare: 0.3, beamWidth: 10, beamDuration: 0.2, sfx: 'slash' },
+      { at: 0.3, kind: 'blink', damageShare: 0, blinkMode: 'front', vfx: 'sparks' },
+      { at: 0.4, kind: 'slash', damageShare: 0.7, radius: 95, slashKind: 'dropkick', knockbackMult: 1.3, shake: 0.35, sfx: 'hit' },
+    ],
+  },
+  trap_line: {
+    signature: 'harrow_snare_line',
+    poseAs: 'arc_mine',
+    beats: [{ at: 0.2, kind: 'rain', damageShare: 1, hazardKind: 'caltrops', count: 3, spacing: 70, offsetX: 70, radius: 55, hazardDelay: 0.15, hazardDuration: 4.0 }],
+  },
+  frost_riposte: {
+    signature: 'rime_glass_riposte',
+    poseAs: 'dash_slash',
+    beats: [{ at: 0, kind: 'counter', damageShare: 1, window: 1.0, slashKind: 'thrust', status: 'freeze', statusDuration: 1.6, sfx: 'ice', vfx: 'shards' }],
+  },
+  glacier_lunge: {
+    signature: 'rime_skating_lunge',
+    poseAs: 'dash_slash',
+    continuousDash: { vx: 780, particle: 'shard', afterimageRate: 30, hitRadius: 78, damageShare: 1 },
+    beats: [
+      { at: 0, kind: 'dash', damageShare: 0, vx: 780 },
+      { at: 0.05, kind: 'hazard', damageShare: 0.0001, offsetX: 60, hazardKind: 'ice_trail', radius: 120, hazardDelay: 0.05, hazardDuration: 2.4 },
+    ],
+  },
+  shardstorm: {
+    signature: 'rime_shardstorm',
+    poseAs: 'fireball_volley',
+    beats: [
+      { at: 0.1, kind: 'proj', damageShare: 0.33, projKind: 'ice_shard', projCount: 3, projSpread: 0.12, projSpeed: 760, projRadius: 7, sfx: 'ice' },
+      { at: 0.4, kind: 'proj', damageShare: 0.33, projKind: 'ice_shard', projCount: 3, projSpread: 0.18, projSpeed: 760, projRadius: 7 },
+      { at: 0.7, kind: 'proj', damageShare: 0.34, projKind: 'ice_shard', projCount: 3, projSpread: 0.08, projSpeed: 800, projRadius: 8, status: 'freeze', statusDuration: 1.0 },
+    ],
+  },
+  ice_mirror: {
+    signature: 'rime_mirror_of_rime',
+    poseAs: 'blink_ember',
+    beats: [
+      { at: 0, kind: 'hazard', damageShare: 1, hazardKind: 'counter_barrier', radius: 80, hazardDelay: 0.6, hazardDuration: 0.3, vfx: 'shards', sfx: 'ice' },
+      { at: 0.1, kind: 'blink', damageShare: 0, blinkMode: 'away' },
+    ],
+  },
+  fan_gale: {
+    signature: 'zephyra_cutting_gale',
+    poseAs: 'crescent_wave',
+    beats: [
+      { at: 0.1, kind: 'proj', damageShare: 0.5, projKind: 'wind_crescent', projSpeed: 700, projRadius: 20, piercing: true, offsetY: -10, sfx: 'slash' },
+      { at: 0.3, kind: 'proj', damageShare: 0.5, projKind: 'wind_crescent', projSpeed: 700, projRadius: 20, piercing: true, offsetY: 10 },
+    ],
+  },
+  updraft_waltz: {
+    signature: 'zephyra_updraft',
+    poseAs: 'tornado_kick',
+    beats: [
+      { at: 0.05, kind: 'leap', damageShare: 0, vy: -420, vx: 0 },
+      { at: 0.15, kind: 'lift', damageShare: 1, radius: 180, vy: -620, vfx: 'petals', sfx: 'magic' },
+    ],
+  },
+  petal_cyclone: {
+    signature: 'zephyra_petal_cyclone',
+    poseAs: 'wing_gust',
+    beats: [{ at: 0.2, kind: 'hazard', damageShare: 1, atTarget: true, hazardKind: 'petal_cyclone', radius: 95, hazardDelay: 0.15, hazardDuration: 2.6, vfx: 'petals' }],
+  },
+  time_stop_field: {
+    signature: 'seren_stasis_field',
+    poseAs: 'void_vortex',
+    beats: [{ at: 0.2, kind: 'hazard', damageShare: 1, atTarget: true, hazardKind: 'stasis_dome', radius: 140, hazardDelay: 0.2, hazardDuration: 2.2, sfx: 'magic', vfx: 'runes' }],
+  },
+  rewind_step: {
+    signature: 'seren_rewind',
+    poseAs: 'blink_ember',
+    beats: [{ at: 0.1, kind: 'rewind', damageShare: 0, heal: 0.6, vfx: 'runes', sfx: 'warp' }],
+  },
+  haste_sigil: {
+    signature: 'seren_quickening',
+    poseAs: 'bastion_heal',
+    beats: [{ at: 0.1, kind: 'buff', damageShare: 0, haste: 5, allies: true, radius: 240, vfx: 'runes', sfx: 'magic' }],
+  },
+  temporal_echo: {
+    signature: 'seren_temporal_echo',
+    poseAs: 'fireball_volley',
+    beats: [
+      { at: 0.1, kind: 'proj', damageShare: 0.5, projKind: 'sand_orb', projSpeed: 560, projRadius: 12, sfx: 'magic' },
+      { at: 0.9, kind: 'hazard', damageShare: 0.5, atTarget: true, hazardKind: 'sigil_ring', radius: 80, hazardDelay: 0.5, hazardDuration: 0.3, vfx: 'runes' },
+    ],
+  },
+  soul_orb_volley: {
+    signature: 'vharos_soul_orbs',
+    poseAs: 'soul_wisps',
+    beats: [{ at: 0.2, kind: 'proj', damageShare: 1, projKind: 'soul_orb', projCount: 6, radial: true, projSpeed: 380, projRadius: 11, homing: true, sfx: 'magic' }],
+  },
+  throne_gravity: {
+    signature: 'vharos_throne_of_gravity',
+    poseAs: 'void_vortex',
+    beats: [
+      { at: 0.1, kind: 'hazard', damageShare: 0.6, atTarget: true, hazardKind: 'gravity_well', radius: 150, hazardDelay: 0.2, hazardDuration: 1.6 },
+      { at: 0.75, kind: 'slam', damageShare: 0.4, atTarget: true, radius: 150, shake: 0.5, sfx: 'explosion', vfx: 'ring' },
+    ],
+  },
+  summon_wraiths: {
+    signature: 'vharos_wraith_legion',
+    poseAs: 'soul_wisps',
+    beats: [{ at: 0.2, kind: 'summon', damageShare: 1, projKind: 'wraith', count: 3, projSpeed: 260, projRadius: 16, sfx: 'roar', vfx: 'runes' }],
+  },
+  dominion_beam: {
+    signature: 'vharos_dominion_ray',
+    poseAs: 'railbeam',
+    beats: [{ at: 0.15, kind: 'beam', damageShare: 1, beamWidth: 34, beamDuration: 0.45, shake: 0.45, hitstop: 0.05, sfx: 'zap' }],
+  },
+
+  // ============================ ULTIMATES ============================
+  ult_petal_storm: ult('ronin_ult_thousand_petals', 'dash_slash', [
+    { at: 0, kind: 'buff', damageShare: 0, invuln: 1.6, vfx: 'petals' },
+    ...[0.1, 0.22, 0.34, 0.46, 0.58, 0.7].map((at): Beat => ({ at, kind: 'blink', damageShare: 0.12, blinkMode: at * 10 % 2 < 1 ? 'behind' : 'front', slashKind: 'slash', radius: 110, sfx: 'slash', vfx: 'petals' })),
+    { at: 0.86, kind: 'slam', damageShare: 0.28, radius: 160, shake: 0.7, hitstop: 0.1, vfx: 'starburst', sfx: 'explosion' },
+  ]),
+  ult_sky_spears: ult('valkyrie_ult_spear_hall', 'sun_slam', [
+    { at: 0, kind: 'leap', damageShare: 0, vy: -720, vx: 0 },
+    { at: 0.2, kind: 'rain', damageShare: 0.6, allEnemies: true, hazardKind: 'lightning_pillar', count: 2, spacing: 60, radius: 55, hazardDelay: 0.25, hazardDuration: 0.35, vfx: 'pillar' },
+    { at: 0.55, kind: 'leap', damageShare: 0, vy: 900, vx: 0 },
+    { at: 0.8, kind: 'slam', damageShare: 0.4, radius: 190, shake: 0.7, hitstop: 0.09, vfx: 'starburst', sfx: 'explosion' },
+  ]),
+  ult_world_breaker: ult('titan_ult_world_breaker', 'earthshaker', [
+    { at: 0, kind: 'leap', damageShare: 0, vy: -680, vx: 120 },
+    { at: 0.45, kind: 'slam', damageShare: 0.4, radius: 210, shake: 0.85, hitstop: 0.12, sfx: 'explosion', vfx: 'shards' },
+    { at: 0.55, kind: 'proj', damageShare: 0.3, projKind: 'ground_wave', projSpeed: 560, projRadius: 28, piercing: true },
+    { at: 0.7, kind: 'proj', damageShare: 0.3, projKind: 'ground_wave', projSpeed: -560, projRadius: 28, piercing: true },
+  ]),
+  ult_killzone: ult('sniper_ult_killzone', 'orbital_strike', [
+    { at: 0.05, kind: 'buff', damageShare: 0, vfx: 'runes', sfx: 'zap' },
+    { at: 0.25, kind: 'rain', damageShare: 0.7, allEnemies: true, hazardKind: 'orbital', count: 1, radius: 70, hazardDelay: 0.55, hazardDuration: 0.35 },
+    { at: 0.75, kind: 'beam', damageShare: 0.3, beamWidth: 30, beamDuration: 0.35, shake: 0.5, sfx: 'zap' },
+  ]),
+  ult_heavenfall: ult('monk_ult_heavenfall_mandala', 'static_halo', [
+    { at: 0, kind: 'leap', damageShare: 0, vy: -380, vx: 0 },
+    { at: 0.1, kind: 'buff', damageShare: 0, invuln: 1.2, vfx: 'lightning' },
+    { at: 0.25, kind: 'rain', damageShare: 0.5, allEnemies: true, hazardKind: 'lightning_pillar', count: 1, radius: 65, hazardDelay: 0.15, hazardDuration: 0.3, vfx: 'lightning' },
+    { at: 0.55, kind: 'rain', damageShare: 0.5, allEnemies: true, hazardKind: 'lightning_pillar', count: 2, spacing: 50, radius: 60, hazardDelay: 0.15, hazardDuration: 0.3, vfx: 'lightning' },
+  ]),
+  ult_final_toll: ult('reaper_ult_final_toll', 'scythe_reap', [
+    { at: 0.1, kind: 'roar', damageShare: 0.3, radius: 300, vfx: 'ring', sfx: 'roar', status: 'mark', statusDuration: 3 },
+    { at: 0.4, kind: 'pull', damageShare: 0.2, radius: 360, pullStrength: 620 },
+    { at: 0.7, kind: 'slash', damageShare: 0.5, radius: 200, slashKind: 'spin', offsetX: 0, shake: 0.6, hitstop: 0.1, sfx: 'slash', vfx: 'starburst' },
+  ]),
+  ult_ragnarok: ult('barbarian_ult_ragnarok', 'blood_frenzy', [
+    { at: 0, kind: 'buff', damageShare: 0, unstoppable: 3, status: 'rage', statusDuration: 4, vfx: 'embers' },
+    ...[0.05, 0.25, 0.45, 0.65].map((at): Beat => ({ at, kind: 'leap', damageShare: 0, vy: -480, vx: 380 })),
+    ...[0.2, 0.4, 0.6, 0.8].map((at): Beat => ({ at, kind: 'slam', damageShare: 0.25, radius: 150, shake: 0.5, sfx: 'explosion', vfx: 'shards' })),
+  ]),
+  ult_dawnbreaker: ult('paladin_ult_dawnbreaker', 'sun_slam', [
+    { at: 0.05, kind: 'buff', damageShare: 0, unstoppable: 2, vfx: 'pillar', sfx: 'magic' },
+    { at: 0.5, kind: 'slam', damageShare: 0.6, radius: 220, shake: 0.85, hitstop: 0.12, sfx: 'explosion', vfx: 'starburst' },
+    { at: 0.6, kind: 'buff', damageShare: 0, heal: 0.12, allies: true, radius: 260 },
+    { at: 0.62, kind: 'rain', damageShare: 0.4, hazardKind: 'lightning_pillar', count: 4, spacing: 90, offsetX: 0, radius: 60, hazardDelay: 0.1, hazardDuration: 0.3 },
+  ]),
+  ult_verdict: ult('executioner_ult_final_verdict', 'guillotine_chop', [
+    { at: 0.05, kind: 'proj', damageShare: 0.15, projKind: 'hook_chain', projCount: 3, projSpread: 0.2, projSpeed: 820, projRadius: 12 },
+    { at: 0.35, kind: 'pull', damageShare: 0.15, radius: 480, pullStrength: 760 },
+    { at: 0.7, kind: 'slash', damageShare: 0.7, radius: 190, slashKind: 'overhead', knockbackMult: 1.4, shake: 0.85, hitstop: 0.14, sfx: 'hit', vfx: 'starburst' },
+  ]),
+  ult_citadel: ult('warden_ult_citadel', 'earthshaker', [
+    { at: 0.05, kind: 'buff', damageShare: 0, shield: 4, unstoppable: 3, vfx: 'ring' },
+    { at: 0.2, kind: 'rain', damageShare: 0.6, hazardKind: 'meteor_pillar', count: 4, spacing: 80, offsetX: 0, radius: 60, hazardDelay: 0.2, hazardDuration: 0.4 },
+    { at: 0.7, kind: 'slam', damageShare: 0.4, radius: 240, shake: 0.7, hitstop: 0.1, sfx: 'explosion', vfx: 'shards' },
+  ]),
+  ult_inferno_sigil: ult('pyromancer_ult_inferno_sigil', 'solar_nova', [
+    { at: 0.05, kind: 'hazard', damageShare: 0.2, hazardKind: 'sigil_ring', radius: 260, hazardDelay: 0.6, hazardDuration: 0.4, vfx: 'runes' },
+    { at: 0.4, kind: 'rain', damageShare: 0.5, allEnemies: true, hazardKind: 'hellfire_pillar', count: 2, spacing: 70, radius: 70, hazardDelay: 0.25, hazardDuration: 0.5 },
+    { at: 0.75, kind: 'roar', damageShare: 0.3, radius: 260, vfx: 'embers', shake: 0.6, sfx: 'explosion' },
+  ]),
+  ult_absolute_zero: ult('frost_mage_ult_absolute_zero', 'frost_nova', [
+    { at: 0.1, kind: 'roar', damageShare: 0.3, radius: 900, vfx: 'shards', sfx: 'ice', status: 'freeze', statusDuration: 2.2 },
+    { at: 0.6, kind: 'rain', damageShare: 0.7, allEnemies: true, hazardKind: 'frost_zone', count: 1, radius: 90, hazardDelay: 0.2, hazardDuration: 0.6, shake: 0.7 },
+  ]),
+  ult_grove: ult('druid_ult_wild_grove', 'vine_snare', [
+    { at: 0.1, kind: 'rain', damageShare: 0.3, allEnemies: true, hazardKind: 'vine_trap', count: 1, radius: 80, hazardDelay: 0.15, hazardDuration: 1.6 },
+    { at: 0.35, kind: 'rain', damageShare: 0.3, allEnemies: true, hazardKind: 'spore_cloud', count: 1, radius: 90, hazardDelay: 0.2, hazardDuration: 2.0 },
+    { at: 0.7, kind: 'rain', damageShare: 0.4, allEnemies: true, hazardKind: 'meteor_pillar', count: 1, radius: 80, hazardDelay: 0.25, hazardDuration: 0.4, vfx: 'petals' },
+    { at: 0.75, kind: 'buff', damageShare: 0, heal: 0.15, allies: true, radius: 400 },
+  ]),
+  ult_overclock: ult('engineer_ult_total_overclock', 'arc_mine', [
+    { at: 0.05, kind: 'hazard', damageShare: 0.3, offsetX: -60, hazardKind: 'turret', radius: 30, hazardDelay: 0.2, hazardDuration: 5 },
+    { at: 0.1, kind: 'hazard', damageShare: 0.3, offsetX: 60, hazardKind: 'turret', radius: 30, hazardDelay: 0.2, hazardDuration: 5 },
+    { at: 0.4, kind: 'beam', damageShare: 0.2, beamWidth: 28, beamDuration: 0.3, sfx: 'zap', vfx: 'lightning' },
+    { at: 0.7, kind: 'rain', damageShare: 0.2, allEnemies: true, hazardKind: 'arc_mine', count: 1, radius: 70, hazardDelay: 0.35, hazardDuration: 0.3 },
+  ]),
+  ult_stampede: ult('shaman_ult_spirit_stampede', 'fear_howl', [
+    { at: 0.1, kind: 'roar', damageShare: 0.1, radius: 220, sfx: 'roar', vfx: 'runes' },
+    ...[0.2, 0.35, 0.5, 0.65].map((at): Beat => ({ at, kind: 'proj', damageShare: 0.2, projKind: 'ground_wave', projSpeed: 680, projRadius: 30, piercing: true, offsetY: (at * 100) % 30 - 15 })),
+    { at: 0.8, kind: 'buff', damageShare: 0, heal: 0.1, allies: true, radius: 400 },
+  ]),
+  ult_crimson_eclipse: ult('vampire_ult_crimson_eclipse', 'bat_swarm', [
+    { at: 0.05, kind: 'hazard', damageShare: 0.3, atTarget: true, hazardKind: 'eclipse_shroud', radius: 220, hazardDelay: 0.2, hazardDuration: 2.0 },
+    { at: 0.4, kind: 'summon', damageShare: 0.3, projKind: 'blood_needle', count: 6, projSpeed: 420, projRadius: 9 },
+    { at: 0.75, kind: 'pull', damageShare: 0.4, radius: 500, pullStrength: 520, status: 'hemorrhage', statusDuration: 3, vfx: 'starburst' },
+    { at: 0.8, kind: 'buff', damageShare: 0, heal: 0.2 },
+  ]),
+  ult_blood_moon: ult('werewolf_ult_blood_moon_hunt', 'pounce_maul', [
+    { at: 0, kind: 'buff', damageShare: 0, haste: 3, unstoppable: 2, vfx: 'embers', sfx: 'roar' },
+    ...[0.1, 0.3, 0.5, 0.7].map((at): Beat => ({ at, kind: 'blink', damageShare: 0.25, blinkMode: 'front', slashKind: 'claw', radius: 100, sfx: 'slash', vfx: 'sparks' })),
+  ]),
+  ult_cathedral: ult('gargoyle_ult_cathedral_collapse', 'stone_gaze', [
+    { at: 0.1, kind: 'roar', damageShare: 0.2, radius: 260, status: 'stun', statusDuration: 1.2, vfx: 'shards' },
+    { at: 0.3, kind: 'rain', damageShare: 0.8, allEnemies: true, hazardKind: 'meteor_pillar', count: 2, spacing: 60, radius: 70, hazardDelay: 0.35, hazardDuration: 0.4 },
+  ]),
+  ult_labyrinth: ult('minotaur_ult_labyrinth', 'bull_stampede', [
+    { at: 0, kind: 'buff', damageShare: 0, unstoppable: 3, sfx: 'roar' },
+    { at: 0.05, kind: 'dash', damageShare: 0, vx: 900 },
+    { at: 0.38, kind: 'dash', damageShare: 0, vx: -900 },
+    { at: 0.7, kind: 'dash', damageShare: 0, vx: 900 },
+  ], { vx: 900, particle: 'smoke', afterimageRate: 30, hitRadius: 95, damageShare: 0.34 }),
+  ult_caldera: ult('magma_ult_caldera', 'magma_eruption', [
+    { at: 0.1, kind: 'slam', damageShare: 0.2, radius: 180, shake: 0.6, sfx: 'explosion', vfx: 'embers' },
+    { at: 0.3, kind: 'rain', damageShare: 0.4, allEnemies: true, hazardKind: 'magma_pool', count: 1, radius: 100, hazardDelay: 0.1, hazardDuration: 2.4 },
+    { at: 0.55, kind: 'rain', damageShare: 0.4, allEnemies: true, hazardKind: 'meteor', count: 2, spacing: 70, radius: 80, hazardDelay: 0.45, hazardDuration: 0.35 },
+  ]),
+  ult_nine_fangs: ult('hydra_ult_nine_fangs', 'hydra_barrage', [
+    ...[0.1, 0.25, 0.4].map((at): Beat => ({ at, kind: 'proj', damageShare: 0.15, projKind: 'venom_glob', projCount: 3, projSpread: 0.22, projSpeed: 540, projRadius: 10 })),
+    { at: 0.6, kind: 'rain', damageShare: 0.55, allEnemies: true, hazardKind: 'acid_pool', count: 1, radius: 100, hazardDelay: 0.1, hazardDuration: 2.4 },
+  ]),
+  ult_singularity_gaze: ult('beholder_ult_eye_of_abyss', 'eyebeam', [
+    { at: 0.05, kind: 'hazard', damageShare: 0.4, atTarget: true, hazardKind: 'gravity_well', radius: 200, hazardDelay: 0.2, hazardDuration: 1.8 },
+    { at: 0.45, kind: 'beam', damageShare: 0.3, beamWidth: 44, beamDuration: 0.4, shake: 0.6, sfx: 'zap' },
+    { at: 0.7, kind: 'beam', damageShare: 0.3, beamWidth: 44, beamDuration: 0.4, shake: 0.6, sfx: 'zap' },
+  ]),
+  ult_frostwyrm: ult('lich_ult_frostwyrm_cataclysm', 'ice_breath', [
+    { at: 0, kind: 'leap', damageShare: 0, vy: -520, vx: 0 },
+    { at: 0.2, kind: 'rain', damageShare: 0.6, allEnemies: true, hazardKind: 'frost_zone', count: 1, radius: 110, hazardDelay: 0.2, hazardDuration: 2.0 },
+    { at: 0.6, kind: 'rain', damageShare: 0.4, allEnemies: true, hazardKind: 'bone_spikes', count: 2, spacing: 50, radius: 60, hazardDelay: 0.2, hazardDuration: 0.4, vfx: 'shards' },
+  ]),
+  ult_maelstrom: ult('kraken_ult_maelstrom', 'kraken_crush', [
+    { at: 0.05, kind: 'hazard', damageShare: 0.5, hazardKind: 'whirlpool', radius: 260, hazardDelay: 0.2, hazardDuration: 2.4 },
+    { at: 0.5, kind: 'pull', damageShare: 0.2, radius: 400, pullStrength: 700 },
+    { at: 0.75, kind: 'slam', damageShare: 0.3, radius: 160, shake: 0.7, hitstop: 0.1, sfx: 'explosion', vfx: 'starburst' },
+  ]),
+  ult_apocalypse: ult('fiend_ult_apocalypse', 'meteor_call', [
+    { at: 0.05, kind: 'hazard', damageShare: 0.15, atTarget: true, hazardKind: 'eclipse_shroud', radius: 260, hazardDelay: 0.1, hazardDuration: 2.4 },
+    { at: 0.25, kind: 'rain', damageShare: 0.5, allEnemies: true, hazardKind: 'omega_meteor', count: 2, spacing: 90, radius: 90, hazardDelay: 0.5, hazardDuration: 0.35 },
+    { at: 0.6, kind: 'hazard', damageShare: 0.35, atTarget: true, hazardKind: 'hellfire_pillar', radius: 130, hazardDelay: 0.25, hazardDuration: 0.6 },
+  ]),
+  ult_drowned_wedding: ult('bride_ult_drowned_wedding', 'nm_screaming_choir', [
+    { at: 0.05, kind: 'hazard', damageShare: 0.4, hazardKind: 'whirlpool', radius: 240, hazardDelay: 0.2, hazardDuration: 2.2 },
+    { at: 0.3, kind: 'summon', damageShare: 0.3, projKind: 'wraith', count: 4, projSpeed: 280, projRadius: 15 },
+    { at: 0.65, kind: 'roar', damageShare: 0.3, radius: 320, sfx: 'roar', vfx: 'ring', status: 'fear', statusDuration: 2 },
+  ]),
+  ult_sinew_cocoon: ult('weaver_ult_sinew_cocoon', 'nm_flesh_hook', [
+    { at: 0.1, kind: 'proj', damageShare: 0.3, projKind: 'flesh_hook', projCount: 5, projSpread: 0.25, projSpeed: 800, projRadius: 12 },
+    { at: 0.45, kind: 'rain', damageShare: 0.4, allEnemies: true, hazardKind: 'web_snare', count: 1, radius: 80, hazardDelay: 0.1, hazardDuration: 1.8 },
+    { at: 0.75, kind: 'rain', damageShare: 0.3, allEnemies: true, hazardKind: 'bone_cage_trap', count: 1, radius: 70, hazardDelay: 0.15, hazardDuration: 0.8 },
+  ]),
+  ult_iron_maiden: ult('clockwork_ult_iron_maiden', 'nm_abyssal_maw', [
+    { at: 0.05, kind: 'buff', damageShare: 0, unstoppable: 3, shield: 3, vfx: 'sparks' },
+    { at: 0.2, kind: 'rain', damageShare: 0.4, hazardKind: 'bone_spikes', count: 5, spacing: 80, offsetX: 0, radius: 55, hazardDelay: 0.2, hazardDuration: 0.4 },
+    { at: 0.5, kind: 'proj', damageShare: 0.3, projKind: 'gear_saw', projCount: 2, radial: true, projSpeed: 480, projRadius: 18, piercing: true },
+    { at: 0.8, kind: 'slam', damageShare: 0.3, radius: 170, shake: 0.7, hitstop: 0.1, sfx: 'explosion', vfx: 'sparks' },
+  ]),
+  ult_endless_hunger: ult('maw_ult_endless_hunger', 'nm_void_possess', [
+    { at: 0.05, kind: 'pull', damageShare: 0.15, radius: 520, pullStrength: 560, vfx: 'ring' },
+    { at: 0.3, kind: 'pull', damageShare: 0.15, radius: 520, pullStrength: 640 },
+    { at: 0.55, kind: 'grab', damageShare: 0.4, radius: 160, vy: -420, vx: 380, shake: 0.5, sfx: 'hit' },
+    { at: 0.7, kind: 'buff', damageShare: 0, heal: 0.15 },
+    { at: 0.75, kind: 'roar', damageShare: 0.3, radius: 200, vfx: 'starburst', sfx: 'roar' },
+  ]),
+  ult_echoes: ult('umbra_ult_eclipse_of_echoes', 'shadow_step', [
+    { at: 0, kind: 'buff', damageShare: 0, invuln: 1.4, stealth: 1.2, vfx: 'smoke', sfx: 'warp' },
+    ...[0.1, 0.22, 0.34, 0.46].map((at): Beat => ({ at, kind: 'clone', damageShare: 0.15, allEnemies: true, projSpeed: 820, projRadius: 20 })),
+    { at: 0.62, kind: 'blink', damageShare: 0, blinkMode: 'above' },
+    { at: 0.66, kind: 'leap', damageShare: 0, vy: 820, vx: 0 },
+    { at: 0.86, kind: 'slam', damageShare: 0.4, radius: 170, shake: 0.75, hitstop: 0.12, sfx: 'explosion', vfx: 'starburst' },
+  ]),
+  ult_great_hunt: ult('harrow_ult_great_hunt', 'chain_hook', [
+    ...[0.05, 0.18, 0.31].map((at): Beat => ({ at, kind: 'proj', damageShare: 0.12, projKind: 'light_spear', projCount: 2, projSpread: 0.16, projSpeed: 880, projRadius: 10, piercing: true })),
+    { at: 0.5, kind: 'pull', damageShare: 0.2, radius: 620, pullStrength: 820 },
+    { at: 0.72, kind: 'slash', damageShare: 0.44, radius: 160, slashKind: 'overhead', knockbackMult: 1.3, shake: 0.8, hitstop: 0.12, sfx: 'hit', vfx: 'starburst' },
+  ]),
+  ult_winter_waltz: ult('rime_ult_winter_waltz', 'dash_slash', [
+    { at: 0, kind: 'buff', damageShare: 0, invuln: 1.4, vfx: 'shards' },
+    ...[0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7].map((at, i): Beat => ({ at, kind: 'blink', damageShare: 0.11, blinkMode: i % 2 === 0 ? 'behind' : 'front', slashKind: 'thrust', radius: 100, sfx: 'ice', status: i === 6 ? 'freeze' : 'frostbite', statusDuration: 2 })),
+    { at: 0.85, kind: 'roar', damageShare: 0.23, radius: 220, vfx: 'shards', shake: 0.6, sfx: 'ice' },
+  ]),
+  ult_monsoon: ult('zephyra_ult_monsoon_dance', 'tornado_kick', [
+    { at: 0, kind: 'leap', damageShare: 0, vy: -420, vx: 0 },
+    { at: 0.1, kind: 'rain', damageShare: 0.4, allEnemies: true, hazardKind: 'petal_cyclone', count: 1, radius: 90, hazardDelay: 0.1, hazardDuration: 2.2 },
+    ...[0.3, 0.45, 0.6].map((at): Beat => ({ at, kind: 'proj', damageShare: 0.15, projKind: 'wind_crescent', projCount: 2, projSpread: 0.3, projSpeed: 720, projRadius: 20, piercing: true })),
+    { at: 0.8, kind: 'lift', damageShare: 0.15, radius: 300, vy: -640, vfx: 'petals' },
+  ]),
+  ult_hour_of_ruin: ult('seren_ult_hour_of_ruin', 'void_vortex', [
+    { at: 0.05, kind: 'roar', damageShare: 0.1, radius: 900, status: 'tele_hold', statusDuration: 1.8, vfx: 'runes', sfx: 'warp' },
+    { at: 0.3, kind: 'rain', damageShare: 0.5, allEnemies: true, hazardKind: 'sigil_ring', count: 1, radius: 85, hazardDelay: 0.4, hazardDuration: 0.3 },
+    { at: 0.7, kind: 'proj', damageShare: 0.4, projKind: 'sand_orb', projCount: 8, radial: true, projSpeed: 520, projRadius: 12, homing: true },
+  ]),
+  ult_imperial_cataclysm: ult('vharos_ult_imperial_cataclysm', 'void_vortex', [
+    { at: 0, kind: 'buff', damageShare: 0, unstoppable: 3, shield: 3, vfx: 'runes', sfx: 'magic' },
+    { at: 0.15, kind: 'hazard', damageShare: 0.3, atTarget: true, hazardKind: 'gravity_well', radius: 240, hazardDelay: 0.2, hazardDuration: 2.0 },
+    { at: 0.35, kind: 'proj', damageShare: 0.3, projKind: 'soul_orb', projCount: 10, radial: true, projSpeed: 420, projRadius: 12, homing: true },
+    { at: 0.75, kind: 'rain', damageShare: 0.4, allEnemies: true, hazardKind: 'omega_meteor', count: 1, radius: 100, hazardDelay: 0.3, hazardDuration: 0.35 },
+  ]),
 };
 
-// Ensure EVERY style (including any unlisted dynamic evolution styles) has a 100% unique entry guaranteed!
-let autoCounter = 1;
-export function getChoreographyForSpecial(sp: SpecialAttackDef, evolutionStage: number): SpecialChoreoEntry {
-  const key = sp.style || sp.id;
-  let base = SPECIAL_CHOREOGRAPHY[key];
-  if (!base) {
-    base = {
-      signature: `auto_dyn_${key}_sig_${autoCounter++}`,
-      beats: [
-        { at: 0.25, kind: 'slash', damageShare: 0.5, knockbackMult: 1.3, aoeRadius: 85, shake: 0.2, sfx: 'slash' },
-        { at: 0.7, kind: 'slam', damageShare: 0.5, knockbackMult: 1.9, aoeRadius: 110, shake: 0.45, sfx: 'explosion', status: 'armor_break', statusDuration: 2.2 }
-      ]
-    };
-    SPECIAL_CHOREOGRAPHY[key] = base;
-  }
+// Beats are authored for readability; the runner needs them in time order.
+for (const entry of Object.values(SPECIAL_CHOREOGRAPHY)) entry?.beats.sort((a, b) => a.at - b.at);
 
-  if (evolutionStage > 1) {
-    return {
-      signature: `${base.signature}_evo${evolutionStage}`,
-      continuousDash: base.continuousDash,
-      beats: [
-        ...base.beats,
-        {
-          at: 0.88,
-          kind: 'hazard',
-          damageShare: 0.3,
-          hazardKind: 'meteor',
-          hazardRadius: 95,
-          hazardDelay: 0.05,
-          hazardDuration: 0.25,
-          knockbackMult: 1.6,
-          shake: 0.4,
-          sfx: 'explosion',
-          status: 'knockdown',
-          statusDuration: 1.5
-        }
-      ]
-    };
-  }
+export function getChoreography(style: SpecialVisualStyle): SpecialChoreoEntry | undefined {
+  return SPECIAL_CHOREOGRAPHY[style];
+}
 
-  return base;
+/** The style the physics rig should pose as for a special (choreographed styles borrow a bespoke pose). */
+export function getPoseStyle(sp: SpecialAttackDef | undefined): SpecialVisualStyle | undefined {
+  if (!sp) return undefined;
+  return SPECIAL_CHOREOGRAPHY[sp.style]?.poseAs ?? sp.style;
+}
+
+/**
+ * Evolved (stage 2+) and ultimate versions gain an empowered closing beat, so evolutions visibly change
+ * how a special plays rather than only scaling its numbers.
+ */
+export function getChoreographyForSpecial(sp: SpecialAttackDef, evolutionStage: number): SpecialChoreoEntry | undefined {
+  const base = SPECIAL_CHOREOGRAPHY[sp.style];
+  if (!base) return undefined;
+  if (!sp.evolved || evolutionStage < 2) return base;
+  return {
+    ...base,
+    signature: `${base.signature}_evo${evolutionStage}`,
+    beats: [
+      ...base.beats,
+      { at: 0.92, kind: 'roar', damageShare: 0.2, radius: 120, shake: 0.3, vfx: 'starburst', sfx: 'explosion', status: sp.status, statusDuration: sp.statusDuration },
+    ],
+  };
 }

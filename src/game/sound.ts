@@ -451,7 +451,7 @@ class SoundEngine {
     this.playFilteredNoise(ctx, 0.22, 2600, 480, 0.2, 'highpass', 1.1);
   }
 
-  public playKrushingBlow() {
+  public playBreakerBlow() {
     const ctx = this.ensureContext();
     if (!ctx || !this.canPlay('kblow', 180)) return;
     const now = ctx.currentTime;
@@ -576,7 +576,7 @@ class SoundEngine {
     this.playFilteredNoise(ctx, 0.45, 520, 140, 0.14, 'lowpass', 1.2);
   }
 
-  public playKiCharge() {
+  public playPowerCharge() {
     const ctx = this.ensureContext();
     if (!ctx || !this.canPlay('ki_charge', 180)) return;
     const now = ctx.currentTime;
@@ -595,7 +595,7 @@ class SoundEngine {
     this.playFilteredNoise(ctx, 0.26, 600, 2200, 0.12, 'bandpass', 1.6);
   }
 
-  public playKiBeam(heavy = false) {
+  public playEnergyBeam(heavy = false) {
     const ctx = this.ensureContext();
     if (!ctx || !this.canPlay('ki_beam', 110)) return;
     const now = ctx.currentTime;
@@ -617,7 +617,7 @@ class SoundEngine {
     this.playFilteredNoise(ctx, heavy ? 0.5 : 0.32, 2400, 320, heavy ? 0.22 : 0.15, 'bandpass', 1.1);
   }
 
-  public playInstantTransmission() {
+  public playWarp() {
     const ctx = this.ensureContext();
     if (!ctx || !this.canPlay('it_blink', 100)) return;
     const now = ctx.currentTime;

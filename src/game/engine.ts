@@ -34,6 +34,7 @@ import {
   stepFighterPhysics,
 } from './physics';
 import { sound } from './sound';
+import { BeatVfx, getChoreography, getChoreographyForSpecial, SpecialBeatSpec } from './specialChoreography';
 import {
   Afterimage,
   ArchetypeId,
@@ -184,14 +185,24 @@ export class SandboxEngine {
   private starburstCursor = 0;
   private pillars: LightPillarEffect[] = [];
   private pillarCursor = 0;
+  private flashes: { active: boolean; x: number; y: number; color: string; life: number; maxLife: number; scale: number; rot: number }[] = [];
+  private flashCursor = 0;
 
   private nextProjId = 1;
   private nextHazardId = 1;
   private nextBubbleId = 1;
-  private krushingActiveIds = new Set<number>();
+  private breakerActiveIds = new Set<number>();
 
   // Juice & Timing
   private hitstopTimer = 0;
+  private cinematicTimer = 0;
+  private cinematicMaxTimer = 0.75;
+  private cinematicColor = '#ffffff';
+  private cinematicFocusX = 0;
+  private cinematicFocusY = 0;
+  private slowmoTimer = 0;
+  private pendingStrikes: { attackerId: number; targetId: number; delay: number; damage: number; kbX: number; kbY: number; rag: number; color: string; range: number }[] = [];
+  private finisherBanner: { text: string; sub: string; color: string; life: number; maxLife: number } | null = null;
   private trauma = 0;
   private titleTourTime = 0;
   private matchEndDelay = 0;
@@ -252,6 +263,7 @@ export class SandboxEngine {
   }
 
   private initPools() {
+    this.flashes = Array.from({ length: 28 }, () => ({ active: false, x: 0, y: 0, color: '#fff', life: 0, maxLife: 0.12, scale: 1, rot: 0 }));
     this.particles = Array.from({ length: 520 }, () => ({
       active: false,
       x: 0,
@@ -639,7 +651,7 @@ export class SandboxEngine {
     }
     this.bossBattleStarted = true;
     this.simPaused = false;
-    sound.playKrushingBlow();
+    sound.playBreakerBlow();
     this.pausedFrameRendered = false;
     this.wakeLoop();
     this.emitHud();
@@ -754,16 +766,9 @@ export class SandboxEngine {
     preset:
       | 'duel'
       | 'clash'
-      | 'mk_clash'
-      | 'kombat_5v5'
-      | 'slasher_nightmare'
+      | 'legends_5v5'
+      | 'shadow_court'
       | 'nightmare_legion'
-      | 'dbz_clash'
-      | 'dbz_fusions'
-      | 'one_piece_clash'
-      | 'jjk_vs_csm'
-      | 'opm_clash'
-      | 'anime_allstars'
       | 'chaos'
       | 'ffa_brawl'
       | 'titan_raid'
@@ -782,150 +787,60 @@ export class SandboxEngine {
     const mid = (b.left + b.right) * 0.5;
     const xScale = Math.min(1, (b.right - b.left) / 980);
     const y = b.floorY - 90;
+    const line = (ids: ArchetypeId[], team: TeamId, side: 1 | -1, start = 150, gap = 80) => {
+      ids.forEach((id, i) => this.spawnFighter(id, team, mid - side * (start + i * gap) * xScale, y, side));
+    };
 
     if (preset === 'duel') {
-      this.spawnFighter('ronin', 'crimson', mid - 200 * xScale, y, 1);
-      this.spawnFighter('valkyrie', 'azure', mid + 200 * xScale, y, -1);
-    } else if (preset === 'mk_clash') {
-      this.spawnFighter('mk_scorpion', 'crimson', mid - 180 * xScale, y, 1);
-      this.spawnFighter('mk_liukang', 'crimson', mid - 270 * xScale, y, 1);
-      this.spawnFighter('mk_raiden', 'crimson', mid - 360 * xScale, y, 1);
-
-      this.spawnFighter('mk_subzero', 'azure', mid + 180 * xScale, y, -1);
-      this.spawnFighter('mk_kitana', 'azure', mid + 270 * xScale, y, -1);
-      this.spawnFighter('mk_shaokahn', 'azure', mid + 365 * xScale, y, -1);
-    } else if (preset === 'kombat_5v5') {
-      this.spawnFighter('mk_scorpion', 'crimson', mid - 135 * xScale, y, 1);
-      this.spawnFighter('mk_subzero', 'crimson', mid - 210 * xScale, y, 1);
-      this.spawnFighter('mk_kenshi', 'crimson', mid - 285 * xScale, y, 1);
-      this.spawnFighter('mk_johnnycage', 'crimson', mid - 360 * xScale, y, 1);
-      this.spawnFighter('mk_fujin', 'crimson', mid - 430 * xScale, y, 1);
-
-      this.spawnFighter('mk_shangtsung', 'azure', mid + 135 * xScale, y, -1);
-      this.spawnFighter('mk_noobsaibot', 'azure', mid + 210 * xScale, y, -1);
-      this.spawnFighter('mk_reptile', 'azure', mid + 285 * xScale, y, -1);
-      this.spawnFighter('mk_sindel', 'azure', mid + 360 * xScale, y, -1);
-      this.spawnFighter('mk_shinnok', 'azure', mid + 430 * xScale, y, -1);
-    } else if (preset === 'slasher_nightmare') {
-      this.spawnFighter('guest_jason', 'crimson', mid - 170 * xScale, y, 1);
-      this.spawnFighter('mk_scorpion_hellspawn', 'crimson', mid - 285 * xScale, y, 1);
-      this.spawnFighter('guest_freddy', 'amber', mid + 170 * xScale, y, -1);
-      this.spawnFighter('mk_noobsaibot', 'amber', mid + 285 * xScale, y, -1);
+      line(['ronin'], 'crimson', 1, 200);
+      line(['rime'], 'azure', -1, 200);
     } else if (preset === 'clash') {
-      this.spawnFighter('valkyrie', 'crimson', mid - 190 * xScale, y, 1);
-      this.spawnFighter('ronin', 'crimson', mid - 270 * xScale, y, 1);
-      this.spawnFighter('pyromancer', 'crimson', mid - 360 * xScale, y, 1);
-
-      this.spawnFighter('samurai', 'azure', mid + 190 * xScale, y, -1);
-      this.spawnFighter('frost_mage', 'azure', mid + 270 * xScale, y, -1);
-      this.spawnFighter('sniper', 'azure', mid + 360 * xScale, y, -1);
+      line(['valkyrie', 'ronin', 'pyromancer'], 'crimson', 1, 190, 85);
+      line(['zephyra', 'frost_mage', 'sniper'], 'azure', -1, 190, 85);
+    } else if (preset === 'legends_5v5') {
+      line(['umbra', 'harrow', 'rime', 'monk', 'zephyra'], 'crimson', 1, 135, 75);
+      line(['vharos', 'seren', 'reaper', 'vampire', 'executioner'], 'azure', -1, 135, 75);
+    } else if (preset === 'shadow_court') {
+      line(['umbra', 'harrow', 'rime'], 'crimson', 1, 170, 90);
+      line(['vharos', 'seren', 'zephyra'], 'amber', -1, 170, 90);
     } else if (preset === 'chaos' || preset === 'ffa_brawl') {
       this.spawnFighter('barbarian', 'crimson', b.left + 130 * xScale, y, 1);
-      this.spawnFighter('alchemist', 'crimson', b.left + 210 * xScale, y, 1);
-
+      this.spawnFighter('engineer', 'crimson', b.left + 210 * xScale, y, 1);
       this.spawnFighter('paladin', 'azure', mid - 120 * xScale, y, 1);
       this.spawnFighter('sniper', 'azure', mid - 200 * xScale, y, 1);
-
       this.spawnFighter('vampire', 'emerald', mid + 120 * xScale, y, -1);
       this.spawnFighter('druid', 'emerald', mid + 200 * xScale, y, -1);
-
       this.spawnFighter('titan', 'amber', b.right - 130 * xScale, y, -1);
-      this.spawnFighter('storm_caller', 'amber', b.right - 210 * xScale, y, -1);
+      this.spawnFighter('shaman', 'amber', b.right - 210 * xScale, y, -1);
     } else if (preset === 'titan_raid') {
       const boss = this.spawnFighter('titan', 'amber', mid + 220 * xScale, y - 30, -1);
       boss.maxHp = 1950;
       boss.hp = 1950;
       boss.displayHp = 1950;
-      this.spawnFighter('paladin', 'crimson', mid - 160 * xScale, y, 1);
-      this.spawnFighter('ronin', 'crimson', mid - 240 * xScale, y, 1);
-      this.spawnFighter('monk', 'crimson', mid - 310 * xScale, y, 1);
-      this.spawnFighter('pyromancer', 'crimson', mid - 380 * xScale, y, 1);
+      line(['paladin', 'ronin', 'monk', 'pyromancer'], 'crimson', 1, 160, 74);
     } else if (preset === 'champion_uprising') {
-      this.spawnFighter('gladiator', 'crimson', mid - 150 * xScale, y, 1);
-      this.spawnFighter('assassin', 'crimson', mid - 225 * xScale, y, 1);
-      this.spawnFighter('monk', 'crimson', mid - 300 * xScale, y, 1);
-      this.spawnFighter('sniper', 'crimson', mid - 375 * xScale, y, 1);
-      this.spawnFighter('executioner', 'azure', mid + 210 * xScale, y, -1);
+      line(['valkyrie', 'umbra', 'monk', 'sniper'], 'crimson', 1, 150, 75);
+      const boss = this.spawnFighter('vharos', 'azure', mid + 220 * xScale, y - 20, -1);
+      boss.maxHp = Math.round(boss.maxHp * 1.6);
+      boss.hp = boss.maxHp;
+      boss.displayHp = boss.maxHp;
     } else if (preset === 'monster_horde') {
-      this.spawnFighter('paladin', 'azure', mid - 160 * xScale, y, 1);
-      this.spawnFighter('samurai', 'azure', mid - 250 * xScale, y, 1);
-      this.spawnFighter('frost_mage', 'azure', mid - 340 * xScale, y, 1);
-
-      this.spawnFighter('orc_brute', 'emerald', mid + 140 * xScale, y, -1);
-      this.spawnFighter('werewolf', 'emerald', mid + 220 * xScale, y, -1);
-      this.spawnFighter('gargoyle', 'emerald', mid + 300 * xScale, y, -1);
-      this.spawnFighter('harpy', 'emerald', mid + 375 * xScale, y, -1);
+      line(['paladin', 'warden', 'frost_mage'], 'azure', 1, 160, 90);
+      line(['minotaur', 'werewolf', 'gargoyle', 'magma_elemental'], 'emerald', -1, 140, 80);
     } else if (preset === 'boss_monsters') {
       this.spawnFighter('hydra', 'emerald', mid - 260 * xScale, y - 20, 1);
-      this.spawnFighter('frost_yeti', 'azure', mid - 140 * xScale, y - 10, 1);
+      this.spawnFighter('lich_dragon', 'azure', mid - 140 * xScale, y - 10, 1);
       this.spawnFighter('abyss_demon', 'crimson', mid + 150 * xScale, y - 10, -1);
-      this.spawnFighter('elder_golem', 'amber', mid + 270 * xScale, y - 20, -1);
+      this.spawnFighter('void_behemoth', 'amber', mid + 270 * xScale, y - 20, -1);
     } else if (preset === 'nightmare_legion') {
-      this.spawnFighter('nm_pale_butcher', 'crimson', mid - 135 * xScale, y, 1);
-      this.spawnFighter('nm_hollow_king', 'crimson', mid - 215 * xScale, y, 1);
-      this.spawnFighter('nm_crawl_mother', 'crimson', mid - 295 * xScale, y, 1);
-      this.spawnFighter('nm_blood_countess', 'crimson', mid - 375 * xScale, y, 1);
-      this.spawnFighter('nm_dread_leviathan', 'crimson', mid - 455 * xScale, y - 20, 1);
-
-      this.spawnFighter('paladin', 'azure', mid + 135 * xScale, y, -1);
-      this.spawnFighter('mk_raiden', 'azure', mid + 215 * xScale, y, -1);
-      this.spawnFighter('mk_scorpion', 'azure', mid + 295 * xScale, y, -1);
-      this.spawnFighter('valkyrie', 'azure', mid + 375 * xScale, y, -1);
-      this.spawnFighter('titan', 'azure', mid + 455 * xScale, y - 20, -1);
-    } else if (preset === 'dbz_clash') {
-      this.spawnFighter('dbz_goku', 'crimson', mid - 135 * xScale, y, 1);
-      this.spawnFighter('dbz_vegeta', 'crimson', mid - 215 * xScale, y, 1);
-      this.spawnFighter('dbz_gohan', 'crimson', mid - 295 * xScale, y, 1);
-      this.spawnFighter('dbz_piccolo', 'crimson', mid - 375 * xScale, y, 1);
-      this.spawnFighter('dbz_trunks', 'crimson', mid - 450 * xScale, y, 1);
-
-      this.spawnFighter('dbz_frieza', 'azure', mid + 140 * xScale, y, -1);
-      this.spawnFighter('dbz_cell', 'azure', mid + 230 * xScale, y, -1);
-      this.spawnFighter('dbz_buu', 'azure', mid + 325 * xScale, y, -1);
-      this.spawnFighter('dbz_broly', 'azure', mid + 430 * xScale, y - 15, -1);
-    } else if (preset === 'dbz_fusions') {
-      this.spawnFighter('dbz_vegito', 'crimson', mid - 165 * xScale, y, 1);
-      this.spawnFighter('dbz_gotenks', 'crimson', mid - 295 * xScale, y, 1);
-
-      this.spawnFighter('dbz_gogeta', 'azure', mid + 165 * xScale, y, -1);
-      this.spawnFighter('dbz_broly', 'azure', mid + 305 * xScale, y - 15, -1);
-    } else if (preset === 'one_piece_clash') {
-      this.spawnFighter('op_luffy', 'crimson', mid - 155 * xScale, y, 1);
-      this.spawnFighter('op_zoro', 'crimson', mid - 255 * xScale, y, 1);
-      this.spawnFighter('op_sanji', 'crimson', mid - 350 * xScale, y, 1);
-
-      this.spawnFighter('op_kaido', 'azure', mid + 240 * xScale, y - 20, -1);
-    } else if (preset === 'jjk_vs_csm') {
-      this.spawnFighter('jjk_gojo', 'azure', mid - 140 * xScale, y, 1);
-      this.spawnFighter('jjk_yuji', 'azure', mid - 230 * xScale, y, 1);
-      this.spawnFighter('jjk_megumi', 'azure', mid - 315 * xScale, y, 1);
-      this.spawnFighter('jjk_sukuna', 'azure', mid - 405 * xScale, y, 1);
-
-      this.spawnFighter('csm_denji', 'crimson', mid + 140 * xScale, y, -1);
-      this.spawnFighter('csm_power', 'crimson', mid + 230 * xScale, y, -1);
-      this.spawnFighter('csm_aki', 'crimson', mid + 315 * xScale, y, -1);
-      this.spawnFighter('csm_makima', 'crimson', mid + 405 * xScale, y, -1);
-    } else if (preset === 'opm_clash') {
-      this.spawnFighter('opm_saitama', 'crimson', mid - 160 * xScale, y, 1);
-      this.spawnFighter('opm_genos', 'crimson', mid - 265 * xScale, y, 1);
-
-      this.spawnFighter('opm_garou', 'azure', mid + 160 * xScale, y, -1);
-      this.spawnFighter('opm_tatsumaki', 'azure', mid + 265 * xScale, y - 18, -1);
-    } else if (preset === 'anime_allstars') {
-      this.spawnFighter('op_luffy', 'crimson', mid - 145 * xScale, y, 1);
-      this.spawnFighter('csm_denji', 'crimson', mid - 235 * xScale, y, 1);
-      this.spawnFighter('jjk_gojo', 'crimson', mid - 325 * xScale, y, 1);
-      this.spawnFighter('opm_saitama', 'crimson', mid - 415 * xScale, y, 1);
-
-      this.spawnFighter('jjk_sukuna', 'azure', mid + 145 * xScale, y, -1);
-      this.spawnFighter('opm_garou', 'azure', mid + 235 * xScale, y, -1);
-      this.spawnFighter('csm_makima', 'azure', mid + 325 * xScale, y, -1);
-      this.spawnFighter('op_kaido', 'azure', mid + 425 * xScale, y - 16, -1);
+      line(['nm_weeping_bride', 'nm_flesh_weaver', 'nm_clockwork_fiend', 'nm_hungry_maw'], 'crimson', 1, 140, 85);
+      line(['paladin', 'monk', 'harrow', 'valkyrie'], 'azure', -1, 140, 85);
     }
     this.emitHud();
   }
 
   public clearArena() {
+    this.pendingStrikes = [];
     this.fighters = [];
     this.projectiles = [];
     this.hazards = [];
@@ -1054,9 +969,8 @@ export class SandboxEngine {
     f.squashY = 0.82;
 
     const s = ARCHETYPES[f.archetypeId].scale * getFighterScaleMultiplier(f);
-    const isDbz = !!ARCHETYPES[f.archetypeId].isDbz;
-    if (isDbz) sound.playKiCharge();
-    sound.playKrushingBlow();
+    sound.playPowerCharge();
+    sound.playBreakerBlow();
     this.trauma = Math.min(1, this.trauma + 0.24);
     this.spawnBloom(f.x, f.y - 22 * s, 185, nextEvo.auraColor, 0.48, 0.98);
     this.spawnPillarBurst(f.x, 76 * s, nextEvo.auraColor, 0.56);
@@ -1239,6 +1153,17 @@ export class SandboxEngine {
     // Always update ambient embers & camera trauma decay
     this.titleTourTime += realDt;
     this.trauma = Math.max(0, this.trauma - realDt * 2.1);
+    this.cinematicTimer = Math.max(0, this.cinematicTimer - realDt);
+    this.slowmoTimer = Math.max(0, this.slowmoTimer - realDt);
+    if (this.finisherBanner) {
+      this.finisherBanner.life += realDt;
+      if (this.finisherBanner.life >= this.finisherBanner.maxLife) this.finisherBanner = null;
+    }
+    for (const fl of this.flashes) {
+      if (!fl.active) continue;
+      fl.life += realDt;
+      if (fl.life >= fl.maxLife) fl.active = false;
+    }
 
     const s = this.getViewScale();
     const worldW = this.width / s;
@@ -1287,11 +1212,30 @@ export class SandboxEngine {
       return;
     }
 
-    const simDt = Math.min(0.05, realDt * this.timeScale * 0.94);
+    const simDt = Math.min(0.05, realDt * this.timeScale * 0.94 * (this.slowmoTimer > 0 ? 0.36 : 1));
     const bounds = this.getBounds();
 
     // Update grabbed fighter tether
     this.updateGrabbedOnly(simDt);
+
+    // Multi-hit combo follow-ups
+    if (this.pendingStrikes.length > 0) {
+      const keep: typeof this.pendingStrikes = [];
+      for (const ps of this.pendingStrikes) {
+        ps.delay -= simDt;
+        if (ps.delay > 0) {
+          keep.push(ps);
+          continue;
+        }
+        const atk = this.fighters.find((o) => o.id === ps.attackerId);
+        const tgt = this.fighters.find((o) => o.id === ps.targetId);
+        if (atk && tgt && atk.action !== 'dead' && tgt.action !== 'dead' && atk.action !== 'ragdoll' && Math.abs(tgt.x - atk.x) <= ps.range) {
+          this.spawnSlashArc(tgt.x - atk.facing * 10, tgt.y - 20, 40, ps.color, atk.facing, 'flurry');
+          this.applyHitWithEffects(atk, tgt, ps.damage, ps.kbX, ps.kbY, ps.rag, atk.x, false, ps.color);
+        }
+      }
+      this.pendingStrikes = keep;
+    }
 
     // Step Fighters
     for (let i = 0; i < this.fighters.length; i++) {
@@ -1530,6 +1474,36 @@ export class SandboxEngine {
       return;
     }
 
+    // Counter stance, breathing cycle and rewind history (Seren's Rewind reads the oldest snapshot)
+    f.breathPhase += dt * (f.action === 'idle' ? 2.4 : 4.2);
+    if (f.counterTimer > 0) {
+      f.counterTimer = Math.max(0, f.counterTimer - dt);
+      if (f.counterTimer > 0 && Math.random() < dt * 14) {
+        this.spawnParticle(f.x + f.facing * 18, f.y - 26 + (Math.random() - 0.5) * 30, 0, -30, ARCHETYPES[f.archetypeId].auraColor, 2.4, 0.3, 'spark', 0);
+      }
+    }
+    f.lastCounterHitTimer = Math.max(0, f.lastCounterHitTimer - dt);
+    f.rewindTimer += dt;
+    if (f.rewindTimer >= 0.1) {
+      f.rewindTimer = 0;
+      f.rewindSnapshots.push({ x: f.x, y: f.y, hp: f.hp });
+      if (f.rewindSnapshots.length > 16) f.rewindSnapshots.shift();
+    }
+    // Landing dust + squash when touching down from a real fall
+    f.landingDustTimer = Math.max(0, f.landingDustTimer - dt);
+    if (f.grounded && !f.wasGrounded && f.landingDustTimer <= 0 && f.action !== 'ragdoll') {
+      const b = this.getBounds();
+      this.spawnGroundDust(f.x, b.floorY, 0, 8, '#d6d3d1');
+      f.squashX = Math.max(f.squashX, 1.14);
+      f.squashY = Math.min(f.squashY, 0.86);
+      f.landingDustTimer = 0.25;
+    }
+    // Dash dust while sprinting / evading on the ground
+    if (f.grounded && Math.abs(f.vx) > 330 && Math.random() < dt * 16) {
+      this.spawnGroundDust(f.x, this.getBounds().floorY, -Math.sign(f.vx), 2, '#cbd5e1');
+    }
+    f.wasGrounded = f.grounded;
+
     if (f.basicCooldownTimer > 0) {
       const hasteMult = (f.statusEffects?.haste ?? 0) > 0 ? 1.45 : (f.statusEffects?.frostbite ?? 0) > 0 ? 0.65 : 1.0;
       f.basicCooldownTimer = Math.max(0, f.basicCooldownTimer - dt * hasteMult);
@@ -1686,24 +1660,20 @@ export class SandboxEngine {
     // Unique Archetype Low-HP Injury Emissions (Sparks, Embers, Frost, Acid, Smoke, Blood)
     const hpRatio = f.hp / f.maxHp;
     if (hpRatio < 0.45) {
-      if (f.archetypeId === 'sniper' || f.archetypeId === 'engineer' || f.archetypeId === 'mk_kano') {
+      if (f.archetypeId === 'sniper' || f.archetypeId === 'engineer') {
         if (Math.random() < dt * 6) {
           this.spawnParticle(f.x + (Math.random() - 0.5) * 12, f.y - 18, (Math.random() - 0.5) * 80, -50, '#ef4444', 2.4, 0.25, 'spark');
         }
         if (hpRatio < 0.28 && Math.random() < dt * 5) {
           this.spawnParticle(f.x, f.y - 24, (Math.random() - 0.5) * 20, -45, 'rgba(100,116,139,0.5)', 4.5, 0.45, 'smoke');
         }
-      } else if (f.archetypeId === 'pyromancer' || f.archetypeId === 'titan' || f.archetypeId === 'magma_elemental' || f.archetypeId === 'mk_scorpion_hellspawn') {
+      } else if (f.archetypeId === 'pyromancer' || f.archetypeId === 'titan' || f.archetypeId === 'magma_elemental') {
         if (Math.random() < dt * 6) {
           this.spawnParticle(f.x + (Math.random() - 0.5) * 14, f.y - 16, (Math.random() - 0.5) * 40, -55, '#fb923c', 2.8, 0.35, 'ember');
         }
-      } else if (f.archetypeId === 'frost_mage' || f.archetypeId === 'frost_yeti' || f.archetypeId === 'mk_subzero') {
+      } else if (f.archetypeId === 'frost_mage') {
         if (Math.random() < dt * 5) {
           this.spawnParticle(f.x + (Math.random() - 0.5) * 14, f.y - 16, (Math.random() - 0.5) * 50, 20, '#bae6fd', 2.6, 0.35, 'shard');
-        }
-      } else if (f.archetypeId === 'mk_reptile') {
-        if (Math.random() < dt * 5) {
-          this.spawnParticle(f.x + (Math.random() - 0.5) * 12, f.y - 14, (Math.random() - 0.5) * 30, 15, '#4ade80', 2.5, 0.45, 'ember');
         }
       } else if (this.goreEnabled && Math.random() < dt * 4.5) {
         this.spawnParticle(
@@ -1761,11 +1731,14 @@ export class SandboxEngine {
     // Record additive weapon swing trail ribbon during active swings
     if (f.action === 'basic_active' || f.action === 'special_active') {
       const hand = f.nodes[NODE_HAND_R] ?? f.nodes[NODE_HEAD];
-      const spColor = f.activeSpecialIndex >= 0 ? effectiveSpecials[f.activeSpecialIndex]?.accentColor ?? evoGlow : evoGlow;
+      const baseTrail = activeEvo?.auraColor ?? def.auraColor ?? evoGlow;
+      const spColor = f.activeSpecialIndex >= 0 ? effectiveSpecials[f.activeSpecialIndex]?.accentColor ?? baseTrail : baseTrail;
       f.weaponTrail.push({ x: hand.x + f.facing * 10 * effScale, y: hand.y - 6 * effScale, color: spColor });
-      if (f.weaponTrail.length > 7) f.weaponTrail.shift();
+      if (f.weaponTrail.length > 11) f.weaponTrail.shift();
     } else if (f.weaponTrail.length > 0) {
-      f.weaponTrail.length = 0;
+      // Let the ribbon shrink away over a few frames instead of popping out
+      f.weaponTrail.shift();
+      if (f.weaponTrail.length > 0) f.weaponTrail.shift();
     }
 
     const isSleep = (f.statusEffects?.sleep ?? 0) > 0;
@@ -1808,7 +1781,7 @@ export class SandboxEngine {
         f.action = 'idle';
       }
       f.isFlying = false;
-      this.krushingActiveIds.delete(f.id);
+      this.breakerActiveIds.delete(f.id);
       return;
     }
 
@@ -1935,7 +1908,7 @@ export class SandboxEngine {
       const sp = effectiveSpecials[f.activeSpecialIndex];
       if (!sp) {
         f.action = 'idle';
-        this.krushingActiveIds.delete(f.id);
+        this.breakerActiveIds.delete(f.id);
         return;
       }
       // Subtle windup charge particles
@@ -1967,7 +1940,7 @@ export class SandboxEngine {
       const sp = effectiveSpecials[f.activeSpecialIndex];
       if (!sp) {
         f.action = 'idle';
-        this.krushingActiveIds.delete(f.id);
+        this.breakerActiveIds.delete(f.id);
         this.specialChargeBoost.delete(f.id);
         return;
       }
@@ -1979,7 +1952,7 @@ export class SandboxEngine {
         f.specialCooldowns[f.activeSpecialIndex] = sp.cooldown;
         f.specialGlobalCooldown = 2.6 + Math.random() * 1.1;
         f.activeSpecialIndex = -1;
-        this.krushingActiveIds.delete(f.id);
+        this.breakerActiveIds.delete(f.id);
         this.specialChargeBoost.delete(f.id);
       }
       return;
@@ -2041,7 +2014,7 @@ export class SandboxEngine {
       f.action = 'idle';
     }
 
-    // Bounded flight steering for DBZ warriors & natural flyers
+    // Bounded flight steering for aerial fighters & natural flyers
     if (def.canFly && cmd.wantFly && f.flightEnergy > 14 && f.rootTimer <= 0) {
       if (!f.isFlying) {
         f.isFlying = true;
@@ -2064,43 +2037,7 @@ export class SandboxEngine {
       f.isFlying = false;
     }
 
-    // Active Ki / Aura Charging (strictly Dragon Ball fighters)
-    if (def.isDbz && cmd.wantCharge && f.rootTimer <= 0) {
-      const wasCharging = f.action === 'charge';
-      f.action = 'charge';
-      f.vx *= 0.65;
-      f.chargePower = Math.min(100, f.chargePower + 46 * dt);
-      f.superMeter = Math.min(100, f.superMeter + 22 * dt);
-      if (def.canFly) {
-        f.flightEnergy = Math.min(100, f.flightEnergy + 28 * dt);
-      }
-      f.specialGlobalCooldown = Math.max(0, f.specialGlobalCooldown - 0.65 * dt);
-      for (let k = 0; k < f.specialCooldowns.length; k++) {
-        if (f.specialCooldowns[k] > 0) {
-          f.specialCooldowns[k] = Math.max(0, f.specialCooldowns[k] - 0.6 * dt);
-        }
-      }
-      if (!wasCharging) {
-        sound.playKiCharge();
-        this.spawnRing(f.x, f.y - 16 * effScale, 52, evoGlow, 0.28, 3);
-      }
-      if (Math.random() < dt * 24) {
-        this.spawnParticle(
-          f.x + (Math.random() - 0.5) * 34 * effScale,
-          f.y + 10 * effScale,
-          (Math.random() - 0.5) * 28,
-          -100 - Math.random() * 85,
-          evoGlow,
-          3.4,
-          0.34,
-          'ember'
-        );
-      }
-      if (Math.random() < dt * 5) {
-        this.spawnRing(f.x, f.y + 12 * effScale, 46 * effScale, evoGlow, 0.24, 2.5);
-      }
-      return;
-    } else if (f.action === 'charge') {
+    if (f.action === 'charge') {
       f.action = 'idle';
     }
 
@@ -2129,7 +2066,7 @@ export class SandboxEngine {
         (f.slowTimer > 0 || (f.statusEffects?.frostbite ?? 0) > 0 || (f.statusEffects?.shadow_bind ?? 0) > 0 ? 0.55 : 1.0) *
         ((f.statusEffects?.cripple ?? 0) > 0 ? 0.5 : 1.0);
       const hasteMult = (f.statusEffects?.haste ?? 0) > 0 ? 1.35 : 1.0;
-      const limpMult = f.hp / f.maxHp < 0.25 && f.archetypeId !== 'berserker' && f.archetypeId !== 'barbarian' && f.archetypeId !== 'guest_jason' ? 0.84 : 1.0;
+      const limpMult = f.hp / f.maxHp < 0.25 && f.archetypeId !== 'barbarian' ? 0.84 : 1.0;
       const speedMult = (cmd.wantRetreat || f.fearTimer > 0 ? 1.12 : 1.0) * slowMult * hasteMult * limpMult * getFighterSpeedMultiplier(f);
       f.vx = cmd.moveDir * def.moveSpeed * speedMult;
       const wasRetreat = f.action === 'retreat';
@@ -2161,6 +2098,7 @@ export class SandboxEngine {
     const effective = getFighterEffectiveSpecials(f);
     const sp = effective[index];
     if (!sp) return;
+    if (sp.isUltimate && f.superMeter < 100) return;
     while (f.specialCooldowns.length < effective.length) {
       f.specialCooldowns.push(0);
     }
@@ -2173,40 +2111,40 @@ export class SandboxEngine {
     f.squashX = 1.16;
     f.squashY = 0.84;
 
-    if (def.isDbz && f.chargePower > 8) {
-      const boost = 1 + (f.chargePower / 100) * 0.38;
-      this.specialChargeBoost.set(f.id, boost);
-      if (f.chargePower >= 65) {
-        this.spawnBloom(f.x, f.y - 22 * effScale, 120, def.glowColor, 0.28, 0.85);
-        this.spawnFloater(f.x, f.y - 112 * effScale, 'OVERCHARGED!', def.glowColor, 1.12);
-      }
-      f.chargePower = 0;
-    } else {
-      f.chargePower = 0;
-      this.specialChargeBoost.delete(f.id);
-    }
+    f.chargePower = 0;
+    this.specialChargeBoost.delete(f.id);
 
-    if (f.superMeter >= 100 && sp.damage >= 18) {
+    if (sp.isUltimate) {
+      // Ultimates consume the full super meter, armour-pierce (breaker hits) and freeze the arena for a beat
       f.superMeter = 0;
-      this.krushingActiveIds.add(f.id);
-      sound.playKrushingBlow();
-      this.spawnBloom(f.x, f.y - 24 * effScale, 135, '#fbbf24', 0.32, 0.9);
-      this.spawnFloater(f.x, f.y - 98 * effScale, 'KRUSHING BLOW!', '#fbbf24', 1.25);
-      if (Math.random() < 0.72) this.speakLine(f, 'taunt', true);
+      this.breakerActiveIds.add(f.id);
+      f.invulnTimer = Math.max(f.invulnTimer, sp.windupTime + 0.15);
+      this.cinematicTimer = 0.75;
+      this.cinematicMaxTimer = 0.75;
+      this.cinematicColor = def.auraColor;
+      this.cinematicFocusX = f.x;
+      this.cinematicFocusY = f.y - 30 * effScale;
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.16);
+      this.trauma = Math.min(1, this.trauma + 0.35);
+      sound.playBreakerBlow();
+      this.spawnBloom(f.x, f.y - 24 * effScale, 220, def.auraColor, 0.6, 1);
+      this.spawnPillarBurst(f.x, 90 * effScale, def.auraColor, 0.7);
+      this.spawnStarburst(f.x, f.y - 24 * effScale, 160, def.auraColor, 16, 0.4);
+      this.spawnRing(f.x, f.y - 20, 150, def.auraColor, 0.5, 6);
+      this.spawnBurst(f.x, f.y - 20, def.auraColor, 24, 340, 'ember');
+      this.spawnFloater(f.x, f.y - 112 * effScale, `ULTIMATE · ${sp.name}`, def.auraColor, 1.35);
+      if (Math.random() < 0.8) this.speakLine(f, 'taunt', true);
     } else {
-      this.krushingActiveIds.delete(f.id);
+      this.breakerActiveIds.delete(f.id);
+      this.spawnFloater(f.x, f.y - 78 * effScale, sp.name, sp.accentColor, 0.95);
     }
 
     if (def.isMonster && Math.random() < 0.65) {
       sound.playMonsterRoar(def.tier !== 'basic');
-    } else if (def.isDbz) {
-      sound.playKiCharge();
-      this.spawnBurst(f.x, f.y - 18, sp.accentColor, 10, 170, 'spark');
     }
-    if (sp.style !== 'mk_spear_pull') {
-      this.spawnFloater(f.x, f.y - 78 * effScale, sp.name, sp.accentColor, 0.95);
-    }
-    this.spawnRing(f.x, f.y - 16, 38, sp.accentColor, 0.24, 2.5);
+    // Per-fighter aura identity flares on every special windup
+    this.spawnRing(f.x, f.y - 16, 38, def.auraColor, 0.24, 2.5);
+    this.spawnBurst(f.x, f.y - 22 * effScale, def.auraColor, 6, 120, 'ember');
   }
 
   private executeBasicStrike(f: Fighter) {
@@ -2222,8 +2160,18 @@ export class SandboxEngine {
       return;
     }
 
-    // Ranged basic attacks
-    if (def.rangedBasicKind) {
+    // Step-specific motion: lunges carry the attacker into the swing
+    if (stepDef.lungeVx) f.vx += f.facing * stepDef.lungeVx;
+    if (stepDef.lungeVy) {
+      f.vy += stepDef.lungeVy;
+      if (stepDef.lungeVy < -60) f.grounded = false;
+    }
+    const stepColor = getActiveEvolutionDef(f.archetypeId, f.evolutionStage)?.auraColor ?? def.auraColor;
+    const isLastStep = comboIdx === def.basicCombo.length - 1;
+
+    // Ranged basic attacks: casters fire on shot/burst steps, or whenever the foe is out of melee reach
+    const isShotStep = stepDef.animStyle === 'shot' || stepDef.animStyle === 'burst';
+    if (def.rangedBasicKind && (isShotStep || !target || Math.abs(target.x - f.x) > 120)) {
       const tx = target ? target.x : f.x + f.facing * 360;
       const ty = target ? target.y - 16 : f.y - 20;
       const angle = Math.atan2(ty - (f.y - 20), tx - f.x);
@@ -2256,24 +2204,23 @@ export class SandboxEngine {
         feather_dart: 720,
         razor_glaive: 660,
         spirit_slash: 700,
-        gum_fist: 840,
-        sword_slash_arc: 740,
-        fire_kick: 700,
-        baku_blast: 640,
-        chainsaw_disc: 680,
-        blood_spear: 760,
-        control_spear: 820,
-        cursing_fox: 720,
-        shockwave_fist: 860,
-        incinerate_bolt: 760,
-        psychic_debris: 620,
-        cosmic_gamma: 720,
-        hollow_purple: 640,
-        dismantle_slash: 880,
-        black_flash_orb: 780,
-        nue_bolt: 760,
       };
       const spd = speedMap[def.rangedBasicKind] ?? 540;
+      const shots = Math.max(1, stepDef.projCount ?? 1);
+      const spread = stepDef.projSpread ?? 0.14;
+      for (let k = 1; k < shots; k++) {
+        const a2 = angle + (k - (shots - 1) / 2) * spread + (k <= (shots - 1) / 2 ? -spread * 0.5 : 0);
+        this.spawnProjectile(f, f.x + f.facing * 24, f.y - 22, Math.cos(a2) * spd, Math.sin(a2) * spd, 6, Math.max(1, Math.round(strikeDamage * 0.7)), stepDef.knockbackX || def.basicKnockback, stepDef.knockbackY ?? -100, stepDef.ragdollForce ?? 0.05, stepColor, def.rangedBasicKind, !!stepDef.homing, !!stepDef.piercing, { status: stepDef.status, statusDuration: stepDef.statusDuration });
+      }
+      this.spawnImpactFlash(f.x + f.facing * 26, f.y - 22, stepColor, 0.5);
+      if (stepDef.aoeRadius && target && Math.abs(target.x - f.x) < stepDef.aoeRadius + 40) {
+        this.spawnRing(f.x, f.y - 18, stepDef.aoeRadius, stepColor, 0.3, 3.5);
+        for (const other of this.fighters) {
+          if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && Math.hypot(other.x - f.x, other.y - f.y) <= stepDef.aoeRadius) {
+            this.applyHitWithEffects(f, other, Math.round(strikeDamage * 0.6), stepDef.knockbackX, stepDef.knockbackY, stepDef.ragdollForce, f.x, false, stepColor, stepDef.status, stepDef.statusDuration);
+          }
+        }
+      }
       const lobbed =
         def.rangedBasicKind === 'acid_flask' ||
         def.rangedBasicKind === 'sand_grenade' ||
@@ -2293,12 +2240,12 @@ export class SandboxEngine {
         stepDef.ragdollForce ?? 0.05,
         def.glowColor,
         def.rangedBasicKind,
-        def.rangedBasicKind === 'soul_wisp',
-        def.rangedBasicKind === 'rifle_round' || def.rangedBasicKind === 'spirit_slash',
+        def.rangedBasicKind === 'soul_wisp' || !!stepDef.homing,
+        def.rangedBasicKind === 'rifle_round' || def.rangedBasicKind === 'spirit_slash' || !!stepDef.piercing,
         {
           gravity: lobbed ? 580 : def.rangedBasicKind === 'arrow' || def.rangedBasicKind === 'pebble' ? 140 : 0,
           applySlow: f.archetypeId === 'frost_mage',
-          applyPoison: f.archetypeId === 'alchemist',
+          applyPoison: false,
           status: stepDef.status,
           statusDuration: stepDef.statusDuration,
         }
@@ -2309,8 +2256,9 @@ export class SandboxEngine {
     }
 
     // Melee basic combo strike + Weapon Clash check!
-    const effRange = def.basicRange + (stepDef.rangeBonus ?? 0);
+    const effRange = (def.rangedBasicKind ? Math.min(def.basicRange, 105) : def.basicRange) + (stepDef.rangeBonus ?? 0);
     let hitLanded = false;
+    const hitCount = Math.max(1, stepDef.hitCount ?? 1);
     for (let i = 0; i < this.fighters.length; i++) {
       const other = this.fighters[i];
       if (!isHostile(f, other, this.ffaMode) || other.action === 'dead') continue;
@@ -2346,10 +2294,11 @@ export class SandboxEngine {
 
         const strikeEvo = getActiveEvolutionDef(f.archetypeId, f.evolutionStage);
         const strikeColor = strikeEvo?.auraColor ?? def.glowColor;
+        const perHit = hitCount > 1 ? Math.max(1, Math.round((strikeDamage * 1.15) / hitCount)) : strikeDamage;
         const res = this.applyHitWithEffects(
           f,
           other,
-          strikeDamage,
+          perHit,
           stepDef.knockbackX || def.basicKnockback,
           stepDef.knockbackY ?? -130,
           stepDef.ragdollForce ?? 0.1,
@@ -2361,10 +2310,40 @@ export class SandboxEngine {
         );
         if (res.finalDamage > 0 && !res.parried) {
           hitLanded = true;
+          // Multi-hit steps queue their follow-up hits a few frames apart
+          for (let k = 1; k < hitCount; k++) {
+            this.pendingStrikes.push({ attackerId: f.id, targetId: other.id, delay: k * 0.075, damage: perHit, kbX: (stepDef.knockbackX || def.basicKnockback) * 0.5, kbY: (stepDef.knockbackY ?? -130) * 0.4, rag: 0.05, color: strikeColor, range: effRange * 1.4 });
+          }
+          if (stepDef.lifestealRatio) {
+            const heal = Math.max(1, Math.round(res.finalDamage * stepDef.lifestealRatio));
+            f.hp = Math.min(f.maxHp, f.hp + heal);
+            this.spawnFloater(f.x, f.y - 60, `+${heal}`, '#f43f5e', 0.8);
+          }
+          if (stepDef.pullX) applyImpulseToFighter(other, Math.sign(f.x - other.x) * Math.abs(stepDef.pullX) * 1.4, -60, 0);
+          if (isLastStep) {
+            this.spawnRing(other.x, other.y - 20, 54, stepColor, 0.26, 3.5);
+            this.spawnStarburst(other.x, other.y - 20, 70, stepColor, 8, 0.2);
+          }
           if (f.evolutionStage > 0 && strikeEvo) {
             this.spawnRing(other.x, other.y - 18, 28 + f.evolutionStage * 12, strikeEvo.auraColor, 0.22, 2 + f.evolutionStage * 0.6);
             this.spawnBurst(other.x, other.y - 18, strikeEvo.auraColor, 4 + f.evolutionStage * 3, 210, 'spark');
           }
+        }
+      }
+    }
+
+    // Area steps (slams, bursts) also catch anyone else near the impact point
+    if (stepDef.aoeRadius) {
+      const ix = f.x + f.facing * Math.min(effRange, 60);
+      const floor = this.getBounds().floorY;
+      this.spawnRing(ix, floor - 6, stepDef.aoeRadius, stepColor, 0.3, 4);
+      this.spawnGroundDust(ix, floor, 0, 8, '#d6d3d1');
+      for (const other of this.fighters) {
+        if (!isHostile(f, other, this.ffaMode) || other.action === 'dead') continue;
+        const dx = other.x - f.x;
+        if (Math.abs(dx) <= effRange && Math.sign(dx || f.facing) === f.facing) continue; // already struck directly
+        if (Math.hypot(other.x - ix, other.y - f.y) <= stepDef.aoeRadius) {
+          this.applyHitWithEffects(f, other, Math.round(strikeDamage * 0.55), stepDef.knockbackX || def.basicKnockback, stepDef.knockbackY ?? -130, stepDef.ragdollForce ?? 0.1, ix, false, stepColor, stepDef.status, stepDef.statusDuration);
         }
       }
     }
@@ -2382,6 +2361,11 @@ export class SandboxEngine {
     const target = findNearestEnemy(f, this.fighters, this.ffaMode);
     const dir = target ? (target.x >= f.x ? 1 : -1) : f.facing;
     f.facing = dir;
+
+    if (getChoreography(sp.style)) {
+      this.startChoreography(f, sp);
+      return;
+    }
 
     switch (sp.style) {
       case 'dash_slash': {
@@ -2637,15 +2621,6 @@ export class SandboxEngine {
         }
         break;
       }
-      case 'shuriken_fan': {
-        sound.playSlash(false);
-        const base = target ? Math.atan2(target.y - 18 - (f.y - 20), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        [-0.32, -0.16, 0, 0.16, 0.32].forEach((offset) => {
-          const a = base + offset;
-          this.spawnProjectile(f, f.x + dir * 18, f.y - 20, Math.cos(a) * 650, Math.sin(a) * 650, 9, sp.damage, sp.knockbackX, sp.knockbackY, 0, sp.accentColor, 'shuriken', false, false);
-        });
-        break;
-      }
       case 'chain_hook': {
         sound.playSlash(true);
         const angle = target ? Math.atan2(target.y - 16 - (f.y - 20), target.x - f.x) : dir === 1 ? 0 : Math.PI;
@@ -2674,13 +2649,6 @@ export class SandboxEngine {
           triggered: false,
           hitIds: new Set(),
         });
-        break;
-      }
-      case 'execution_dive': {
-        sound.playSlash(true);
-        f.vy = -460;
-        f.vx = dir * 320;
-        f.grounded = false;
         break;
       }
       case 'lightning_palm': {
@@ -2837,15 +2805,12 @@ export class SandboxEngine {
         this.spawnProjectile(f, f.x + dir * 24, f.y - 20, Math.cos(angle) * 580, Math.sin(angle) * 580, 22, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, sp.accentColor, 'boomerang_scythe', false, true);
         break;
       }
-      case 'pitchfork_lunge':
       case 'blood_frenzy': {
         sound.playSlash(true);
         this.spawnAfterimage(f, sp.accentColor);
         f.vx = dir * (sp.style === 'blood_frenzy' ? 760 : 540);
         this.spawnSlashArc(f.x + dir * 28, f.y - 18, 56, sp.accentColor, dir);
-        if (sp.style === 'pitchfork_lunge') {
-          this.spawnBurst(f.x + dir * 16, f.y - 12, '#eab308', 8, 160, 'shard');
-        } else {
+        {
           this.spawnBloom(f.x, f.y - 18, 95, '#ef4444', 0.25, 0.8);
           this.spawnBurst(f.x, f.y - 18, '#fb7185', 14, 210, 'ember');
         }
@@ -2864,38 +2829,6 @@ export class SandboxEngine {
             this.applyHitWithEffects(f, other, sp.damage || 8, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, false, sp.accentColor);
           }
         }
-        break;
-      }
-      case 'pocket_sand':
-      case 'smoke_bomb': {
-        sound.playExplosion();
-        this.spawnBurst(f.x + dir * 24, f.y - 20, sp.accentColor, 20, 230, 'smoke');
-        this.spawnRing(f.x, f.y - 16, 110, sp.accentColor, 0.3, 3);
-        for (const other of this.fighters) {
-          if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && Math.hypot(other.x - f.x, other.y - f.y) < 120) {
-            other.slowTimer = 2.0;
-            this.applyHitWithEffects(f, other, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, false, sp.accentColor);
-          }
-        }
-        f.vx = -dir * 320;
-        f.vy = -260;
-        f.grounded = false;
-        break;
-      }
-      case 'arrow_volley': {
-        sound.playSlash(false);
-        const base = target ? Math.atan2(target.y - 16 - (f.y - 22), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        [-0.18, 0, 0.18].forEach((offset) => {
-          const a = base + offset;
-          this.spawnProjectile(f, f.x + dir * 20, f.y - 22, Math.cos(a) * 680, Math.sin(a) * 680, 7, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, sp.accentColor, 'arrow', false, false, { gravity: 120 });
-        });
-        break;
-      }
-      case 'piercing_arrow':
-      case 'heavy_bolt': {
-        sound.playSlash(true);
-        const angle = target ? Math.atan2(target.y - 16 - (f.y - 22), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        this.spawnProjectile(f, f.x + dir * 22, f.y - 22, Math.cos(angle) * 860, Math.sin(angle) * 860, 9, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, sp.accentColor, sp.style === 'heavy_bolt' ? 'bolt' : 'arrow', false, true);
         break;
       }
       case 'frost_nova': {
@@ -2963,15 +2896,6 @@ export class SandboxEngine {
         });
         break;
       }
-      case 'acid_flask': {
-        sound.playSlash(false);
-        const base = target ? Math.atan2(target.y - 16 - (f.y - 22), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        [-0.2, 0, 0.2].forEach((offset) => {
-          const a = base + offset;
-          this.spawnProjectile(f, f.x + dir * 20, f.y - 22, Math.cos(a) * 480, Math.sin(a) * 480 - 130, 9, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, sp.accentColor, 'acid_flask', false, false, { gravity: 640, applyPoison: true });
-        });
-        break;
-      }
       case 'vampire_bite': {
         sound.playSlash(true);
         if (target) {
@@ -2997,8 +2921,7 @@ export class SandboxEngine {
         });
         break;
       }
-      case 'guillotine_chop':
-      case 'club_bonk': {
+      case 'guillotine_chop': {
         sound.playHit(true);
         const reach = sp.style === 'guillotine_chop' ? 145 : 95;
         this.spawnSlashArc(f.x + dir * 28, f.y - 22, reach * 0.75, sp.accentColor, dir);
@@ -3051,51 +2974,6 @@ export class SandboxEngine {
         }
         break;
       }
-      case 'spark_bolt': {
-        sound.playZap();
-        const base = target ? Math.atan2(target.y - 16 - (f.y - 20), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        [-0.14, 0.14].forEach((offset) => {
-          const a = base + offset;
-          this.spawnProjectile(f, f.x + dir * 18, f.y - 20, Math.cos(a) * 520, Math.sin(a) * 520, 8, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, sp.accentColor, 'spark_orb', false, false, { status: sp.status, statusDuration: sp.statusDuration });
-        });
-        break;
-      }
-      case 'slime_splash':
-      case 'spore_burst': {
-        sound.playPoison();
-        const isSpore = sp.style === 'spore_burst';
-        this.spawnBloom(f.x, f.y - 14, 125, sp.accentColor, 0.28, 0.78);
-        this.spawnRing(f.x, f.y - 12, sp.rangeMax, sp.accentColor, 0.35, 4.5);
-        this.spawnBurst(f.x, f.y - 16, sp.accentColor, 18, 220, 'ember');
-        const b = this.getBounds();
-        this.hazards.push({
-          id: this.nextHazardId++,
-          ownerId: f.id,
-          team: f.team,
-          x: f.x,
-          y: b.floorY,
-          radius: isSpore ? 105 : 88,
-          delay: 0,
-          maxDelay: 0.01,
-          duration: 3.4,
-          damage: 6,
-          knockbackY: -40,
-          ragdollForce: 0,
-          color: sp.accentColor,
-          kind: isSpore ? 'spore_cloud' : 'acid_pool',
-          triggered: true,
-          hitIds: new Set(),
-          status: sp.status ?? (isSpore ? 'daze' : 'poison'),
-          statusDuration: sp.statusDuration ?? 2.4,
-        });
-        for (const other of this.fighters) {
-          if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && Math.hypot(other.x - f.x, other.y - f.y) < sp.rangeMax) {
-            this.applyHitWithEffects(f, other, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, false, sp.accentColor, sp.status, sp.statusDuration);
-          }
-        }
-        break;
-      }
-      case 'goblin_rush':
       case 'pounce_maul': {
         sound.playMonsterRoar(sp.style === 'pounce_maul');
         this.spawnAfterimage(f, sp.accentColor);
@@ -3105,10 +2983,8 @@ export class SandboxEngine {
         this.spawnSlashArc(f.x + dir * 24, f.y - 16, 60, sp.accentColor, dir);
         break;
       }
-      case 'venom_spit':
-      case 'web_shot':
       case 'hydra_barrage': {
-        const isWeb = sp.style === 'web_shot';
+        const isWeb = false;
         if (isWeb) sound.playBowShot();
         else sound.playPoison();
         const base = target ? Math.atan2(target.y - 16 - (f.y - 22), target.x - f.x) : dir === 1 ? 0 : Math.PI;
@@ -3188,8 +3064,7 @@ export class SandboxEngine {
         this.spawnBloom(f.x + dir * 24, f.y - 22, 110, sp.accentColor, 0.3, 0.8);
         break;
       }
-      case 'kraken_crush':
-      case 'rock_slam': {
+      case 'kraken_crush': {
         sound.playHit(true);
         this.trauma = Math.min(1, this.trauma + 0.52);
         const b = this.getBounds();
@@ -3230,608 +3105,7 @@ export class SandboxEngine {
         });
         break;
       }
-      case 'mk_spear_pull': {
-        sound.playSlash(true);
-        const sc = ARCHETYPES[f.archetypeId].scale;
-        this.spawnFloater(f.x, f.y - 84 * sc, 'GET OVER HERE!', '#f59e0b', 1.15);
-        const angle = target ? Math.atan2(target.y - 16 - (f.y - 20), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        this.spawnProjectile(
-          f,
-          f.x + dir * 20,
-          f.y - 20,
-          Math.cos(angle) * 840,
-          Math.sin(angle) * 840,
-          12,
-          sp.damage,
-          sp.knockbackX,
-          sp.knockbackY,
-          sp.ragdollForce,
-          sp.accentColor,
-          'hook_chain',
-          false,
-          false,
-          { status: sp.status ?? 'stun', statusDuration: sp.statusDuration ?? 1.3 }
-        );
-        break;
-      }
-      case 'mk_ice_ball': {
-        sound.playMagicCast('ice');
-        const angle = target ? Math.atan2(target.y - 16 - (f.y - 22), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        this.spawnBloom(f.x + dir * 18, f.y - 22, 75, '#38bdf8', 0.2, 0.72);
-        this.spawnProjectile(
-          f,
-          f.x + dir * 22,
-          f.y - 22,
-          Math.cos(angle) * 580,
-          Math.sin(angle) * 580,
-          14,
-          sp.damage,
-          sp.knockbackX,
-          sp.knockbackY,
-          sp.ragdollForce,
-          sp.accentColor,
-          'ice_ball',
-          false,
-          false,
-          { status: sp.status ?? 'freeze', statusDuration: sp.statusDuration ?? 2.6, applySlow: true }
-        );
-        break;
-      }
-      case 'mk_ice_slide': {
-        sound.playMagicCast('ice');
-        this.spawnAfterimage(f, sp.accentColor);
-        f.vx = dir * 740;
-        const b = this.getBounds();
-        this.spawnBurst(f.x, b.floorY - 6, '#bae6fd', 12, 190, 'shard');
-        break;
-      }
-      case 'mk_electric_fly': {
-        sound.playZap();
-        this.spawnAfterimage(f, sp.accentColor);
-        this.spawnBloom(f.x, f.y - 18, 100, sp.accentColor, 0.22, 0.8);
-        f.vx = dir * 840;
-        f.invulnTimer = 0.24;
-        break;
-      }
-      case 'mk_bicycle_kick': {
-        sound.playSlash(true);
-        f.vx = dir * 290;
-        f.vy = -125;
-        f.grounded = false;
-        this.spawnSlashArc(f.x + dir * 24, f.y - 18, 54, sp.accentColor, dir);
-        break;
-      }
-      case 'mk_dragon_kick': {
-        sound.playMagicCast('fire');
-        this.spawnAfterimage(f, sp.accentColor);
-        this.spawnBloom(f.x, f.y - 18, 95, '#fb923c', 0.22, 0.8);
-        f.vx = dir * 780;
-        break;
-      }
-      case 'mk_fan_toss': {
-        sound.playSlash(true);
-        const base = target ? Math.atan2(target.y - 16 - (f.y - 22), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        [-0.08, 0.08].forEach((offset) => {
-          const a = base + offset;
-          this.spawnProjectile(
-            f,
-            f.x + dir * 20,
-            f.y - 22,
-            Math.cos(a) * 660,
-            Math.sin(a) * 660,
-            12,
-            sp.damage,
-            sp.knockbackX,
-            sp.knockbackY,
-            sp.ragdollForce,
-            sp.accentColor,
-            'steel_fan',
-            false,
-            true,
-            { status: sp.status ?? 'bleed', statusDuration: sp.statusDuration ?? 3.2 }
-          );
-        });
-        break;
-      }
-      case 'mk_fan_lift': {
-        sound.playMagicCast('arcane');
-        this.spawnBloom(f.x, f.y - 20, 150, sp.accentColor, 0.3, 0.82);
-        this.spawnRing(f.x, f.y - 16, sp.rangeMax, sp.accentColor, 0.36, 5.5);
-        this.spawnBurst(f.x, f.y - 18, '#bfdbfe', 20, 310, 'spark');
-        for (const other of this.fighters) {
-          if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && Math.hypot(other.x - f.x, other.y - f.y) < sp.rangeMax) {
-            this.applyHitWithEffects(f, other, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, !!sp.unblockable, sp.accentColor, sp.status ?? 'daze', sp.statusDuration ?? 2.4);
-          }
-        }
-        break;
-      }
-      case 'mk_shao_charge': {
-        sound.playHit(true);
-        this.spawnAfterimage(f, '#22c55e');
-        this.spawnBloom(f.x, f.y - 18, 110, '#22c55e', 0.24, 0.85);
-        f.vx = dir * 780;
-        f.invulnTimer = 0.2;
-        break;
-      }
-      case 'mk_wrath_throw': {
-        sound.playHit(true);
-        const angle = target ? Math.atan2(target.y - 16 - (f.y - 24), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        this.spawnProjectile(
-          f,
-          f.x + dir * 24,
-          f.y - 24,
-          Math.cos(angle) * 640,
-          Math.sin(angle) * 640,
-          17,
-          sp.damage,
-          sp.knockbackX,
-          sp.knockbackY,
-          sp.ragdollForce,
-          sp.accentColor,
-          'wrath_hammer',
-          false,
-          false,
-          { status: sp.status ?? 'stun', statusDuration: sp.statusDuration ?? 2.2 }
-        );
-        break;
-      }
       // ==================== 14 NEW MK & HORROR SIGNATURE SPECIALS ====================
-      case 'mk_soul_steal': {
-        sound.playMagicCast('arcane');
-        const victim = target && Math.hypot(target.x - f.x, target.y - f.y) < sp.rangeMax ? target : null;
-        if (victim) {
-          this.spawnLightning(victim.x, victim.y - 22, f.x, f.y - 22, '#34d399', 4);
-          this.spawnBloom(victim.x, victim.y - 20, 110, '#34d399', 0.28, 0.85);
-          const res = this.applyHitWithEffects(f, victim, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, !!sp.unblockable, sp.accentColor, sp.status ?? 'soul_drain', sp.statusDuration ?? 3.5);
-          const heal = Math.max(12, Math.round(res.finalDamage * 0.65));
-          f.hp = Math.min(f.maxHp, f.hp + heal);
-          this.spawnFloater(f.x, f.y - 54, `+${heal}`, '#34d399', 1.15);
-        } else {
-          this.spawnRing(f.x, f.y - 18, 95, '#34d399', 0.3, 4);
-        }
-        break;
-      }
-      case 'mk_skull_volley': {
-        sound.playMagicCast('fire');
-        const base = target ? Math.atan2(target.y - 16 - (f.y - 24), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        [-0.18, 0, 0.18].forEach((offset) => {
-          const a = base + offset;
-          this.spawnProjectile(f, f.x + dir * 24, f.y - 24, Math.cos(a) * 560, Math.sin(a) * 560, 13, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, sp.accentColor, 'soul_skull', false, false, { status: sp.status ?? 'hellfire', statusDuration: sp.statusDuration ?? 2.8 });
-        });
-        break;
-      }
-      case 'mk_ground_eruption':
-      case 'mk_hellfire_summon': {
-        sound.playExplosion();
-        const tx = target ? target.x : f.x + dir * 210;
-        const b = this.getBounds();
-        this.hazards.push({
-          id: this.nextHazardId++,
-          ownerId: f.id,
-          team: f.team,
-          x: tx,
-          y: b.floorY,
-          radius: 96,
-          delay: 0.42,
-          maxDelay: 0.42,
-          duration: 0.48,
-          damage: sp.damage,
-          knockbackY: sp.knockbackY,
-          ragdollForce: sp.ragdollForce,
-          color: sp.accentColor,
-          kind: 'hellfire_pillar',
-          triggered: false,
-          hitIds: new Set(),
-          status: sp.status ?? 'hellfire',
-          statusDuration: sp.statusDuration ?? 3.2,
-        });
-        break;
-      }
-      case 'mk_razorrang': {
-        sound.playSlash(true);
-        const angle = target ? Math.atan2(target.y - 16 - (f.y - 22), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        this.spawnProjectile(f, f.x + dir * 22, f.y - 22, Math.cos(angle) * 680, Math.sin(angle) * 680, 16, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, sp.accentColor, 'razor_glaive', false, true, { status: sp.status ?? 'bleed', statusDuration: sp.statusDuration ?? 3.2 });
-        break;
-      }
-      case 'mk_nitro_kick':
-      case 'mk_shadow_kick':
-      case 'mk_demon_dash': {
-        sound.playSlash(true);
-        this.spawnAfterimage(f, sp.accentColor);
-        this.spawnBloom(f.x, f.y - 18, 95, sp.accentColor, 0.24, 0.8);
-        f.vx = dir * (sp.style === 'mk_demon_dash' ? 840 : 780);
-        f.invulnTimer = 0.2;
-        break;
-      }
-      case 'mk_shadow_cloak':
-      case 'guest_dream_shift': {
-        sound.playEvade();
-        this.spawnAfterimage(f, sp.accentColor);
-        f.stealthTimer = sp.style === 'mk_shadow_cloak' ? 3.2 : 0;
-        f.phaseCloakTimer = sp.style === 'mk_shadow_cloak' ? 3.2 : 1.5;
-        f.invulnTimer = 0.45;
-        const b = this.getBounds();
-        if (sp.style === 'guest_dream_shift' && target) {
-          const behind = Math.max(b.left + 40, Math.min(b.right - 40, target.x - target.facing * 52));
-          this.spawnBurst(f.x, f.y - 18, sp.accentColor, 14, 180, 'smoke');
-          f.x = behind;
-          f.facing = target.x >= f.x ? 1 : -1;
-          this.spawnSlashArc(f.x + f.facing * 24, f.y - 18, 65, sp.accentColor, f.facing);
-          this.applyHitWithEffects(f, target, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, false, sp.accentColor, sp.status ?? 'nightmare', sp.statusDuration ?? 3.0);
-        } else {
-          this.spawnRing(f.x, f.y - 18, 85, sp.accentColor, 0.3, 4);
-          this.applyStatusEffect(f, 'haste', 3.0);
-          f.vx = -dir * 320;
-        }
-        break;
-      }
-      case 'mk_inferno_breath': {
-        sound.playMagicCast('fire');
-        this.spawnBloom(f.x + dir * 24, f.y - 22, 120, '#f97316', 0.3, 0.85);
-        break;
-      }
-      case 'mk_banshee_scream': {
-        sound.playMonsterRoar(true);
-        this.trauma = Math.min(1, this.trauma + 0.42);
-        this.spawnBloom(f.x + dir * 48, f.y - 24, 150, '#e879f9', 0.3, 0.85);
-        this.spawnRing(f.x + dir * 32, f.y - 22, sp.rangeMax, '#e879f9', 0.35, 6);
-        for (const other of this.fighters) {
-          if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && Math.hypot(other.x - f.x, other.y - f.y) < sp.rangeMax) {
-            this.applyHitWithEffects(f, other, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, false, sp.accentColor, sp.status ?? 'sonic_ring', sp.statusDuration ?? 3.4);
-          }
-        }
-        break;
-      }
-      case 'mk_hair_whip': {
-        sound.playSlash(true);
-        this.spawnSlashArc(f.x + dir * 42, f.y - 24, sp.rangeMax * 0.8, sp.accentColor, dir);
-        for (const other of this.fighters) {
-          if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && Math.hypot(other.x - f.x, other.y - f.y) < sp.rangeMax) {
-            this.applyHitWithEffects(f, other, sp.damage, -dir * 260, sp.knockbackY, sp.ragdollForce, f.x + dir * 80, false, sp.accentColor, sp.status ?? 'armor_break', sp.statusDuration ?? 3.0);
-          }
-        }
-        break;
-      }
-      case 'mk_star_screamer': {
-        sound.playMagicCast('arcane');
-        const base = target ? Math.atan2(target.y - 16 - (f.y - 24), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        [-0.14, 0, 0.14].forEach((offset) => {
-          const a = base + offset;
-          this.spawnProjectile(f, f.x + dir * 20, f.y - 24, Math.cos(a) * 560, Math.sin(a) * 560, 11, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, sp.accentColor, 'purple_orb', false, false, { status: sp.status ?? 'silence', statusDuration: sp.statusDuration ?? 2.8 });
-        });
-        break;
-      }
-      case 'mk_amulet_beam':
-      case 'mk_eye_laser': {
-        sound.playRailgun();
-        this.trauma = Math.min(1, this.trauma + 0.45);
-        this.spawnBloom(f.x + dir * 18, f.y - 26, 120, sp.accentColor, 0.24, 0.85);
-        const angle = target ? Math.atan2(target.y - 18 - (f.y - 26), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        const endX = f.x + Math.cos(angle) * sp.rangeMax;
-        const endY = f.y - 26 + Math.sin(angle) * sp.rangeMax;
-        this.hazards.push({
-          id: this.nextHazardId++,
-          ownerId: f.id,
-          team: f.team,
-          x: f.x + dir * 18,
-          y: f.y - 26,
-          endX,
-          endY,
-          radius: 26,
-          delay: 0,
-          maxDelay: 0.01,
-          duration: 0.25,
-          damage: sp.damage,
-          knockbackY: sp.knockbackY,
-          ragdollForce: sp.ragdollForce,
-          color: sp.accentColor,
-          kind: 'beam_line',
-          triggered: true,
-          hitIds: new Set(),
-          status: sp.status,
-          statusDuration: sp.statusDuration,
-        });
-        this.checkBeamHits(f, f.x, f.y - 26, endX, endY, sp, !!sp.unblockable);
-        break;
-      }
-      case 'mk_bone_hands':
-      case 'guest_hell_spikes': {
-        sound.playExplosion();
-        const tx = target ? target.x : f.x + dir * 195;
-        const b = this.getBounds();
-        this.hazards.push({
-          id: this.nextHazardId++,
-          ownerId: f.id,
-          team: f.team,
-          x: tx,
-          y: b.floorY,
-          radius: 92,
-          delay: 0.45,
-          maxDelay: 0.45,
-          duration: 0.55,
-          damage: sp.damage,
-          knockbackY: sp.knockbackY,
-          ragdollForce: sp.ragdollForce,
-          color: sp.accentColor,
-          kind: sp.style === 'mk_bone_hands' ? 'bone_hand_grip' : 'dream_spikes',
-          triggered: false,
-          hitIds: new Set(),
-          status: sp.status ?? (sp.style === 'mk_bone_hands' ? 'curse' : 'sleep'),
-          statusDuration: sp.statusDuration ?? 3.2,
-        });
-        break;
-      }
-      case 'mk_hell_sparks': {
-        sound.playExplosion();
-        const tx = target ? target.x : f.x + dir * 180;
-        const b = this.getBounds();
-        this.hazards.push({
-          id: this.nextHazardId++,
-          ownerId: f.id,
-          team: f.team,
-          x: tx,
-          y: b.floorY,
-          radius: 85,
-          delay: 0.3,
-          maxDelay: 0.3,
-          duration: 0.45,
-          damage: sp.damage,
-          knockbackY: sp.knockbackY,
-          ragdollForce: sp.ragdollForce,
-          color: sp.accentColor,
-          kind: 'hell_sparks',
-          triggered: false,
-          hitIds: new Set(),
-          status: sp.status ?? 'burn',
-          statusDuration: sp.statusDuration ?? 2.8,
-        });
-        break;
-      }
-      case 'mk_acid_spit': {
-        sound.playPoison();
-        const angle = target ? Math.atan2(target.y - 16 - (f.y - 24), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        this.spawnProjectile(f, f.x + dir * 20, f.y - 24, Math.cos(angle) * 620, Math.sin(angle) * 620, 12, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, sp.accentColor, 'acid_orb', false, false, { status: sp.status ?? 'acid', statusDuration: sp.statusDuration ?? 3.2 });
-        break;
-      }
-      case 'mk_force_ball':
-      case 'mk_green_forceball': {
-        sound.playMagicCast('arcane');
-        const angle = target ? Math.atan2(target.y - 16 - (f.y - 22), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        this.spawnProjectile(f, f.x + dir * 22, f.y - 22, Math.cos(angle) * 410, Math.sin(angle) * 410, 14, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, sp.accentColor, sp.style === 'mk_force_ball' ? 'force_ball' : 'green_orb', false, false, { status: sp.status, statusDuration: sp.statusDuration });
-        break;
-      }
-      case 'mk_reptile_slide': {
-        sound.playPoison();
-        this.spawnAfterimage(f, '#4ade80');
-        f.vx = dir * 770;
-        this.spawnBurst(f.x, f.y - 6, '#4ade80', 12, 190, 'ember');
-        break;
-      }
-      case 'mk_stealth_pounce': {
-        sound.playEvade();
-        f.stealthTimer = 2.6;
-        if (target) {
-          this.spawnAfterimage(f, sp.accentColor);
-          const b = this.getBounds();
-          f.x = Math.max(b.left + 40, Math.min(b.right - 40, target.x - dir * 48));
-          f.y = target.y - 18;
-          this.spawnSlashArc(f.x + dir * 24, f.y - 14, 72, sp.accentColor, dir);
-          this.applyHitWithEffects(f, target, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, false, sp.accentColor, sp.status ?? 'hemorrhage', sp.statusDuration ?? 3.0);
-        }
-        break;
-      }
-      case 'mk_shadow_clone': {
-        sound.playSlash(true);
-        const angle = target ? Math.atan2(target.y - 16 - (f.y - 22), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        this.spawnAfterimage(f, '#312e81');
-        this.spawnProjectile(f, f.x + dir * 22, f.y - 22, Math.cos(angle) * 720, Math.sin(angle) * 720, 15, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, '#6366f1', 'shadow_ball', false, false, { status: sp.status ?? 'shadow_bind', statusDuration: sp.statusDuration ?? 3.0 });
-        break;
-      }
-      case 'mk_portal_slam': {
-        sound.playMagicCast('arcane');
-        if (target) {
-          this.spawnAfterimage(f, '#818cf8');
-          const b = this.getBounds();
-          this.spawnRing(f.x, f.y - 18, 65, '#6366f1', 0.25, 3);
-          f.x = Math.max(b.left + 40, Math.min(b.right - 40, target.x));
-          f.y = Math.max(b.top + 60, target.y - 95);
-          f.vy = 520;
-          f.grounded = false;
-          this.spawnBloom(target.x, target.y - 18, 130, '#6366f1', 0.26, 0.85);
-          this.applyHitWithEffects(f, target, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, !!sp.unblockable, sp.accentColor, sp.status ?? 'knockdown', sp.statusDuration ?? 2.5);
-        }
-        break;
-      }
-      case 'mk_ghost_ball': {
-        sound.playMagicCast('arcane');
-        const angle = target ? Math.atan2(target.y - 16 - (f.y - 22), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        this.spawnProjectile(f, f.x + dir * 20, f.y - 22, Math.cos(angle) * 520, Math.sin(angle) * 520, 13, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, '#a855f7', 'shadow_ball', true, false, { status: sp.status ?? 'blind', statusDuration: sp.statusDuration ?? 2.6 });
-        break;
-      }
-      case 'mk_tele_flurry':
-      case 'guest_glove_slash': {
-        sound.playSlash(true);
-        this.spawnSlashArc(f.x + dir * 32, f.y - 20, sp.rangeMax * 0.72, sp.accentColor, dir);
-        break;
-      }
-      case 'mk_spirit_charge': {
-        sound.playSlash(true);
-        const angle = target ? Math.atan2(target.y - 16 - (f.y - 22), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        this.spawnProjectile(f, f.x + dir * 24, f.y - 22, Math.cos(angle) * 740, Math.sin(angle) * 740, 18, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, sp.accentColor, 'spirit_slash', false, true, { status: sp.status ?? 'armor_break', statusDuration: sp.statusDuration ?? 3.0 });
-        break;
-      }
-      case 'mk_tele_slam': {
-        sound.playMagicCast('arcane');
-        if (target) {
-          this.spawnBloom(target.x, target.y - 24, 120, '#38bdf8', 0.28, 0.85);
-          this.spawnRing(target.x, target.y - 20, 95, '#38bdf8', 0.3, 4);
-          this.applyHitWithEffects(f, target, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, !!sp.unblockable, sp.accentColor, sp.status ?? 'tele_hold', sp.statusDuration ?? 2.2);
-        }
-        break;
-      }
-      case 'mk_kano_ball': {
-        sound.playHit(true);
-        this.spawnAfterimage(f, '#ef4444');
-        f.vx = dir * 820;
-        f.vy = -120;
-        f.grounded = false;
-        break;
-      }
-      case 'mk_choke_molotov': {
-        sound.playExplosion();
-        const tx = target ? target.x : f.x + dir * 130;
-        const b = this.getBounds();
-        this.hazards.push({
-          id: this.nextHazardId++,
-          ownerId: f.id,
-          team: f.team,
-          x: tx,
-          y: b.floorY,
-          radius: 95,
-          delay: 0.12,
-          maxDelay: 0.12,
-          duration: 3.4,
-          damage: sp.damage,
-          knockbackY: sp.knockbackY,
-          ragdollForce: sp.ragdollForce,
-          color: '#f97316',
-          kind: 'magma_pool',
-          triggered: false,
-          hitIds: new Set(),
-          status: sp.status ?? 'burn',
-          statusDuration: sp.statusDuration ?? 3.2,
-        });
-        break;
-      }
-      case 'mk_nut_punch': {
-        sound.playHit(true);
-        f.vx = dir * 520;
-        this.spawnBloom(f.x + dir * 28, f.y - 12, 95, '#22c55e', 0.22, 0.85);
-        for (const other of this.fighters) {
-          if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && Math.hypot(other.x - f.x, other.y - f.y) < sp.rangeMax) {
-            this.applyHitWithEffects(f, other, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, !!sp.unblockable, sp.accentColor, sp.status ?? 'stun', sp.statusDuration ?? 1.9);
-          }
-        }
-        break;
-      }
-      case 'guest_machete_cleave': {
-        sound.playHit(true);
-        this.trauma = Math.min(1, this.trauma + 0.45);
-        this.spawnSlashArc(f.x + dir * 32, f.y - 20, sp.rangeMax * 0.85, '#dc2626', dir);
-        for (const other of this.fighters) {
-          if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && Math.hypot(other.x - f.x, other.y - f.y) < sp.rangeMax) {
-            this.applyHitWithEffects(f, other, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, !!sp.unblockable, sp.accentColor, sp.status ?? 'hemorrhage', sp.statusDuration ?? 3.6);
-          }
-        }
-        break;
-      }
-      case 'guest_tight_squeeze': {
-        sound.playMonsterRoar(true);
-        const victim = target && Math.hypot(target.x - f.x, target.y - f.y) < sp.rangeMax + 25 ? target : null;
-        if (victim) {
-          victim.x = f.x + dir * 34;
-          victim.y = f.y - 16;
-          this.spawnBloom(victim.x, victim.y, 110, '#991b1b', 0.26, 0.85);
-          this.applyHitWithEffects(f, victim, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, true, sp.accentColor, sp.status ?? 'cripple', sp.statusDuration ?? 3.2);
-        }
-        break;
-      }
-      case 'guest_jason_resurrect': {
-        sound.playHeal();
-        const heal = Math.round(f.maxHp * 0.14);
-        f.hp = Math.min(f.maxHp, f.hp + heal);
-        this.spawnFloater(f.x, f.y - 62, `+${heal} UNSTOPPABLE!`, '#fbbf24', 1.15);
-        this.spawnRing(f.x, f.y - 18, 120, '#f59e0b', 0.38, 5);
-        this.applyStatusEffect(f, 'unstoppable', 4.5);
-        this.applyStatusEffect(f, 'rage', 4.5);
-        break;
-      }
-      case 'mk_revolver_fan': {
-        sound.playCrossbow();
-        const base = target ? Math.atan2(target.y - 16 - (f.y - 22), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        [-0.14, -0.05, 0.05, 0.14].forEach((offset) => {
-          const a = base + offset;
-          this.spawnProjectile(f, f.x + dir * 24, f.y - 22, Math.cos(a) * 920, Math.sin(a) * 920, 6, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, '#fde047', 'bullet', false, false, { status: sp.status ?? 'bleed', statusDuration: sp.statusDuration ?? 2.6 });
-        });
-        break;
-      }
-      case 'mk_rifle_snipe': {
-        sound.playRailgun();
-        const angle = target ? Math.atan2(target.y - 16 - (f.y - 22), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        this.spawnBloom(f.x + dir * 28, f.y - 22, 95, '#fbbf24', 0.2, 0.8);
-        this.spawnProjectile(f, f.x + dir * 26, f.y - 22, Math.cos(angle) * 1080, Math.sin(angle) * 1080, 7, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, '#fbbf24', 'rifle_round', false, true, { status: sp.status ?? 'mark', statusDuration: sp.statusDuration ?? 3.8 });
-        break;
-      }
-      case 'mk_caltrops_toss': {
-        sound.playSlash(false);
-        const tx = target ? target.x : f.x + dir * 160;
-        const b = this.getBounds();
-        this.hazards.push({
-          id: this.nextHazardId++,
-          ownerId: f.id,
-          team: f.team,
-          x: tx,
-          y: b.floorY,
-          radius: 95,
-          delay: 0.1,
-          maxDelay: 0.1,
-          duration: 5.5,
-          damage: sp.damage,
-          knockbackY: 0,
-          ragdollForce: 0,
-          color: '#cbd5e1',
-          kind: 'caltrops',
-          triggered: false,
-          hitIds: new Set(),
-          status: sp.status ?? 'cripple',
-          statusDuration: sp.statusDuration ?? 3.2,
-        });
-        break;
-      }
-      case 'mk_sand_grenade': {
-        sound.playExplosion();
-        const angle = target ? Math.atan2(target.y - 16 - (f.y - 24), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        this.spawnProjectile(f, f.x + dir * 20, f.y - 24, Math.cos(angle) * 520, Math.sin(angle) * 520 - 120, 10, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, '#fbbf24', 'sand_grenade', false, false, { gravity: 620, status: sp.status ?? 'acid', statusDuration: sp.statusDuration ?? 3.2 });
-        break;
-      }
-      case 'mk_sky_wakka':
-      case 'mk_wind_tornado': {
-        sound.playMonsterRoar(false);
-        const tx = sp.style === 'mk_wind_tornado' && target ? target.x : f.x + dir * 60;
-        const b = this.getBounds();
-        this.spawnBloom(tx, f.y - 24, 145, '#67e8f9', 0.3, 0.85);
-        this.spawnRing(tx, f.y - 20, sp.rangeMax, '#67e8f9', 0.36, 5);
-        this.hazards.push({
-          id: this.nextHazardId++,
-          ownerId: f.id,
-          team: f.team,
-          x: tx,
-          y: b.floorY,
-          radius: sp.style === 'mk_wind_tornado' ? 95 : sp.rangeMax,
-          delay: 0.08,
-          maxDelay: 0.08,
-          duration: sp.style === 'mk_wind_tornado' ? 1.8 : 0.4,
-          damage: sp.damage,
-          knockbackY: sp.knockbackY,
-          ragdollForce: sp.ragdollForce,
-          color: '#67e8f9',
-          kind: 'wind_cyclone',
-          triggered: false,
-          hitIds: new Set(),
-          status: sp.status ?? 'wind_shear',
-          statusDuration: sp.statusDuration ?? 2.5,
-        });
-        break;
-      }
-      case 'mk_wind_crossbow': {
-        sound.playBowShot();
-        const base = target ? Math.atan2(target.y - 16 - (f.y - 22), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        [-0.12, 0, 0.12].forEach((offset) => {
-          const a = base + offset;
-          this.spawnProjectile(f, f.x + dir * 22, f.y - 22, Math.cos(a) * 780, Math.sin(a) * 780, 9, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, '#67e8f9', 'wind_bolt', false, false, { status: sp.status ?? 'wind_shear', statusDuration: sp.statusDuration ?? 2.2 });
-        });
-        break;
-      }
       // ===== NIGHTMARE HORROR SPECIALS =====
       case 'nm_flesh_hook': {
         sound.playBoneCrunch();
@@ -4052,1442 +3326,496 @@ export class SandboxEngine {
         }
         break;
       }
-      case 'nm_eclipse_terror': {
-        sound.playAbyssalDrone();
-        this.trauma = Math.min(1, this.trauma + 0.55);
-        const tx = target ? target.x : f.x;
-        const b = this.getBounds();
-        this.spawnBloom(tx, f.y - 60, 230, sp.accentColor, 0.5, 0.95);
-        this.hazards.push({
-          id: this.nextHazardId++,
-          ownerId: f.id,
-          team: f.team,
-          x: tx,
-          y: b.floorY,
-          radius: 175,
-          delay: 0.42,
-          maxDelay: 0.42,
-          duration: 1.1,
-          damage: sp.damage,
-          knockbackY: sp.knockbackY,
-          ragdollForce: sp.ragdollForce,
-          color: sp.accentColor,
-          kind: 'eclipse_shroud',
-          triggered: false,
-          hitIds: new Set(),
-          status: sp.status ?? 'nightmare',
-          statusDuration: sp.statusDuration ?? 4.2,
-        });
-        break;
-      }
-      // ==================== 12 ICONIC DRAGON BALL Z SPECIALS ====================
-      case 'dbz_kamehameha':
-      case 'dbz_galick_gun':
-      case 'dbz_final_flash':
-      case 'dbz_father_son_kamehameha':
-      case 'dbz_masenko':
-      case 'dbz_solar_kamehameha':
-      case 'dbz_final_kamehameha': {
-        const isMega =
-          sp.style === 'dbz_final_flash' ||
-          sp.style === 'dbz_father_son_kamehameha' ||
-          sp.style === 'dbz_solar_kamehameha' ||
-          sp.style === 'dbz_final_kamehameha';
-        sound.playKiBeam(isMega);
-        this.trauma = Math.min(1, this.trauma + (isMega ? 0.72 : 0.48));
-        this.hitstopTimer = Math.max(this.hitstopTimer, isMega ? 0.075 : 0.045);
-        const startX = f.x + dir * 24;
-        const startY = f.y - 22;
-        const angle = target ? Math.atan2(target.y - 16 - startY, target.x - startX) : dir === 1 ? 0 : Math.PI;
-        const len = Math.max(580, sp.rangeMax);
-        const endX = startX + Math.cos(angle) * len;
-        const endY = startY + Math.sin(angle) * len;
-        const beamRadius = isMega ? 42 : sp.style === 'dbz_masenko' ? 20 : 30;
-        this.spawnBloom(startX, startY, isMega ? 190 : 135, sp.accentColor, 0.36, 0.95);
-        this.spawnRing(startX, startY, 72, sp.accentColor, 0.28, 5);
-        this.spawnBurst(startX, startY, '#ffffff', isMega ? 26 : 16, 320, 'spark');
-        this.hazards.push({
-          id: this.nextHazardId++,
-          ownerId: f.id,
-          team: f.team,
-          x: startX,
-          y: startY,
-          endX,
-          endY,
-          radius: beamRadius,
-          delay: 0,
-          maxDelay: 0.01,
-          duration: isMega ? 0.48 : 0.36,
-          damage: sp.damage,
-          knockbackY: sp.knockbackY,
-          ragdollForce: sp.ragdollForce,
-          color: sp.accentColor,
-          kind: 'ki_beam',
-          triggered: true,
-          hitIds: new Set(),
-        });
-        this.checkBeamHits(f, startX, startY, endX, endY, sp, true, beamRadius + 16);
-        break;
-      }
-      case 'dbz_special_beam_cannon': {
-        sound.playKiBeam(false);
-        this.trauma = Math.min(1, this.trauma + 0.45);
-        const startX = f.x + dir * 22;
-        const startY = f.y - 30;
-        const angle = target ? Math.atan2(target.y - 16 - startY, target.x - startX) : dir === 1 ? 0 : Math.PI;
-        const endX = startX + Math.cos(angle) * Math.max(600, sp.rangeMax);
-        const endY = startY + Math.sin(angle) * Math.max(600, sp.rangeMax);
-        this.spawnBloom(startX, startY, 125, '#fde047', 0.28, 0.9);
-        this.hazards.push({
-          id: this.nextHazardId++,
-          ownerId: f.id,
-          team: f.team,
-          x: startX,
-          y: startY,
-          endX,
-          endY,
-          radius: 18,
-          delay: 0,
-          maxDelay: 0.01,
-          duration: 0.38,
-          damage: sp.damage,
-          knockbackY: sp.knockbackY,
-          ragdollForce: sp.ragdollForce,
-          color: sp.accentColor,
-          kind: 'corkscrew_beam',
-          triggered: true,
-          hitIds: new Set(),
-        });
-        this.checkBeamHits(f, startX, startY, endX, endY, sp, true, 40);
-        break;
-      }
-      case 'dbz_death_beam':
-      case 'dbz_candy_beam': {
-        sound.playZap();
-        const startX = f.x + dir * 22;
-        const startY = f.y - (sp.style === 'dbz_candy_beam' ? 36 : 24);
-        const angle = target ? Math.atan2(target.y - 16 - startY, target.x - startX) : dir === 1 ? 0 : Math.PI;
-        const endX = startX + Math.cos(angle) * Math.max(580, sp.rangeMax);
-        const endY = startY + Math.sin(angle) * Math.max(580, sp.rangeMax);
-        this.spawnBloom(startX, startY, 85, sp.accentColor, 0.22, 0.85);
-        this.hazards.push({
-          id: this.nextHazardId++,
-          ownerId: f.id,
-          team: f.team,
-          x: startX,
-          y: startY,
-          endX,
-          endY,
-          radius: 13,
-          delay: 0,
-          maxDelay: 0.01,
-          duration: 0.28,
-          damage: sp.damage,
-          knockbackY: sp.knockbackY,
-          ragdollForce: sp.ragdollForce,
-          color: sp.accentColor,
-          kind: 'ki_beam',
-          triggered: true,
-          hitIds: new Set(),
-        });
-        const hits = this.checkBeamHits(f, startX, startY, endX, endY, sp, true, 36);
-        if (sp.style === 'dbz_candy_beam' && hits > 0) {
-          const heal = 34 * hits;
-          f.hp = Math.min(f.maxHp, f.hp + heal);
-          this.spawnFloater(f.x, f.y - 60, `+${heal} CANDY!`, '#f472b6', 1.1);
-        }
-        break;
-      }
-      case 'dbz_instant_transmission':
-      case 'dbz_punisher_drive': {
-        sound.playInstantTransmission();
-        this.spawnAfterimage(f, sp.accentColor);
-        const b = this.getBounds();
-        f.invulnTimer = Math.max(f.invulnTimer, 0.34);
-        if (target) {
-          const behindX = Math.max(b.left + 44, Math.min(b.right - 44, target.x + target.facing * -48));
-          f.x = behindX;
-          f.y = Math.min(target.y, b.floorY - 30);
-          f.facing = target.x >= f.x ? 1 : -1;
-        } else {
-          f.x = Math.max(b.left + 44, Math.min(b.right - 44, f.x + dir * 210));
-        }
-        sound.playHit(true);
-        this.trauma = Math.min(1, this.trauma + 0.38);
-        this.spawnBloom(f.x, f.y - 20, 145, sp.accentColor, 0.28, 0.92);
-        this.spawnRing(f.x, f.y - 20, 125, sp.accentColor, 0.32, 5);
-        this.spawnBurst(f.x, f.y - 20, '#ffffff', 18, 280, 'spark');
-        for (const other of this.fighters) {
-          if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && Math.hypot(other.x - f.x, other.y - f.y) <= 135) {
-            this.applyHitWithEffects(f, other, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, !!sp.unblockable, sp.accentColor, sp.status, sp.statusDuration);
-          }
-        }
-        break;
-      }
-      case 'dbz_kaioken_rush':
-      case 'dbz_lightning_rush':
-      case 'dbz_shining_sword':
-      case 'dbz_nova_strike':
-      case 'dbz_gigantic_lariat':
-      case 'dbz_spirit_sword':
-      case 'dbz_buu_buu_spike': {
-        sound.playSlash(true);
-        this.spawnAfterimage(f, sp.accentColor);
-        f.vx = dir * (sp.style === 'dbz_nova_strike' || sp.style === 'dbz_gigantic_lariat' ? 760 : 660);
-        if (sp.style === 'dbz_buu_buu_spike') {
-          f.vy = -210;
-          f.grounded = false;
-        }
-        if (sp.style === 'dbz_gigantic_lariat') {
-          f.statusEffects.unstoppable = Math.max(f.statusEffects.unstoppable ?? 0, 1.8);
-          f.invulnTimer = Math.max(f.invulnTimer, 0.28);
-        }
-        if (sp.style === 'dbz_kaioken_rush') {
-          f.statusEffects.rage = Math.max(f.statusEffects.rage ?? 0, 3.0);
-        }
-        this.spawnBloom(f.x, f.y - 18, 120, sp.accentColor, 0.25, 0.85);
-        this.spawnSlashArc(f.x + dir * 32, f.y - 18, sp.style === 'dbz_spirit_sword' ? 115 : 74, sp.accentColor, dir);
-        if (sp.style === 'dbz_spirit_sword') {
-          for (const other of this.fighters) {
-            if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && Math.hypot(other.x - f.x, other.y - f.y) < 155) {
-              f.pendingHitTargetIds.add(other.id);
-              this.applyHitWithEffects(f, other, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, true, sp.accentColor, sp.status, sp.statusDuration);
-            }
-          }
-        }
-        break;
-      }
-      case 'dbz_spirit_bomb':
-      case 'dbz_big_bang':
-      case 'dbz_light_grenade':
-      case 'dbz_burning_attack':
-      case 'dbz_finish_buster':
-      case 'dbz_death_ball':
-      case 'dbz_planet_burst':
-      case 'dbz_eraser_cannon':
-      case 'dbz_omega_blaster':
-      case 'dbz_stardust_breaker':
-      case 'dbz_vanishing_ball': {
-        const isColossal =
-          sp.style === 'dbz_spirit_bomb' ||
-          sp.style === 'dbz_death_ball' ||
-          sp.style === 'dbz_planet_burst' ||
-          sp.style === 'dbz_omega_blaster';
-        sound.playKiBeam(isColossal);
-        const startX = f.x + dir * (isColossal ? 18 : 26);
-        const startY = f.y - (isColossal ? 68 : 28);
-        const angle = target ? Math.atan2(target.y - 16 - startY, target.x - startX) : dir === 1 ? 0 : Math.PI;
-        const projKind: Projectile['kind'] =
-          sp.style === 'dbz_spirit_bomb'
-            ? 'spirit_bomb'
-            : sp.style === 'dbz_death_ball' || sp.style === 'dbz_planet_burst'
-              ? 'death_ball'
-              : sp.style === 'dbz_eraser_cannon' || sp.style === 'dbz_omega_blaster'
-                ? 'eraser_orb'
-                : sp.style === 'dbz_stardust_breaker'
-                  ? 'stardust_orb'
-                  : 'ki_orb';
-        const speed = isColossal ? 390 : sp.style === 'dbz_stardust_breaker' ? 620 : 540;
-        const radius = isColossal ? 32 : sp.style === 'dbz_big_bang' || sp.style === 'dbz_finish_buster' || sp.style === 'dbz_stardust_breaker' ? 20 : 15;
-        this.spawnBloom(startX, startY, radius * 4.5, sp.accentColor, 0.34, 0.9);
-        if (sp.style === 'dbz_vanishing_ball') {
-          [-0.16, 0, 0.16].forEach((off) => {
-            const a = angle + off;
-            this.spawnProjectile(f, startX, startY, Math.cos(a) * 560, Math.sin(a) * 560, 12, Math.round(sp.damage * 0.48), sp.knockbackX * 0.65, sp.knockbackY, sp.ragdollForce * 0.7, sp.accentColor, 'ki_orb', false, false, {
-              status: sp.status,
-              statusDuration: sp.statusDuration,
-            });
-          });
-        } else {
-          this.spawnProjectile(f, startX, startY, Math.cos(angle) * speed, Math.sin(angle) * speed, radius, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, sp.accentColor, projKind, sp.style === 'dbz_stardust_breaker', false, {
-            status: sp.status,
-            statusDuration: sp.statusDuration,
-          });
-        }
-        break;
-      }
-      case 'dbz_death_saucer': {
-        sound.playSlash(true);
-        const base = target ? Math.atan2(target.y - 16 - (f.y - 24), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        [-0.14, 0.14].forEach((off) => {
-          const a = base + off;
-          this.spawnProjectile(f, f.x + dir * 22, f.y - 24, Math.cos(a) * 610, Math.sin(a) * 610, 18, Math.round(sp.damage * 0.65), sp.knockbackX, sp.knockbackY, sp.ragdollForce, sp.accentColor, 'death_saucer', true, true, {
-            status: sp.status ?? 'hemorrhage',
-            statusDuration: sp.statusDuration ?? 2.8,
-          });
-        });
-        break;
-      }
-      case 'dbz_banshee_blast':
-      case 'dbz_missile_barrage': {
-        sound.playMagicCast('fire');
-        const base = target ? Math.atan2(target.y - 16 - (f.y - 24), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        const count = sp.style === 'dbz_banshee_blast' ? 5 : 6;
-        for (let idx = 0; idx < count; idx++) {
-          const off = (idx - (count - 1) * 0.5) * 0.14;
-          const a = base + off;
-          this.spawnProjectile(f, f.x + dir * 20, f.y - 24, Math.cos(a) * (sp.style === 'dbz_banshee_blast' ? 460 : 620), Math.sin(a) * (sp.style === 'dbz_banshee_blast' ? 460 : 620), 9, Math.round(sp.damage * 0.34), sp.knockbackX * 0.45, sp.knockbackY * 0.6, sp.ragdollForce * 0.45, sp.accentColor, 'ki_orb', sp.style === 'dbz_banshee_blast', false, {
-            status: sp.status,
-            statusDuration: sp.statusDuration,
-          });
-        }
-        break;
-      }
-      case 'dbz_ghost_kamikaze': {
-        sound.playMagicCast('arcane');
-        const base = target ? Math.atan2(target.y - 20 - (f.y - 28), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        [-0.36, 0, 0.36].forEach((off, idx) => {
-          const a = base + off;
-          this.spawnProjectile(f, f.x + dir * 20, f.y - 30 - idx * 6, Math.cos(a) * 350, Math.sin(a) * 350, 14, Math.round(sp.damage * 0.55), sp.knockbackX * 0.6, sp.knockbackY, sp.ragdollForce * 0.65, sp.accentColor, 'ki_ghost', true, false, {
-            status: sp.status ?? 'daze',
-            statusDuration: sp.statusDuration ?? 2.0,
-          });
-        });
-        break;
-      }
-      case 'dbz_hellzone_grenade': {
-        sound.playKiCharge();
-        const tx = target ? target.x : f.x + dir * 210;
-        const ty = target ? target.y - 24 : f.y - 40;
-        this.hazards.push({
-          id: this.nextHazardId++,
-          ownerId: f.id,
-          team: f.team,
-          x: tx,
-          y: ty,
-          radius: 145,
-          delay: 0.62,
-          maxDelay: 0.62,
-          duration: 0.42,
-          damage: sp.damage,
-          knockbackY: sp.knockbackY,
-          ragdollForce: sp.ragdollForce,
-          color: sp.accentColor,
-          kind: 'hellzone_converge',
-          triggered: false,
-          hitIds: new Set(),
-          status: sp.status ?? 'root',
-          statusDuration: sp.statusDuration ?? 1.6,
-        });
-        break;
-      }
-      case 'dbz_galactic_donut': {
-        sound.playMagicCast('arcane');
-        const tx = target ? target.x : f.x + dir * 180;
-        const ty = target ? target.y - 22 : f.y - 24;
-        this.hazards.push({
-          id: this.nextHazardId++,
-          ownerId: f.id,
-          team: f.team,
-          x: tx,
-          y: ty,
-          radius: 105,
-          delay: 0.24,
-          maxDelay: 0.24,
-          duration: 1.6,
-          damage: sp.damage,
-          knockbackY: sp.knockbackY,
-          ragdollForce: sp.ragdollForce,
-          color: sp.accentColor,
-          kind: 'galactic_donut',
-          triggered: false,
-          hitIds: new Set(),
-          status: sp.status ?? 'root',
-          statusDuration: sp.statusDuration ?? 2.4,
-        });
-        break;
-      }
-      case 'dbz_final_explosion':
-      case 'dbz_rage_wave':
-      case 'dbz_heat_dome':
-      case 'dbz_perfect_barrier': {
-        sound.playExplosion();
-        this.trauma = Math.min(1, this.trauma + (sp.style === 'dbz_final_explosion' ? 0.78 : 0.52));
-        this.spawnBloom(f.x, f.y - 22, sp.rangeMax * 1.45, sp.accentColor, 0.42, 0.96);
-        this.spawnRing(f.x, f.y - 20, sp.rangeMax, sp.accentColor, 0.42, 7);
-        this.spawnBurst(f.x, f.y - 20, sp.accentColor, 30, 420, 'spark');
-        if (sp.style === 'dbz_perfect_barrier') {
-          f.shieldBuffTimer = Math.max(f.shieldBuffTimer, 4.0);
-          f.statusEffects.unstoppable = Math.max(f.statusEffects.unstoppable ?? 0, 2.5);
-        }
-        this.hazards.push({
-          id: this.nextHazardId++,
-          ownerId: f.id,
-          team: f.team,
-          x: f.x,
-          y: f.y - 20,
-          radius: sp.rangeMax,
-          delay: 0.01,
-          maxDelay: 0.01,
-          duration: 0.45,
-          damage: sp.damage,
-          knockbackY: sp.knockbackY,
-          ragdollForce: sp.ragdollForce,
-          color: sp.accentColor,
-          kind: 'final_explosion',
-          triggered: true,
-          hitIds: new Set(),
-        });
-        for (const other of this.fighters) {
-          if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && Math.hypot(other.x - f.x, other.y - f.y) <= sp.rangeMax) {
-            this.applyHitWithEffects(f, other, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, !!sp.unblockable, sp.accentColor, sp.status, sp.statusDuration);
-          }
-        }
-        break;
-      }
-      case 'dbz_gigantic_meteor':
-      case 'dbz_stardust_fall': {
-        sound.playKiBeam(true);
-        const b = this.getBounds();
-        const centerTx = target ? target.x : f.x + dir * 220;
-        [-115, 0, 115].forEach((dx, idx) => {
-          const mx = Math.max(b.left + 60, Math.min(b.right - 60, centerTx + dx));
-          this.hazards.push({
-            id: this.nextHazardId++,
-            ownerId: f.id,
-            team: f.team,
-            x: mx,
-            y: b.floorY,
-            radius: sp.style === 'dbz_gigantic_meteor' ? 115 : 95,
-            delay: 0.42 + idx * 0.16,
-            maxDelay: 0.42 + idx * 0.16,
-            duration: 0.42,
-            damage: Math.round(sp.damage * 0.56),
-            knockbackY: sp.knockbackY,
-            ragdollForce: sp.ragdollForce,
-            color: sp.accentColor,
-            kind: 'omega_meteor',
-            triggered: false,
-            hitIds: new Set(),
-            status: sp.status,
-            statusDuration: sp.statusDuration,
-          });
-        });
-        break;
-      }
-      case 'dbz_cell_juniors_rush': {
-        sound.playKiCharge();
-        const base = target ? Math.atan2(target.y - 18 - (f.y - 26), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        [-0.28, 0, 0.28].forEach((off, idx) => {
-          const a = base + off;
-          this.spawnProjectile(
-            f,
-            f.x + dir * 20,
-            f.y - 26 - idx * 6,
-            Math.cos(a) * 460,
-            Math.sin(a) * 460,
-            15,
-            Math.round(sp.damage * 0.45),
-            sp.knockbackX * 0.6,
-            sp.knockbackY,
-            sp.ragdollForce * 0.65,
-            sp.accentColor,
-            'cell_jr',
-            true,
-            false,
-            {
-              status: sp.status ?? 'daze',
-              statusDuration: sp.statusDuration ?? 1.8,
-            }
-          );
-        });
-        break;
-      }
-      case 'dbz_bio_absorption': {
-        sound.playSlash(true);
-        this.spawnAfterimage(f, sp.accentColor);
-        f.vx = dir * 700;
-        this.spawnBloom(f.x, f.y - 18, 125, sp.accentColor, 0.26, 0.88);
-        this.spawnSlashArc(f.x + dir * 32, f.y - 18, 72, sp.accentColor, dir, 'thrust');
-        break;
-      }
-      case 'dbz_ill_rain': {
-        sound.playMagicCast('arcane');
-        [-0.55, -0.32, -0.1, 0.1, 0.32, 0.55].forEach((off, idx) => {
-          const a = -Math.PI * 0.5 + off;
-          this.spawnProjectile(
-            f,
-            f.x + Math.cos(a) * 18,
-            f.y - 34 - (idx % 2) * 8,
-            Math.cos(a) * 490,
-            Math.sin(a) * 490,
-            10,
-            Math.round(sp.damage * 0.32),
-            sp.knockbackX * 0.5,
-            sp.knockbackY * 0.75,
-            sp.ragdollForce * 0.55,
-            sp.accentColor,
-            'ill_rain_bolt',
-            true,
-            false,
-            {
-              status: sp.status ?? 'armor_break',
-              statusDuration: sp.statusDuration ?? 2.2,
-            }
-          );
-        });
-        break;
-      }
-      case 'dbz_savage_counter': {
-        sound.playKrushingBlow();
-        f.invulnTimer = Math.max(f.invulnTimer, 0.45);
-        f.shieldBuffTimer = Math.max(f.shieldBuffTimer, 2.2);
-        this.spawnBloom(f.x, f.y - 20, 130, sp.accentColor, 0.34, 0.92);
-        this.spawnRing(f.x, f.y - 20, sp.rangeMax, sp.accentColor, 0.36, 5.5);
-        this.hazards.push({
-          id: this.nextHazardId++,
-          ownerId: f.id,
-          team: f.team,
-          x: f.x,
-          y: f.y - 16,
-          radius: sp.rangeMax,
-          delay: 0.14,
-          maxDelay: 0.14,
-          duration: 0.42,
-          damage: sp.damage,
-          knockbackY: sp.knockbackY,
-          ragdollForce: sp.ragdollForce,
-          color: sp.accentColor,
-          kind: 'counter_barrier',
-          triggered: false,
-          hitIds: new Set(),
-          status: sp.status ?? 'armor_break',
-          statusDuration: sp.statusDuration ?? 2.4,
-        });
-        break;
-      }
-      case 'dbz_meteor_explosion': {
-        sound.playKiBeam(true);
-        const b = this.getBounds();
-        f.vx = dir * 620;
-        const mx = Math.max(b.left + 64, Math.min(b.right - 64, target ? target.x : f.x + dir * 135));
-        this.spawnAfterimage(f, sp.accentColor);
-        this.hazards.push({
-          id: this.nextHazardId++,
-          ownerId: f.id,
-          team: f.team,
-          x: mx,
-          y: b.floorY,
-          radius: sp.rangeMax,
-          delay: 0.28,
-          maxDelay: 0.28,
-          duration: 0.65,
-          damage: sp.damage,
-          knockbackY: sp.knockbackY,
-          ragdollForce: sp.ragdollForce,
-          color: sp.accentColor,
-          kind: 'meteor_pillar',
-          triggered: false,
-          hitIds: new Set(),
-          status: sp.status ?? 'stun',
-          statusDuration: sp.statusDuration ?? 1.8,
-        });
-        break;
-      }
-      case 'dbz_regeneration': {
-        sound.playHeal();
-        const heal = Math.round(f.maxHp * 0.14);
-        f.hp = Math.min(f.maxHp, f.hp + heal);
-        f.statusEffects.regen = Math.max(f.statusEffects.regen ?? 0, 4.2);
-        f.burnTimer = 0;
-        f.poisonTimer = 0;
-        f.bleedTimer = 0;
-        this.spawnBloom(f.x, f.y - 20, 130, sp.accentColor, 0.35, 0.9);
-        this.spawnRing(f.x, f.y - 18, 170, sp.accentColor, 0.36, 5);
-        this.spawnFloater(f.x, f.y - 68, `+${heal} REGEN!`, sp.accentColor, 1.2);
-        for (const other of this.fighters) {
-          if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && Math.hypot(other.x - f.x, other.y - f.y) <= sp.rangeMax) {
-            this.applyHitWithEffects(f, other, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, false, sp.accentColor);
-          }
-        }
-        break;
-      }
+      // ==================== ENERGY BEAM & AURA SPECIALS ====================
       // ==================== ONE PIECE CROSSOVER SPECIALS ====================
-      case 'op_gum_gatling':
-      case 'opm_consec_punches':
-      case 'opm_machine_gun_blows': {
-        sound.playSlash(false);
-        this.spawnAfterimage(f, sp.accentColor);
-        f.vx = dir * (sp.style === 'opm_consec_punches' ? 320 : 280);
-        const burstKind: Projectile['kind'] =
-          sp.style === 'op_gum_gatling' ? 'gum_fist' : sp.style === 'opm_machine_gun_blows' ? 'incinerate_bolt' : 'shockwave_fist';
-        for (let i = -1; i <= 1; i++) {
-          this.spawnProjectile(
-            f,
-            f.x + dir * 26,
-            f.y - 22 + i * 11,
-            dir * (760 + Math.abs(i) * 40),
-            i * 42,
-            10,
-            Math.round(sp.damage * 0.42),
-            sp.knockbackX * 0.45,
-            sp.knockbackY * 0.45,
-            0.18,
-            sp.accentColor,
-            burstKind,
-            false,
-            false,
-            { status: sp.status, statusDuration: sp.statusDuration }
-          );
-        }
-        break;
-      }
-      case 'op_red_hawk':
-      case 'op_king_kong_gun':
-      case 'opm_normal_punch':
-      case 'opm_serious_punch':
-      case 'opm_monster_calamity_fist':
-      case 'jjk_divergent_fist':
-      case 'jjk_black_flash_chain':
-      case 'jjk_soul_split_black_flash': {
-        sound.playExplosion();
-        this.spawnAfterimage(f, sp.accentColor);
-        const isSerious = sp.style === 'opm_serious_punch' || sp.style === 'op_king_kong_gun' || sp.style === 'jjk_soul_split_black_flash';
-        f.vx = dir * (isSerious ? 760 : 620);
-        this.spawnBloom(f.x + dir * 24, f.y - 20, isSerious ? 175 : 120, sp.accentColor, 0.28, 0.9);
-        this.spawnStarburst(f.x + dir * 32, f.y - 20, isSerious ? 125 : 85, sp.accentColor, isSerious ? 12 : 8, 0.24);
-        this.spawnSlashArc(f.x + dir * 38, f.y - 20, isSerious ? 115 : 82, sp.accentColor, dir, 'thrust');
-        if (sp.style === 'opm_serious_punch' || sp.style === 'opm_monster_calamity_fist') {
-          this.spawnProjectile(f, f.x + dir * 30, f.y - 22, dir * 880, 0, isSerious ? 24 : 16, Math.round(sp.damage * 0.72), sp.knockbackX, sp.knockbackY, sp.ragdollForce, sp.accentColor, 'shockwave_fist', false, true, { status: sp.status, statusDuration: sp.statusDuration });
-          this.spawnPillarBurst(f.x + dir * 95, 72, sp.accentColor, 0.42);
-        } else if (sp.style === 'jjk_black_flash_chain' || sp.style === 'jjk_soul_split_black_flash') {
-          this.spawnLightning(f.x, f.y - 20, f.x + dir * 135, f.y - 24, '#ef4444', 5);
-          this.spawnProjectile(f, f.x + dir * 24, f.y - 22, dir * 740, 0, 15, Math.round(sp.damage * 0.65), sp.knockbackX, sp.knockbackY, sp.ragdollForce, '#ef4444', 'black_flash_orb', false, false, { status: sp.status, statusDuration: sp.statusDuration });
-        }
-        break;
-      }
-      case 'op_bajrang_gun':
-      case 'opm_serious_table_flip':
-      case 'opm_meteor_pull_crash':
-      case 'jjk_max_elephant_drop': {
-        sound.playExplosion();
-        const b = this.getBounds();
-        const hx = Math.max(b.left + 70, Math.min(b.right - 70, target ? target.x : f.x + dir * 160));
-        f.vy = -340;
-        f.vx = dir * 160;
-        const hKind: HazardZone['kind'] =
-          sp.style === 'op_bajrang_gun'
-            ? 'bajrang_fist'
-            : sp.style === 'opm_serious_table_flip'
-              ? 'serious_table_flip'
-              : 'tatsumaki_meteor';
-        this.hazards.push({
-          id: this.nextHazardId++,
-          ownerId: f.id,
-          team: f.team,
-          x: hx,
-          y: b.floorY,
-          radius: sp.rangeMax * 0.62,
-          delay: 0.45,
-          maxDelay: 0.45,
-          duration: 0.65,
-          damage: sp.damage,
-          knockbackY: sp.knockbackY,
-          ragdollForce: sp.ragdollForce,
-          color: sp.accentColor,
-          kind: hKind,
-          triggered: false,
-          hitIds: new Set(),
-          status: sp.status ?? 'stun',
-          statusDuration: sp.statusDuration ?? 2.2,
-        });
-        break;
-      }
-      case 'op_oni_giri':
-      case 'op_king_of_hell':
-      case 'csm_iaido_demon_slash':
-      case 'jjk_cleave_render': {
-        sound.playSlash(true);
-        this.spawnAfterimage(f, sp.accentColor);
-        f.vx = dir * 880;
-        f.invulnTimer = 0.24;
-        this.spawnSlashArc(f.x + dir * 36, f.y - 20, 86, sp.accentColor, dir, 'slash');
-        this.spawnStarburst(f.x + dir * 30, f.y - 20, 75, sp.accentColor, 8, 0.18);
-        this.spawnProjectile(f, f.x + dir * 24, f.y - 22, dir * 720, 0, 18, Math.round(sp.damage * 0.52), sp.knockbackX * 0.7, sp.knockbackY * 0.7, 0.35, sp.accentColor, 'sword_slash_arc', false, true, { status: sp.status, statusDuration: sp.statusDuration });
-        break;
-      }
-      case 'op_tatsumaki_slash':
-      case 'opm_psychic_tornado':
-      case 'opm_whirlwind_iron_cut': {
-        sound.playSlash(true);
-        const b = this.getBounds();
-        const cx = Math.max(b.left + 64, Math.min(b.right - 64, target ? target.x : f.x + dir * 130));
-        this.spawnSlashArc(f.x, f.y - 20, 95, sp.accentColor, dir, 'spin');
-        this.hazards.push({
-          id: this.nextHazardId++,
-          ownerId: f.id,
-          team: f.team,
-          x: cx,
-          y: b.floorY,
-          radius: 108,
-          delay: 0.18,
-          maxDelay: 0.18,
-          duration: 2.2,
-          damage: sp.damage,
-          knockbackY: sp.knockbackY,
-          ragdollForce: sp.ragdollForce,
-          color: sp.accentColor,
-          kind: 'wind_cyclone',
-          triggered: false,
-          hitIds: new Set(),
-          status: sp.status ?? 'wind_shear',
-          statusDuration: sp.statusDuration ?? 2.2,
-        });
-        break;
-      }
-      case 'op_ashura_dead_mans_game':
-      case 'jjk_dismantle_barrage':
-      case 'csm_chainsaw_eviscerate':
-      case 'csm_hero_of_hell_blitz': {
-        sound.playSlash(true);
-        this.spawnAfterimage(f, sp.accentColor);
-        f.vx = dir * 680;
-        const projKind: Projectile['kind'] =
-          sp.style === 'csm_chainsaw_eviscerate' || sp.style === 'csm_hero_of_hell_blitz'
-            ? 'chainsaw_disc'
-            : sp.style === 'jjk_dismantle_barrage'
-              ? 'dismantle_slash'
-              : 'sword_slash_arc';
-        for (let k = -1; k <= 1; k++) {
-          this.spawnProjectile(f, f.x + dir * 24, f.y - 22 + k * 14, dir * 740, k * 65, 16, Math.round(sp.damage * 0.45), sp.knockbackX * 0.55, sp.knockbackY * 0.6, 0.35, sp.accentColor, projKind, false, true, { status: sp.status, statusDuration: sp.statusDuration });
-        }
-        if (sp.style === 'op_ashura_dead_mans_game') {
-          const b = this.getBounds();
-          this.hazards.push({
-            id: this.nextHazardId++,
-            ownerId: f.id,
-            team: f.team,
-            x: Math.max(b.left + 64, Math.min(b.right - 64, f.x + dir * 135)),
-            y: b.floorY,
-            radius: 120,
-            delay: 0.25,
-            maxDelay: 0.25,
-            duration: 0.6,
-            damage: Math.round(sp.damage * 0.65),
-            knockbackY: sp.knockbackY,
-            ragdollForce: sp.ragdollForce,
-            color: sp.accentColor,
-            kind: 'ashura_slashes',
-            triggered: false,
-            hitIds: new Set(),
-            status: sp.status ?? 'bleed',
-            statusDuration: sp.statusDuration ?? 2.6,
-          });
-        }
-        break;
-      }
-      case 'op_diable_jambe':
-      case 'op_concasse':
-      case 'op_ifrit_boef_burst':
-      case 'op_sky_walk_barrage': {
-        sound.playSlash(true);
-        this.spawnAfterimage(f, sp.accentColor);
-        f.vx = dir * (sp.style === 'op_ifrit_boef_burst' ? 760 : 620);
-        f.vy = sp.style === 'op_concasse' || sp.style === 'op_sky_walk_barrage' ? -280 : -110;
-        f.grounded = false;
-        this.spawnSlashArc(f.x + dir * 28, f.y - 16, 78, sp.accentColor, dir, sp.style === 'op_concasse' ? 'dropkick' : 'kick');
-        this.spawnProjectile(f, f.x + dir * 24, f.y - 20, dir * 680, 0, 14, Math.round(sp.damage * 0.55), sp.knockbackX * 0.7, sp.knockbackY * 0.6, 0.35, sp.accentColor, 'fire_kick', false, false, { status: sp.status ?? 'burn', statusDuration: sp.statusDuration ?? 2.4 });
-        if (sp.style === 'op_ifrit_boef_burst') {
-          this.spawnPillarBurst(f.x + dir * 85, 68, sp.accentColor, 0.45);
-        }
-        break;
-      }
-      case 'op_thunder_bagua': {
-        sound.playZap();
-        this.spawnAfterimage(f, sp.accentColor);
-        f.vx = dir * 920;
-        f.invulnTimer = 0.24;
-        this.spawnLightning(f.x, f.y - 24, f.x + dir * 210, f.y - 20, sp.accentColor, 5);
-        this.spawnStarburst(f.x + dir * 40, f.y - 22, 115, sp.accentColor, 10, 0.22);
-        break;
-      }
-      case 'op_baku_blast_breath':
-      case 'jjk_fuga_flame_arrow': {
-        sound.playKiBeam(true);
-        const b = this.getBounds();
-        const beamEndX = dir === 1 ? Math.min(b.right - 20, f.x + sp.rangeMax) : Math.max(b.left + 20, f.x - sp.rangeMax);
-        const beamY = f.y - 24;
-        this.spawnBloom(f.x + dir * 28, beamY, 130, sp.accentColor, 0.28, 0.9);
-        this.spawnProjectile(f, f.x + dir * 26, beamY, dir * 780, 0, 18, Math.round(sp.damage * 0.7), sp.knockbackX, sp.knockbackY, sp.ragdollForce, sp.accentColor, 'baku_blast', false, true, { status: sp.status ?? 'burn', statusDuration: sp.statusDuration ?? 2.8 });
-        this.hazards.push({
-          id: this.nextHazardId++,
-          ownerId: f.id,
-          team: f.team,
-          x: f.x + dir * 24,
-          y: beamY,
-          endX: beamEndX,
-          endY: beamY,
-          radius: 26,
-          delay: 0,
-          maxDelay: 0.01,
-          duration: 0.34,
-          damage: sp.damage,
-          knockbackY: sp.knockbackY,
-          ragdollForce: sp.ragdollForce,
-          color: sp.accentColor,
-          kind: 'beam_line',
-          triggered: true,
-          hitIds: new Set(),
-        });
-        this.checkBeamHits(f, f.x + dir * 24, beamY, beamEndX, beamY, sp, !!sp.unblockable, 46);
-        break;
-      }
-      case 'op_conqueror_roar': {
-        sound.playMonsterRoar(true);
-        this.trauma = Math.min(1, this.trauma + 0.48);
-        this.spawnRing(f.x, f.y - 20, sp.rangeMax, '#dc2626', 0.42, 7);
-        this.spawnLightning(f.x - 100, f.y - 40, f.x + 100, f.y - 40, '#dc2626', 4);
-        this.spawnStarburst(f.x, f.y - 24, 140, '#dc2626', 14, 0.28);
-        for (const other of this.fighters) {
-          if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && Math.hypot(other.x - f.x, other.y - f.y) <= sp.rangeMax) {
-            this.applyHitWithEffects(f, other, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, !!sp.unblockable, sp.accentColor, sp.status ?? 'stun', sp.statusDuration ?? 2.2);
-          }
-        }
-        break;
-      }
-      case 'op_flame_bagua_dragon': {
-        sound.playExplosion();
-        const b = this.getBounds();
-        f.vx = dir * 640;
-        const hx = Math.max(b.left + 70, Math.min(b.right - 70, target ? target.x : f.x + dir * 165));
-        this.spawnPillarBurst(hx, 92, '#f97316', 0.56);
-        this.hazards.push({
-          id: this.nextHazardId++,
-          ownerId: f.id,
-          team: f.team,
-          x: hx,
-          y: b.floorY,
-          radius: 135,
-          delay: 0.35,
-          maxDelay: 0.35,
-          duration: 0.72,
-          damage: sp.damage,
-          knockbackY: sp.knockbackY,
-          ragdollForce: sp.ragdollForce,
-          color: '#f97316',
-          kind: 'flame_bagua',
-          triggered: false,
-          hitIds: new Set(),
-          status: sp.status ?? 'hellfire',
-          statusDuration: sp.statusDuration ?? 2.8,
-        });
-        break;
-      }
       // ==================== CHAINSAW MAN SPECIALS ====================
-      case 'csm_rip_cord_rev':
-      case 'csm_pochita_heart_chain':
-      case 'csm_fiend_bite_feast':
-      case 'csm_true_blood_maiden': {
-        sound.playHeal();
-        const heal = Math.round(f.maxHp * 0.14);
-        f.hp = Math.min(f.maxHp, f.hp + heal);
-        f.statusEffects.rage = Math.max(f.statusEffects.rage ?? 0, 5.0);
-        this.spawnBloom(f.x, f.y - 20, 125, sp.accentColor, 0.32, 0.85);
-        this.spawnRing(f.x, f.y - 20, 145, sp.accentColor, 0.34, 5);
-        this.spawnFloater(f.x, f.y - 68, `+${heal} REV!`, sp.accentColor, 1.15);
-        for (const other of this.fighters) {
-          if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && Math.hypot(other.x - f.x, other.y - f.y) <= sp.rangeMax) {
-            this.applyHitWithEffects(f, other, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, false, sp.accentColor, sp.status ?? 'bleed', sp.statusDuration ?? 2.5);
-          }
-        }
-        break;
-      }
-      case 'csm_finger_bang':
-      case 'csm_thousand_spear_halo':
-      case 'csm_blood_hammer':
-      case 'jjk_piercing_blood_manji': {
-        sound.playRailgun();
-        const projKind: Projectile['kind'] =
-          sp.style === 'csm_finger_bang'
-            ? 'control_spear'
-            : sp.style === 'csm_thousand_spear_halo'
-              ? 'control_spear'
-              : 'blood_spear';
-        const count = sp.style === 'csm_thousand_spear_halo' ? 5 : sp.style === 'csm_finger_bang' ? 2 : 1;
-        for (let i = 0; i < count; i++) {
-          const offset = count > 1 ? (i - (count - 1) * 0.5) * 14 : 0;
-          this.spawnProjectile(
-            f,
-            f.x + dir * 26,
-            f.y - 24 + offset,
-            dir * (840 + i * 35),
-            offset * 2.5,
-            sp.style === 'csm_blood_hammer' ? 18 : 11,
-            Math.round(sp.damage / Math.max(1, count * 0.65)),
-            sp.knockbackX,
-            sp.knockbackY,
-            sp.ragdollForce,
-            sp.accentColor,
-            projKind,
-            sp.style === 'csm_thousand_spear_halo',
-            sp.style === 'jjk_piercing_blood_manji',
-            { status: sp.status ?? 'bleed', statusDuration: sp.statusDuration ?? 2.4 }
-          );
-        }
-        break;
-      }
-      case 'csm_crush_ritual':
-      case 'csm_control_chains_bind':
-      case 'csm_blood_rain_spears':
-      case 'csm_curse_nail_count': {
-        sound.playZap();
-        const b = this.getBounds();
-        const tx = Math.max(b.left + 64, Math.min(b.right - 64, target ? target.x : f.x + dir * 180));
-        const hKind: HazardZone['kind'] =
-          sp.style === 'csm_blood_rain_spears'
-            ? 'blood_rain_spears'
-            : sp.style === 'csm_curse_nail_count'
-              ? 'curse_nail_pin'
-              : 'control_ritual';
-        this.hazards.push({
-          id: this.nextHazardId++,
-          ownerId: f.id,
-          team: f.team,
-          x: tx,
-          y: b.floorY,
-          radius: 105,
-          delay: 0.36,
-          maxDelay: 0.36,
-          duration: hKind === 'blood_rain_spears' ? 2.4 : 0.65,
-          damage: sp.damage,
-          knockbackY: sp.knockbackY,
-          ragdollForce: sp.ragdollForce,
-          color: sp.accentColor,
-          kind: hKind,
-          triggered: false,
-          hitIds: new Set(),
-          status: sp.status ?? 'root',
-          statusDuration: sp.statusDuration ?? 2.2,
-        });
-        break;
-      }
-      case 'csm_kon_fox_devour':
-      case 'jjk_divine_dogs_rush':
-      case 'jjk_nue_lightning_dive': {
-        sound.playMonsterRoar(true);
-        const pKind: Projectile['kind'] =
-          sp.style === 'csm_kon_fox_devour' ? 'cursing_fox' : sp.style === 'jjk_nue_lightning_dive' ? 'nue_bolt' : 'cursing_fox';
-        this.spawnProjectile(
-          f,
-          f.x + dir * 24,
-          f.y - 26,
-          dir * 720,
-          sp.style === 'jjk_nue_lightning_dive' ? -45 : 0,
-          20,
-          sp.damage,
-          sp.knockbackX,
-          sp.knockbackY,
-          sp.ragdollForce,
-          sp.accentColor,
-          pKind,
-          true,
-          sp.style === 'csm_kon_fox_devour',
-          { status: sp.status ?? 'shock', statusDuration: sp.statusDuration ?? 2.2 }
-        );
-        if (sp.style === 'jjk_nue_lightning_dive' && target) {
-          this.spawnLightning(f.x, f.y - 34, target.x, target.y - 18, sp.accentColor, 4);
-        }
-        break;
-      }
-      case 'csm_future_sight_parry':
-      case 'opm_water_stream_deflect': {
-        sound.playBlock(true);
-        f.invulnTimer = Math.max(f.invulnTimer, 0.55);
-        f.shieldBuffTimer = 3.5;
-        this.spawnRing(f.x, f.y - 20, 95, sp.accentColor, 0.28, 4.5);
-        this.spawnSlashArc(f.x + dir * 26, f.y - 20, 74, sp.accentColor, dir, 'counter');
-        for (const other of this.fighters) {
-          if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && Math.hypot(other.x - f.x, other.y - f.y) <= sp.rangeMax) {
-            this.applyHitWithEffects(f, other, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, false, sp.accentColor, sp.status ?? 'daze', sp.statusDuration ?? 2.0);
-          }
-        }
-        break;
-      }
       // ==================== ONE PUNCH MAN & JJK SPECIALS ====================
-      case 'opm_incinerate_beam':
-      case 'opm_spiral_incineration': {
-        sound.playKiBeam(true);
-        const b = this.getBounds();
-        const beamEndX = dir === 1 ? Math.min(b.right - 20, f.x + sp.rangeMax) : Math.max(b.left + 20, f.x - sp.rangeMax);
-        const beamY = f.y - 24;
-        this.spawnBloom(f.x + dir * 26, beamY, 130, sp.accentColor, 0.28, 0.9);
-        this.hazards.push({
-          id: this.nextHazardId++,
-          ownerId: f.id,
-          team: f.team,
-          x: f.x + dir * 24,
-          y: beamY,
-          endX: beamEndX,
-          endY: beamY,
-          radius: sp.style === 'opm_spiral_incineration' ? 28 : 22,
-          delay: 0,
-          maxDelay: 0.01,
-          duration: 0.34,
-          damage: sp.damage,
-          knockbackY: sp.knockbackY,
-          ragdollForce: sp.ragdollForce,
-          color: sp.accentColor,
-          kind: sp.style === 'opm_spiral_incineration' ? 'ki_beam' : 'beam_line',
-          triggered: true,
-          hitIds: new Set(),
-        });
-        this.checkBeamHits(f, f.x + dir * 24, beamY, beamEndX, beamY, sp, !!sp.unblockable, 46);
-        break;
-      }
-      case 'opm_rocket_stomp': {
-        sound.playExplosion();
-        f.vy = -420;
-        f.vx = dir * 240;
-        f.grounded = false;
-        break;
-      }
-      case 'opm_psychic_bind': {
-        sound.playMagicCast('arcane');
-        if (target) {
-          target.vy = -260;
-          target.grounded = false;
-          target.statusEffects.tele_hold = Math.max(target.statusEffects.tele_hold ?? 0, 2.2);
-          this.spawnRing(target.x, target.y - 20, 72, sp.accentColor, 0.35, 4);
-          this.applyHitWithEffects(f, target, sp.damage, 0, -240, 0.45, f.x, true, sp.accentColor, 'tele_hold', 2.2);
-        }
-        break;
-      }
-      case 'opm_debris_barrage': {
-        sound.playMagicCast('arcane');
-        for (let i = -1; i <= 1; i++) {
-          this.spawnProjectile(f, f.x + dir * 24, f.y - 34 + i * 16, dir * 620, i * 55, 13, Math.round(sp.damage * 0.45), sp.knockbackX * 0.65, sp.knockbackY * 0.65, 0.35, sp.accentColor, 'psychic_debris', true, false, { status: sp.status, statusDuration: sp.statusDuration });
-        }
-        break;
-      }
-      case 'opm_gamma_ray_burst': {
-        sound.playExplosion();
-        const b = this.getBounds();
-        const gx = Math.max(b.left + 80, Math.min(b.right - 80, target ? target.x : f.x + dir * 180));
-        this.spawnPillarBurst(gx, 108, sp.accentColor, 0.64);
-        this.spawnStarburst(gx, b.floorY - 40, 145, sp.accentColor, 14, 0.32);
-        this.spawnProjectile(f, f.x + dir * 26, f.y - 28, dir * 680, 0, 20, Math.round(sp.damage * 0.45), sp.knockbackX, sp.knockbackY, sp.ragdollForce, sp.accentColor, 'cosmic_gamma', false, true, { status: sp.status ?? 'hellfire', statusDuration: sp.statusDuration ?? 2.6 });
-        this.hazards.push({
-          id: this.nextHazardId++,
-          ownerId: f.id,
-          team: f.team,
-          x: gx,
-          y: b.floorY,
-          radius: 145,
-          delay: 0.42,
-          maxDelay: 0.42,
-          duration: 0.75,
-          damage: sp.damage,
-          knockbackY: sp.knockbackY,
-          ragdollForce: sp.ragdollForce,
-          color: sp.accentColor,
-          kind: 'gamma_ray_burst',
-          triggered: false,
-          hitIds: new Set(),
-          status: sp.status ?? 'hellfire',
-          statusDuration: sp.statusDuration ?? 2.6,
-        });
-        break;
-      }
-      case 'jjk_lapse_blue':
-      case 'jjk_reversal_red':
-      case 'jjk_hollow_purple': {
-        sound.playKiBeam(sp.style === 'jjk_hollow_purple');
-        const isPurple = sp.style === 'jjk_hollow_purple';
-        const isBlue = sp.style === 'jjk_lapse_blue';
-        this.spawnBloom(f.x + dir * 28, f.y - 24, isPurple ? 160 : 105, sp.accentColor, 0.3, 0.9);
-        if (isPurple) {
-          this.spawnStarburst(f.x + dir * 32, f.y - 24, 120, '#c084fc', 12, 0.25);
-        }
-        this.spawnProjectile(
-          f,
-          f.x + dir * 26,
-          f.y - 24,
-          dir * (isPurple ? 660 : 720),
-          0,
-          isPurple ? 26 : 16,
-          sp.damage,
-          isBlue ? -sp.knockbackX : sp.knockbackX,
-          sp.knockbackY,
-          sp.ragdollForce,
-          sp.accentColor,
-          'hollow_purple',
-          isBlue,
-          isPurple,
-          { status: sp.status, statusDuration: sp.statusDuration }
-        );
-        break;
-      }
-      case 'jjk_unlimited_void':
-      case 'jjk_malevolent_shrine':
-      case 'jjk_chimera_shadow_garden': {
-        sound.playExplosion();
-        const b = this.getBounds();
-        const dx = Math.max(b.left + 95, Math.min(b.right - 95, target ? target.x : f.x + dir * 130));
-        const domainKind: HazardZone['kind'] =
-          sp.style === 'jjk_unlimited_void'
-            ? 'unlimited_void'
-            : sp.style === 'jjk_malevolent_shrine'
-              ? 'malevolent_shrine'
-              : 'chimera_shadow_garden';
-        this.spawnPillarBurst(dx, 130, sp.accentColor, 0.62);
-        this.spawnStarburst(dx, b.floorY - 60, 150, sp.accentColor, 14, 0.34);
-        this.hazards.push({
-          id: this.nextHazardId++,
-          ownerId: f.id,
-          team: f.team,
-          x: dx,
-          y: b.floorY,
-          radius: 175,
-          delay: 0.42,
-          maxDelay: 0.42,
-          duration: 2.6,
-          damage: sp.damage,
-          knockbackY: sp.knockbackY,
-          ragdollForce: sp.ragdollForce,
-          color: sp.accentColor,
-          kind: domainKind,
-          triggered: false,
-          hitIds: new Set(),
-          status: sp.status ?? (domainKind === 'unlimited_void' ? 'stun' : domainKind === 'malevolent_shrine' ? 'bleed' : 'shadow_bind'),
-          statusDuration: sp.statusDuration ?? 2.8,
-        });
-        break;
-      }
       default:
-        this.executeDeduplicatedSpecial(f, sp, dir, target);
+        this.startTickNativeSpecial(f, sp, dir, target);
         break;
     }
   }
 
-  private executeDeduplicatedSpecial(f: Fighter, sp: SpecialAttackDef, dir: 1 | -1, target: Fighter | null) {
+  // ======================= CHOREOGRAPHED SPECIALS =======================
+
+  /** Start-of-active behaviour for bespoke styles whose work happens per tick (dashes, dives, channels). */
+  private startTickNativeSpecial(f: Fighter, sp: SpecialAttackDef, dir: 1 | -1, target: Fighter | null) {
     const st = sp.style;
     const b = this.getBounds();
+    if (st === 'bull_stampede' || st === 'crusader_ram') {
+      sound.playHit(true);
+      this.spawnAfterimage(f, sp.accentColor);
+      f.vx = dir * (st === 'bull_stampede' ? 760 : 680);
+      this.spawnGroundDust(f.x, b.floorY, -dir, 10, sp.accentColor);
+      return;
+    }
+    if (st === 'demon_dive' || st === 'gargoyle_drop' || st === 'lich_dive') {
+      sound.playSlash(true);
+      const dx = target ? target.x - f.x : dir * 200;
+      f.vy = -560;
+      f.vx = Math.max(-420, Math.min(420, dx * 1.4));
+      f.grounded = false;
+      this.spawnGroundDust(f.x, b.floorY, 0, 12, '#d6d3d1');
+      this.spawnRing(f.x, b.floorY - 4, 70, sp.accentColor, 0.3, 3);
+      return;
+    }
+    // Channels: flame jets, breath cones, spinning frenzies, pike walls
+    sound.playSlash(true);
+    f.vx = dir * 120;
+    this.spawnRing(f.x, f.y - 18, 60, sp.accentColor, 0.26, 3);
+  }
 
-    // 1. Heal / Sanctuary / Defensive Ward / Taunt
-    if (
-      st === 'novice_ward' ||
-      st === 'sanctuary_mend' ||
-      st === 'elixir_chug' ||
-      st === 'natures_bloom' ||
-      st === 'vow_of_steel' ||
-      st === 'ancestral_mend' ||
-      st === 'hydra_regen' ||
-      st === 'golem_bastion' ||
-      st === 'mk_shao_taunt' ||
-      st === 'bat_drain' ||
-      st === 'ghoul_feast'
-    ) {
-      sound.playHeal();
-      const heal = Math.round(Math.max(24, f.maxHp * 0.14));
-      f.hp = Math.min(f.maxHp, f.hp + heal);
-      if (st === 'vow_of_steel' || st === 'golem_bastion' || st === 'novice_ward') {
-        f.shieldBuffTimer = 4.5;
+  private startChoreography(f: Fighter, sp: SpecialAttackDef) {
+    f.choreoBeatIndex = 0;
+    f.choreoOriginX = f.x;
+    f.choreoOriginY = f.y;
+    f.pendingHitTargetIds.clear();
+    this.tickChoreography(f, sp, 0);
+  }
+
+  private tickChoreography(f: Fighter, sp: SpecialAttackDef, dt: number) {
+    const ch = getChoreographyForSpecial(sp, f.evolutionStage);
+    if (!ch) return;
+    const t = f.actionDuration > 0 ? f.actionTimer / f.actionDuration : 1;
+    while (f.choreoBeatIndex < ch.beats.length && ch.beats[f.choreoBeatIndex].at <= t + 1e-6) {
+      const beat = ch.beats[f.choreoBeatIndex];
+      f.choreoBeatIndex++;
+      this.runBeat(f, sp, beat);
+    }
+    const cd = ch.continuousDash;
+    if (cd && dt > 0) {
+      if (cd.vx) f.vx = f.facing * cd.vx;
+      if (cd.vy) f.vy = cd.vy;
+      if (Math.random() < dt * (cd.afterimageRate ?? 20)) this.spawnAfterimage(f, sp.accentColor);
+      if (cd.particle && Math.random() < 0.6) {
+        this.spawnParticle(f.x - f.facing * 10, f.y - 10 + (Math.random() - 0.5) * 30, -f.vx * 0.15, -20, sp.accentColor, 4, 0.3, cd.particle);
       }
-      this.spawnBloom(f.x, f.y - 18, 115, sp.accentColor, 0.28, 0.8);
-      this.spawnRing(f.x, f.y - 16, 125, sp.accentColor, 0.34, 4);
-      this.spawnFloater(f.x, f.y - 58, `+${heal}`, sp.accentColor, 1.12);
-      if (sp.damage > 0) {
+      if (f.grounded && Math.random() < dt * 18) this.spawnGroundDust(f.x, this.getBounds().floorY, -f.facing, 2, '#cbd5e1');
+      const share = cd.damageShare ?? 0;
+      if (share > 0) {
         for (const other of this.fighters) {
-          if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && Math.hypot(other.x - f.x, other.y - f.y) <= sp.rangeMax) {
-            this.applyHitWithEffects(f, other, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, !!sp.unblockable, sp.accentColor, sp.status, sp.statusDuration);
+          if (!isHostile(f, other, this.ffaMode) || other.action === 'dead' || f.pendingHitTargetIds.has(other.id)) continue;
+          if (Math.hypot(other.x - f.x, other.y - f.y) < (cd.hitRadius ?? 80)) {
+            f.pendingHitTargetIds.add(other.id);
+            this.applyHitWithEffects(f, other, Math.max(1, Math.round(sp.damage * share)), sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, !!sp.unblockable, sp.accentColor, sp.status, sp.statusDuration);
           }
         }
       }
-      return;
     }
+  }
 
-    // 2. Teleports & Blinks
-    if (
-      st === 'imp_blink' ||
-      st === 'beholder_blink' ||
-      st === 'mist_step' ||
-      st === 'mk_scorp_teleport' ||
-      st === 'mk_raid_tele' ||
-      st === 'mk_kit_throat' ||
-      st === 'gf_tele' ||
-      st === 'smoke_escape' ||
-      st === 'evasive_leap'
-    ) {
-      sound.playEvade();
-      this.spawnAfterimage(f, sp.accentColor);
-      if (target) {
-        const behind = st !== 'smoke_escape' && st !== 'evasive_leap';
-        f.x = Math.max(b.left + 32, Math.min(b.right - 32, target.x + (behind ? dir * 56 : -dir * 95)));
-        f.facing = target.x >= f.x ? 1 : -1;
-      } else {
-        f.vx = -dir * 420;
-      }
-      f.invulnTimer = 0.28;
-      this.spawnBloom(f.x, f.y - 18, 90, sp.accentColor, 0.24, 0.78);
-      this.spawnSlashArc(f.x + f.facing * 26, f.y - 20, 74, sp.accentColor, f.facing, 'backhand');
-      if (target && Math.hypot(target.x - f.x, target.y - f.y) <= Math.max(105, sp.rangeMax)) {
-        this.applyHitWithEffects(f, target, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, !!sp.unblockable, sp.accentColor, sp.status, sp.statusDuration);
-      }
-      return;
+  private beatSfx(kind: SpecialBeatSpec['sfx']) {
+    switch (kind) {
+      case 'slash': sound.playSlash(true); break;
+      case 'zap': sound.playZap(); break;
+      case 'explosion': sound.playExplosion(); break;
+      case 'hit': sound.playHit(true); break;
+      case 'roar': sound.playMonsterRoar(true); break;
+      case 'magic': sound.playMagicCast('arcane'); break;
+      case 'ice': sound.playMagicCast('ice'); break;
+      case 'heal': sound.playHeal(); break;
+      case 'warp': sound.playWarp(); break;
+      default: break;
     }
+  }
 
-    // 3. Hooks & Pulls
-    if (
-      st === 'mk_hs_spear' ||
-      st === 'dread_pull' ||
-      st === 'kraken_hook' ||
-      st === 'nm_pd_hook' ||
-      st === 'nm_fw_hook' ||
-      st === 'nm_ds_hook' ||
-      st === 'nm_hm_hook' ||
-      st === 'nm_nh_hook'
-    ) {
-      sound.playSlash(true);
-      const hookKind: Projectile['kind'] = st.startsWith('nm_') ? 'flesh_hook' : 'hook_chain';
-      this.spawnProjectile(f, f.x + dir * 24, f.y - 22, dir * 820, 0, 12, sp.damage, -460, -180, 0.45, sp.accentColor, hookKind, false, false, { status: sp.status, statusDuration: sp.statusDuration });
-      return;
+  private beatVfx(kind: BeatVfx | undefined, x: number, y: number, color: string, radius: number) {
+    if (!kind) return;
+    switch (kind) {
+      case 'ring': this.spawnRing(x, y, radius, color, 0.34, 4); break;
+      case 'pillar': this.spawnPillarBurst(x, Math.max(40, radius * 0.6), color, 0.5); break;
+      case 'starburst': this.spawnStarburst(x, y, radius, color, 12, 0.28); break;
+      case 'petals': for (let i = 0; i < 14; i++) this.spawnParticle(x + (Math.random() - 0.5) * radius, y - Math.random() * 40, (Math.random() - 0.5) * 220, -60 - Math.random() * 120, Math.random() < 0.5 ? color : '#fbcfe8', 4 + Math.random() * 3, 0.8, 'shard', 60); break;
+      case 'shards': this.spawnBurst(x, y, color, 16, 320, 'shard'); break;
+      case 'embers': this.spawnBurst(x, y, color, 18, 260, 'ember'); break;
+      case 'smoke': this.spawnBurst(x, y, '#1e1b4b', 12, 140, 'smoke'); break;
+      case 'sparks': this.spawnBurst(x, y, color, 16, 340, 'spark'); break;
+      case 'runes': this.spawnRing(x, y, radius * 0.7, color, 0.5, 2); this.spawnRing(x, y, radius, color, 0.6, 1.5); break;
+      case 'lightning': this.spawnLightning(x, y - 260, x + (Math.random() - 0.5) * 40, y, color, 3); break;
     }
+  }
 
-    // 4. Beams & Eyegaze
-    if (
-      st === 'coil_beam' ||
-      st === 'beholder_beam' ||
-      st === 'eye_shock' ||
-      st === 'nm_am_gaze' ||
-      st === 'nm_mw_gaze' ||
-      st === 'nm_nh_gaze' ||
-      st === 'nm_ca_gaze' ||
-      st === 'nm_ns_gaze' ||
-      st === 'nm_vp_gaze'
-    ) {
-      sound.playZap();
-      const endX = dir === 1 ? Math.min(b.right - 20, f.x + sp.rangeMax) : Math.max(b.left + 20, f.x - sp.rangeMax);
-      const y = f.y - 24;
-      this.hazards.push({
-        id: this.nextHazardId++,
-        ownerId: f.id,
-        team: f.team,
-        x: f.x + dir * 20,
-        y,
-        endX,
-        endY: y,
-        radius: 18,
-        delay: 0,
-        maxDelay: 0.01,
-        duration: 0.3,
-        damage: sp.damage,
-        knockbackY: sp.knockbackY,
-        ragdollForce: sp.ragdollForce,
-        color: sp.accentColor,
-        kind: 'beam_line',
-        triggered: true,
-        hitIds: new Set(),
-      });
-      this.checkBeamHits(f, f.x + dir * 20, y, endX, y, sp, !!sp.unblockable, 40);
-      return;
-    }
-
-    // 5. Area Traps / Hazards / Rain / Prisons / Eclipses / Quakes
-    if (
-      st.includes('quake') ||
-      st.includes('rain') ||
-      st.includes('blood') ||
-      st.includes('prison') ||
-      st.includes('eclipse') ||
-      st.includes('tendril') ||
-      st.includes('spikes') ||
-      st.includes('mine') ||
-      st.includes('meteor') ||
-      st.includes('blizzard') ||
-      st.includes('sky') ||
-      st.includes('klone') ||
-      st.includes('demonfire') ||
-      st.includes('corpse') ||
-      st.includes('roots') ||
-      st === 'holy_smite' ||
-      st === 'solar_burst' ||
-      st === 'mk_fuj_gust' ||
-      st === 'beholder_vortex' ||
-      st === 'mk_shin_blast' ||
-      st === 'wendigo_chill' ||
-      st === 'lich_nova'
-    ) {
-      sound.playMagicCast('arcane');
-      const hx = Math.max(b.left + 64, Math.min(b.right - 64, target ? target.x : f.x + dir * 130));
-      const hKind: HazardZone['kind'] =
-        st.includes('rain') || st.includes('blood')
-          ? 'blood_rain_cloud'
-          : st.includes('prison')
-            ? 'bone_cage_trap'
-            : st.includes('eclipse')
-              ? 'eclipse_shroud'
-              : st.includes('tendril')
-                ? 'void_tendril_pit'
-                : st.includes('spikes') || st.includes('roots')
-                  ? 'bone_spikes'
-                  : st.includes('blizzard') || st.includes('chill')
-                    ? 'frost_zone'
-                    : st.includes('gust') || st.includes('vortex')
-                      ? 'wind_cyclone'
-                      : st.includes('sky') || st.includes('smite')
-                        ? 'lightning_pillar'
-                        : st.includes('meteor')
-                          ? 'meteor'
-                          : 'hellfire_pillar';
-      this.hazards.push({
-        id: this.nextHazardId++,
-        ownerId: f.id,
-        team: f.team,
-        x: hx,
-        y: b.floorY,
-        radius: Math.max(78, Math.min(135, sp.rangeMax * 0.45)),
-        delay: 0.28,
-        maxDelay: 0.28,
-        duration: hKind === 'blood_rain_cloud' || hKind === 'frost_zone' ? 2.2 : 0.6,
-        damage: sp.damage,
-        knockbackY: sp.knockbackY,
-        ragdollForce: sp.ragdollForce,
-        color: sp.accentColor,
-        kind: hKind,
-        triggered: false,
-        hitIds: new Set(),
-        status: sp.status,
-        statusDuration: sp.statusDuration,
-      });
-      return;
-    }
-
-    // 6. Projectile / Volley / Flask / Knife / Skull / Eye casters
-    if (
-      st.includes('bolt') ||
-      st.includes('volley') ||
-      st.includes('barrage') ||
-      st.includes('knife') ||
-      st.includes('fan') ||
-      st.includes('fireball') ||
-      st.includes('flask') ||
-      st.includes('acid') ||
-      st.includes('spit') ||
-      st.includes('wisps') ||
-      st.includes('swarm') ||
-      st.includes('fire') ||
-      st.includes('snowball') ||
-      st.includes('sand') ||
-      st.includes('hurl') ||
-      st.includes('lance') ||
-      st.includes('skewer') ||
-      st.includes('cinders') ||
-      st.includes('harvest') ||
-      st.includes('possess')
-    ) {
-      sound.playMagicCast('fire');
-      const count = st.includes('barrage') || st.includes('volley') || st.includes('fan') || st.includes('swarm') ? 3 : 1;
-      const pKind: Projectile['kind'] =
-        st.includes('knife') || st.includes('fan')
-          ? 'steel_fan'
-          : st.includes('flask') || st.includes('acid') || st.includes('spit')
-            ? 'acid_orb'
-            : st.includes('lance') || st.includes('skewer')
-              ? 'lance'
-              : st.includes('snowball')
-                ? 'ice_ball'
-                : st.includes('wisps') || st.includes('harvest') || st.includes('possess')
-                  ? 'soul_skull'
-                  : 'fireball';
-      for (let i = 0; i < count; i++) {
-        const vy = count > 1 ? (i - 1) * 70 : 0;
-        this.spawnProjectile(f, f.x + dir * 24, f.y - 22, dir * 640, vy, 11, Math.round(sp.damage / Math.max(1, count * 0.7)), sp.knockbackX, sp.knockbackY, sp.ragdollForce, sp.accentColor, pKind, st.includes('wisps'), false, { status: sp.status, statusDuration: sp.statusDuration });
-      }
-      return;
-    }
-
-    // 7. Roars / Screams / Choirs / Cones
-    if (st.includes('roar') || st.includes('howl') || st.includes('screech') || st.includes('choir') || st.includes('bell') || st === 'mk_sin_lev') {
-      sound.playMonsterRoar(true);
-      this.spawnRing(f.x, f.y - 20, sp.rangeMax, sp.accentColor, 0.38, 6);
-      this.spawnStarburst(f.x, f.y - 24, 95, sp.accentColor, 10, 0.24);
-      for (const other of this.fighters) {
-        if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && Math.hypot(other.x - f.x, other.y - f.y) <= sp.rangeMax) {
-          this.applyHitWithEffects(f, other, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, !!sp.unblockable, sp.accentColor, sp.status ?? 'daze', sp.statusDuration ?? 2.0);
-        }
-      }
-      return;
-    }
-
-    // 8. Dash / Dive / Rush / Cyclone / Maw / Slash melee arts (remaining styles)
-    sound.playSlash(true);
-    this.spawnAfterimage(f, sp.accentColor);
-    f.vx = dir * 680;
-    if (st.includes('dive') || st.includes('leap') || st.includes('vault') || st.includes('drop') || st.includes('flip') || st.includes('pounce') || st.includes('swoop')) {
-      f.vy = -320;
-      f.grounded = false;
-    }
-    this.spawnSlashArc(f.x + dir * 30, f.y - 20, Math.min(110, sp.rangeMax * 0.7), sp.accentColor, dir, st.includes('cyclone') || st.includes('spin') || st.includes('sweep') ? 'spin' : st.includes('slam') ? 'slam' : 'slash');
+  private hitArea(f: Fighter, sp: SpecialAttackDef, beat: SpecialBeatSpec, cx: number, cy: number, radius: number, frontOnly = false): number {
+    const dmg = Math.max(1, Math.round(sp.damage * beat.damageShare));
+    const km = beat.knockbackMult ?? 1;
+    let hits = 0;
     for (const other of this.fighters) {
-      if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && Math.hypot(other.x - f.x, other.y - f.y) <= Math.max(92, sp.rangeMax * 0.65)) {
-        f.pendingHitTargetIds.add(other.id);
-        this.applyHitWithEffects(f, other, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, !!sp.unblockable, sp.accentColor, sp.status, sp.statusDuration);
+      if (!isHostile(f, other, this.ffaMode) || other.action === 'dead') continue;
+      const dx = other.x - cx;
+      if (frontOnly && Math.sign(dx || f.facing) !== f.facing && Math.abs(dx) > 24) continue;
+      if (Math.hypot(dx, other.y - 16 - cy) <= radius) {
+        hits++;
+        this.applyHitWithEffects(f, other, dmg, sp.knockbackX * km, sp.knockbackY * km, sp.ragdollForce * km, f.x, !!sp.unblockable, sp.accentColor, beat.status ?? sp.status, beat.statusDuration ?? sp.statusDuration);
       }
     }
+    return hits;
+  }
+
+  private livingEnemies(f: Fighter, cap = 6): Fighter[] {
+    const list = this.fighters.filter((o) => isHostile(f, o, this.ffaMode) && o.action !== 'dead');
+    list.sort((a, b) => Math.abs(a.x - f.x) - Math.abs(b.x - f.x));
+    return list.slice(0, cap);
+  }
+
+  private runBeat(f: Fighter, sp: SpecialAttackDef, beat: SpecialBeatSpec) {
+    const b = this.getBounds();
+    const target = findNearestEnemy(f, this.fighters, this.ffaMode);
+    const dir: 1 | -1 = target ? (target.x >= f.x ? 1 : -1) : f.facing;
+    const def = ARCHETYPES[f.archetypeId];
+    const color = sp.isUltimate ? def.auraColor : sp.accentColor;
+    const clampX = (x: number, m = 40) => Math.max(b.left + m, Math.min(b.right - m, x));
+    const share = beat.damageShare;
+    const dmg = Math.max(1, Math.round(sp.damage * share));
+    const status = beat.status ?? sp.status;
+    const statusDuration = beat.statusDuration ?? sp.statusDuration;
+    if (beat.kind !== 'dash') f.facing = dir;
+    this.beatSfx(beat.sfx);
+    if (beat.shake) this.trauma = Math.min(1, this.trauma + beat.shake);
+    if (beat.hitstop) this.hitstopTimer = Math.max(this.hitstopTimer, beat.hitstop);
+
+    switch (beat.kind) {
+      case 'slash': {
+        const radius = beat.radius ?? 90;
+        const cx = f.x + dir * (beat.offsetX ?? 34);
+        const cy = f.y - 20 + (beat.offsetY ?? 0);
+        this.spawnSlashArc(cx, cy, radius, color, dir, beat.slashKind ?? 'slash');
+        if (share > 0) this.hitArea(f, sp, beat, cx, cy, radius * 0.9, (beat.offsetX ?? 34) !== 0);
+        this.beatVfx(beat.vfx, cx, cy, color, radius);
+        break;
+      }
+      case 'slam': {
+        const radius = beat.radius ?? 120;
+        const cx = beat.atTarget && target ? target.x : f.x;
+        const floor = b.floorY;
+        this.spawnRing(cx, floor - 6, radius, color, 0.36, 6);
+        this.spawnBloom(cx, floor - 14, radius * 1.1, color, 0.3, 0.85);
+        this.spawnGroundDust(cx, floor, 0, 18, '#d6d3d1');
+        this.addGroundDecal(cx, floor - 2, radius * 0.4, color);
+        this.trauma = Math.min(1, this.trauma + 0.3);
+        if (share > 0) this.hitArea(f, sp, beat, cx, Math.min(f.y, floor - 30), radius);
+        this.beatVfx(beat.vfx, cx, floor - 20, color, radius);
+        break;
+      }
+      case 'proj': {
+        const count = beat.projCount ?? 1;
+        const speed = beat.projSpeed ?? 600;
+        const kind = beat.projKind ?? 'spark_orb';
+        const groundKind = kind === 'ground_wave' || kind === 'gear_saw';
+        const sx = f.x + dir * 24;
+        const sy = groundKind ? b.floorY - 16 : f.y - 22 + (beat.offsetY ?? 0);
+        const pdir = speed < 0 ? -dir : dir;
+        const aim = target && !groundKind ? Math.atan2(target.y - 16 - sy, target.x - sx) : pdir === 1 ? 0 : Math.PI;
+        const baseAngle = speed < 0 ? Math.PI - aim : aim;
+        const perDmg = Math.max(1, Math.round(dmg / Math.max(1, count * 0.65)));
+        for (let i = 0; i < count; i++) {
+          const a = beat.radial ? (i / count) * Math.PI * 2 - Math.PI / 2 : baseAngle + (count > 1 ? (i - (count - 1) / 2) * (beat.projSpread ?? 0.15) : 0);
+          const vx = Math.cos(a) * Math.abs(speed);
+          const vy = groundKind ? 0 : Math.sin(a) * Math.abs(speed);
+          this.spawnProjectile(f, sx, sy, vx, vy - (beat.gravity ? 120 : 0), beat.projRadius ?? 10, perDmg, sp.knockbackX * (beat.knockbackMult ?? 1), sp.knockbackY, sp.ragdollForce, color, kind, !!beat.homing, !!beat.piercing, {
+            gravity: beat.gravity,
+            status,
+            statusDuration,
+          });
+        }
+        this.spawnBloom(sx, sy, 70, color, 0.18, 0.7);
+        break;
+      }
+      case 'beam': {
+        const sx = f.x + dir * 22;
+        const sy = f.y - 24;
+        const angle = target ? Math.atan2(target.y - 16 - sy, target.x - sx) : dir === 1 ? 0 : Math.PI;
+        const len = Math.max(300, sp.rangeMax);
+        const ex = sx + Math.cos(angle) * len;
+        const ey = sy + Math.sin(angle) * len;
+        const width = beat.beamWidth ?? 24;
+        this.hazards.push({
+          id: this.nextHazardId++, ownerId: f.id, team: f.team, x: sx, y: sy, endX: ex, endY: ey, radius: width, delay: 0, maxDelay: 0.01,
+          duration: beat.beamDuration ?? 0.3, damage: 0, knockbackY: sp.knockbackY, ragdollForce: sp.ragdollForce, color, kind: 'beam_line', triggered: true, hitIds: new Set(),
+        });
+        this.spawnBloom(sx, sy, width * 4, color, 0.25, 0.9);
+        if (share > 0) this.checkBeamHits(f, sx, sy, ex, ey, { ...sp, damage: dmg, status, statusDuration }, !!sp.unblockable, width + 18);
+        if (beat.vfx === 'lightning') this.spawnLightning(sx, sy, ex, ey, color, 3);
+        break;
+      }
+      case 'hazard':
+      case 'rain': {
+        const kind = beat.hazardKind ?? 'meteor';
+        const radius = beat.radius ?? 90;
+        const points: number[] = [];
+        if (beat.kind === 'hazard') {
+          points.push(beat.atTarget && target ? target.x : f.x + dir * (beat.offsetX ?? 0));
+        } else {
+          const count = beat.count ?? 3;
+          const spacing = beat.spacing ?? 80;
+          const anchors = beat.allEnemies ? this.livingEnemies(f).map((e) => e.x) : beat.atTarget && target ? [target.x] : null;
+          if (anchors) {
+            for (const ax of anchors) for (let i = 0; i < count; i++) points.push(ax + (i - (count - 1) / 2) * spacing);
+          } else {
+            for (let i = 0; i < count; i++) points.push(f.x + dir * ((beat.offsetX ?? 90) + i * spacing));
+          }
+        }
+        const perDmg = share > 0 ? Math.max(1, Math.round(dmg / Math.max(1, Math.min(points.length, 3) * 0.75))) : 0;
+        for (const px of points.slice(0, 14)) {
+          const hx = clampX(px, 30);
+          this.hazards.push({
+            id: this.nextHazardId++, ownerId: f.id, team: f.team, x: hx, y: b.floorY, radius, delay: beat.hazardDelay ?? 0.3, maxDelay: beat.hazardDelay ?? 0.3,
+            duration: beat.hazardDuration ?? 0.5, damage: perDmg, knockbackY: sp.knockbackY, ragdollForce: sp.ragdollForce, color, kind, triggered: false, hitIds: new Set(),
+            status, statusDuration,
+          });
+          this.beatVfx(beat.vfx, hx, b.floorY - 30, color, radius);
+        }
+        break;
+      }
+      case 'pull':
+      case 'lift': {
+        const radius = beat.radius ?? 200;
+        for (const other of this.fighters) {
+          if (!isHostile(f, other, this.ffaMode) || other.action === 'dead') continue;
+          if (Math.hypot(other.x - f.x, other.y - f.y) > radius) continue;
+          if (share > 0) this.applyHitWithEffects(f, other, dmg, 0, 0, 0, f.x, !!sp.unblockable, color, status ?? (beat.kind === 'lift' ? 'wind_shear' : undefined), statusDuration);
+          if ((other.action as string) === 'dead') continue;
+          if (beat.kind === 'pull') {
+            const toward = Math.sign(f.x - other.x) || 1;
+            applyImpulseToFighter(other, toward * Math.min(beat.pullStrength ?? 500, Math.abs(f.x - other.x) * 3.2 + 120), -140, 0.15);
+            this.spawnLightning(other.x, other.y - 20, f.x, f.y - 20, color, 1.6);
+          } else {
+            applyImpulseToFighter(other, (Math.random() - 0.5) * 120, beat.vy ?? -600, 0.25);
+          }
+        }
+        if (beat.kind === 'pull') this.spawnRing(f.x, f.y - 18, radius, color, 0.4, 3);
+        else {
+          this.spawnRing(f.x, b.floorY - 6, radius, color, 0.4, 4);
+          for (let i = 0; i < 10; i++) this.spawnParticle(f.x + (Math.random() - 0.5) * radius, b.floorY - 4, (Math.random() - 0.5) * 40, -320 - Math.random() * 200, color, 3.5, 0.6, 'spark', -120);
+        }
+        this.beatVfx(beat.vfx, f.x, f.y - 20, color, radius);
+        break;
+      }
+      case 'blink': {
+        const fromX = f.x;
+        const fromY = f.y;
+        this.spawnAfterimage(f, color);
+        this.spawnBurst(fromX, fromY - 18, color, 8, 160, 'smoke');
+        const mode = beat.blinkMode ?? 'behind';
+        if (mode === 'origin') {
+          f.x = f.choreoOriginX;
+          f.y = f.choreoOriginY;
+        } else if (mode === 'away') {
+          f.x = clampX(f.x - dir * 200);
+        } else if (target) {
+          if (mode === 'behind') f.x = clampX(target.x + dir * 58);
+          else if (mode === 'front') f.x = clampX(target.x - dir * 52);
+          else if (mode === 'above') {
+            f.x = clampX(target.x);
+            f.y = Math.max(b.top + 70, target.y - 150);
+            f.vy = 0;
+            f.grounded = false;
+          }
+        } else {
+          f.x = clampX(f.x + dir * 160);
+        }
+        for (const node of f.nodes) {
+          node.x += f.x - fromX;
+          node.y += f.y - fromY;
+          node.oldX = node.x;
+          node.oldY = node.y;
+        }
+        if (target) f.facing = target.x >= f.x ? 1 : -1;
+        f.invulnTimer = Math.max(f.invulnTimer, 0.18);
+        this.spawnBloom(f.x, f.y - 18, 90, color, 0.22, 0.8);
+        this.spawnRing(f.x, f.y - 18, 56, color, 0.22, 2.5);
+        if (share > 0) {
+          const radius = beat.radius ?? 95;
+          this.spawnSlashArc(f.x + f.facing * 30, f.y - 20, radius, color, f.facing, beat.slashKind ?? 'slash');
+          this.hitArea(f, sp, beat, f.x + f.facing * 30, f.y - 20, radius);
+        }
+        this.beatVfx(beat.vfx, f.x, f.y - 20, color, 80);
+        break;
+      }
+      case 'dash': {
+        const sign = (beat.vx ?? 600) >= 0 ? dir : (-f.facing as 1 | -1);
+        f.facing = sign;
+        f.vx = sign * Math.abs(beat.vx ?? 600);
+        f.pendingHitTargetIds.clear();
+        this.spawnAfterimage(f, color);
+        this.spawnGroundDust(f.x, b.floorY, -sign, 10, '#d6d3d1');
+        break;
+      }
+      case 'leap': {
+        f.vy = beat.vy ?? -520;
+        const reach = target ? Math.min(Math.abs(target.x - f.x) * 1.5, beat.vx ?? 300) : beat.vx ?? 300;
+        f.vx = dir * reach;
+        f.grounded = false;
+        if ((beat.vy ?? -520) < 0) this.spawnGroundDust(f.x, b.floorY, 0, 12, '#d6d3d1');
+        this.spawnAfterimage(f, color);
+        break;
+      }
+      case 'buff': {
+        const radius = beat.radius ?? 0;
+        const recipients = beat.allies ? this.fighters.filter((o) => o.action !== 'dead' && (o.id === f.id || (!isHostile(f, o, this.ffaMode) && Math.hypot(o.x - f.x, o.y - f.y) <= radius))) : [f];
+        for (const r of recipients) {
+          if (beat.heal) {
+            const amt = Math.round(r.maxHp * beat.heal);
+            r.hp = Math.min(r.maxHp, r.hp + amt);
+            this.spawnFloater(r.x, r.y - 58, `+${amt}`, '#4ade80', 1.1);
+            this.spawnBurst(r.x, r.y - 20, '#86efac', 8, 120, 'ember');
+          }
+          if (beat.haste) this.applyStatusEffect(r, 'haste', beat.haste);
+          if (beat.cleanse) {
+            for (const k of ['burn', 'hellfire', 'poison', 'acid', 'bleed', 'hemorrhage', 'curse', 'weakness', 'frostbite', 'cripple', 'silence'] as StatusEffectType[]) {
+              if (r.statusEffects[k]) r.statusEffects[k] = 0;
+            }
+            r.burnTimer = 0;
+            r.poisonTimer = 0;
+            r.bleedTimer = 0;
+            r.slowTimer = 0;
+          }
+        }
+        if (beat.shield) f.shieldBuffTimer = Math.max(f.shieldBuffTimer, beat.shield);
+        if (beat.unstoppable) this.applyStatusEffect(f, 'unstoppable', beat.unstoppable);
+        if (beat.invuln) f.invulnTimer = Math.max(f.invulnTimer, beat.invuln);
+        if (beat.stealth) f.stealthTimer = Math.max(f.stealthTimer, beat.stealth);
+        if (beat.status) this.applyStatusEffect(f, beat.status, beat.statusDuration ?? 3);
+        this.spawnRing(f.x, f.y - 18, Math.max(70, radius), color, 0.36, 3.5);
+        this.spawnBloom(f.x, f.y - 20, 110, color, 0.3, 0.75);
+        this.beatVfx(beat.vfx, f.x, f.y - 20, color, Math.max(90, radius));
+        break;
+      }
+      case 'roar': {
+        const radius = beat.radius ?? 220;
+        this.spawnRing(f.x, f.y - 20, radius, color, 0.42, 6);
+        this.spawnStarburst(f.x, f.y - 24, Math.min(160, radius * 0.6), color, 12, 0.26);
+        if (share > 0 || beat.status) {
+          for (const other of this.fighters) {
+            if (!isHostile(f, other, this.ffaMode) || other.action === 'dead') continue;
+            if (Math.hypot(other.x - f.x, other.y - f.y) > radius) continue;
+            this.applyHitWithEffects(f, other, share > 0 ? dmg : 1, sp.knockbackX * (beat.knockbackMult ?? 0.8), sp.knockbackY, sp.ragdollForce * 0.6, f.x, !!sp.unblockable, color, status ?? 'daze', statusDuration ?? 2);
+          }
+        }
+        this.beatVfx(beat.vfx, f.x, f.y - 20, color, radius * 0.6);
+        break;
+      }
+      case 'clone': {
+        const targets = beat.allEnemies ? this.livingEnemies(f, 5) : target ? [target] : [];
+        const perDmg = Math.max(1, Math.round(dmg / Math.max(1, targets.length * 0.7)));
+        for (const t of targets) {
+          const side = Math.random() < 0.5 ? -1 : 1;
+          const sx = beat.allEnemies ? clampX(t.x + side * 220) : f.x + dir * 16;
+          const sy = t.y - 20;
+          const a = Math.atan2(t.y - 16 - sy, t.x - sx);
+          const spd = beat.projSpeed ?? 760;
+          this.spawnProjectile(f, sx, sy, Math.cos(a) * spd, Math.sin(a) * spd, beat.projRadius ?? 20, perDmg, sp.knockbackX, sp.knockbackY, sp.ragdollForce, color, 'clone_echo', true, false, { status: status ?? 'shadow_bind', statusDuration: statusDuration ?? 2.4 });
+          this.spawnRing(sx, sy, 50, color, 0.3, 3);
+          this.spawnBurst(sx, sy, '#0b0a1f', 8, 120, 'smoke');
+        }
+        break;
+      }
+      case 'grab': {
+        const radius = beat.radius ?? 120;
+        const victim = this.fighters
+          .filter((o) => isHostile(f, o, this.ffaMode) && o.action !== 'dead' && Math.hypot(o.x - f.x, o.y - f.y) <= radius)
+          .sort((a2, b2) => Math.abs(a2.x - f.x) - Math.abs(b2.x - f.x))[0];
+        if (victim) {
+          this.spawnRing(victim.x, victim.y - 18, 70, color, 0.3, 4);
+          this.spawnStarburst(victim.x, victim.y - 20, 90, color, 10, 0.24);
+          this.hitstopTimer = Math.max(this.hitstopTimer, 0.07);
+          this.applyHitWithEffects(f, victim, dmg, (beat.vx ?? 300) * dir, beat.vy ?? -500, Math.max(0.8, sp.ragdollForce), f.x - dir * 30, true, color, status, statusDuration);
+        } else {
+          this.spawnSlashArc(f.x + dir * 30, f.y - 20, 60, color, dir, 'claw');
+        }
+        break;
+      }
+      case 'counter': {
+        f.counterTimer = beat.window ?? 0.9;
+        f.counterSpecialIndex = f.activeSpecialIndex;
+        f.shieldBuffTimer = Math.max(f.shieldBuffTimer, 0.2);
+        this.spawnRing(f.x, f.y - 20, 46, color, 0.5, 2.5);
+        this.spawnFloater(f.x, f.y - 70, 'GUARD STANCE', color, 0.85);
+        break;
+      }
+      case 'summon': {
+        const count = beat.count ?? 3;
+        const perDmg = Math.max(1, Math.round(dmg / Math.max(1, count * 0.7)));
+        for (let i = 0; i < count; i++) {
+          const ox = f.x + (i - (count - 1) / 2) * 40;
+          const oy = f.y - 60 - (i % 2) * 24;
+          const spd = beat.projSpeed ?? 280;
+          const a = target ? Math.atan2(target.y - 16 - oy, target.x - ox) : dir === 1 ? 0 : Math.PI;
+          this.spawnProjectile(f, ox, oy, Math.cos(a) * spd, Math.sin(a) * spd, beat.projRadius ?? 12, perDmg, sp.knockbackX * 0.6, sp.knockbackY * 0.6, sp.ragdollForce * 0.5, color, beat.projKind ?? 'soul_wisp', true, false, { status, statusDuration });
+          const p = this.projectiles[this.projectiles.length - 1];
+          p.maxLife = 4.2;
+          this.spawnBurst(ox, oy, color, 6, 110, 'smoke');
+        }
+        this.beatVfx(beat.vfx, f.x, f.y - 40, color, 90);
+        break;
+      }
+      case 'rewind': {
+        const snap = f.rewindSnapshots[0];
+        this.spawnAfterimage(f, color);
+        if (snap) {
+          const fromX = f.x;
+          const fromY = f.y;
+          f.x = clampX(snap.x);
+          f.y = Math.min(snap.y, b.floorY - 30);
+          for (const node of f.nodes) {
+            node.x += f.x - fromX;
+            node.y += f.y - fromY;
+            node.oldX = node.x;
+            node.oldY = node.y;
+          }
+          const restored = Math.max(0, Math.round((snap.hp - f.hp) * (beat.heal ?? 0.6)));
+          if (restored > 0) {
+            f.hp = Math.min(f.maxHp, f.hp + restored);
+            this.spawnFloater(f.x, f.y - 60, `+${restored} REWIND`, color, 1.1);
+          }
+          this.spawnLightning(fromX, fromY - 20, f.x, f.y - 20, color, 2);
+        }
+        f.invulnTimer = Math.max(f.invulnTimer, 0.4);
+        this.beatVfx(beat.vfx, f.x, f.y - 20, color, 90);
+        break;
+      }
+    }
+  }
+
+  /** Called from applyHitWithEffects: a defender in counter stance parries and ripostes. */
+  private tryCounterRiposte(attacker: Fighter | null, defender: Fighter, unblockable: boolean): boolean {
+    if (!attacker || defender.counterTimer <= 0 || unblockable || attacker.id === defender.id || defender.action === 'dead') return false;
+    const sp = getFighterEffectiveSpecials(defender)[defender.counterSpecialIndex] ?? ARCHETYPES[defender.archetypeId].specials[0];
+    defender.counterTimer = 0;
+    defender.lastCounterHitTimer = 0.6;
+    const dir: 1 | -1 = attacker.x >= defender.x ? 1 : -1;
+    defender.facing = dir;
+    sound.playBlock(true);
+    sound.playSlash(true);
+    this.hitstopTimer = Math.max(this.hitstopTimer, 0.12);
+    this.trauma = Math.min(1, this.trauma + 0.45);
+    this.slowmoTimer = Math.max(this.slowmoTimer, 0.35);
+    this.spawnImpactFlash(defender.x + dir * 20, defender.y - 22, '#ffffff', 1.4);
+    this.spawnStarburst(defender.x + dir * 18, defender.y - 22, 110, sp.accentColor, 14, 0.28);
+    this.spawnSlashArc(attacker.x, attacker.y - 20, 110, sp.accentColor, dir, 'counter');
+    this.spawnFloater(defender.x, defender.y - 84, 'RIPOSTE!', sp.accentColor, 1.35);
+    defender.invulnTimer = Math.max(defender.invulnTimer, 0.3);
+    this.applyHitWithEffects(defender, attacker, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, defender.x, true, sp.accentColor, sp.status, sp.statusDuration);
+    return true;
   }
 
   private onSpecialTick(f: Fighter, sp: SpecialAttackDef, dt: number) {
+    if (getChoreography(sp.style)) {
+      this.tickChoreography(f, sp, dt);
+      return;
+    }
     if (
       sp.style === 'dash_slash' ||
       sp.style === 'shield_charge' ||
-      sp.style === 'pitchfork_lunge' ||
       sp.style === 'blood_frenzy' ||
-      sp.style === 'goblin_rush' ||
       sp.style === 'pounce_maul' ||
-      sp.style === 'mk_ice_slide' ||
-      sp.style === 'mk_electric_fly' ||
-      sp.style === 'mk_dragon_kick' ||
-      sp.style === 'mk_shao_charge' ||
-      sp.style === 'mk_nitro_kick' ||
-      sp.style === 'mk_shadow_kick' ||
-      sp.style === 'mk_demon_dash' ||
-      sp.style === 'mk_reptile_slide' ||
-      sp.style === 'mk_kano_ball' ||
-      sp.style === 'dbz_kaioken_rush' ||
-      sp.style === 'dbz_lightning_rush' ||
-      sp.style === 'dbz_shining_sword' ||
-      sp.style === 'dbz_nova_strike' ||
-      sp.style === 'dbz_gigantic_lariat' ||
-      sp.style === 'dbz_buu_buu_spike' ||
-      sp.style === 'dbz_bio_absorption' ||
-      sp.style === 'op_red_hawk' ||
-      sp.style === 'op_king_kong_gun' ||
-      sp.style === 'op_oni_giri' ||
-      sp.style === 'op_king_of_hell' ||
-      sp.style === 'op_diable_jambe' ||
-      sp.style === 'op_concasse' ||
-      sp.style === 'op_ifrit_boef_burst' ||
-      sp.style === 'op_sky_walk_barrage' ||
-      sp.style === 'op_thunder_bagua' ||
-      sp.style === 'op_flame_bagua_dragon' ||
-      sp.style === 'csm_iaido_demon_slash' ||
-      sp.style === 'opm_normal_punch' ||
-      sp.style === 'opm_serious_punch' ||
-      sp.style === 'opm_monster_calamity_fist' ||
-      sp.style === 'jjk_cleave_render' ||
-      sp.style === 'jjk_divergent_fist' ||
-      sp.style === 'jjk_black_flash_chain' ||
-      sp.style === 'jjk_soul_split_black_flash' ||
-      sp.style === 'zealot_dash' ||
       sp.style === 'crusader_ram' ||
-      sp.style === 'arena_rush' ||
-      sp.style === 'orc_charge' ||
-      sp.style === 'bull_stampede' ||
-      sp.style === 'crimson_iaido' ||
-      sp.style === 'mk_kit_squarewave' ||
-      sp.style === 'mk_noob_slide' ||
-      sp.style === 'feral_pounce' ||
-      sp.style === 'talon_dive' ||
-      sp.style === 'wyvern_swoop' ||
-      sp.style === 'wendigo_pounce' ||
-      sp.style === 'plague_lunge' ||
-      sp.style === 'nm_ms_pounce'
+      sp.style === 'bull_stampede'
     ) {
       if (Math.random() < dt * 32) {
         this.spawnAfterimage(f, sp.accentColor);
       }
       if (Math.random() < 0.72) {
-        const pKind = sp.style === 'mk_ice_slide' ? 'shard' : sp.style === 'mk_dragon_kick' || sp.style === 'mk_demon_dash' || sp.style === 'op_red_hawk' || sp.style === 'op_diable_jambe' ? 'ember' : 'spark';
+        const pKind = 'spark';
         this.spawnParticle(f.x, f.y - 18, -f.vx * 0.1, 0, sp.accentColor, 4.5, 0.24, pKind);
       }
       for (const other of this.fighters) {
@@ -5495,43 +3823,18 @@ export class SandboxEngine {
           if (Math.hypot(other.x - f.x, other.y - f.y) < 82) {
             f.pendingHitTargetIds.add(other.id);
             const res = this.applyHitWithEffects(f, other, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, !!sp.unblockable, sp.accentColor, sp.status, sp.statusDuration);
-            if (sp.style === 'dbz_bio_absorption' && res.finalDamage > 0 && !res.parried) {
-              const absorbHeal = Math.max(8, Math.round(res.finalDamage * 0.55));
-              f.hp = Math.min(f.maxHp, f.hp + absorbHeal);
-              sound.playHeal();
-              this.spawnFloater(f.x, f.y - 62, `+${absorbHeal} ABSORB!`, sp.accentColor, 1.05);
-            }
+            
           }
         }
       }
     } else if (
-      sp.style === 'flurry' ||
       sp.style === 'whirlwind' ||
       sp.style === 'tornado_kick' ||
-      sp.style === 'panic_flail' ||
       sp.style === 'spear_wall' ||
-      sp.style === 'mk_bicycle_kick' ||
-      sp.style === 'mk_tele_flurry' ||
-      sp.style === 'guest_glove_slash' ||
-      sp.style === 'op_gum_gatling' ||
-      sp.style === 'op_ashura_dead_mans_game' ||
-      sp.style === 'csm_chainsaw_eviscerate' ||
-      sp.style === 'csm_hero_of_hell_blitz' ||
-      sp.style === 'opm_consec_punches' ||
-      sp.style === 'opm_machine_gun_blows' ||
-      sp.style === 'jjk_dismantle_barrage' ||
-      sp.style === 'rapid_jabs' ||
-      sp.style === 'blossom_flurry' ||
       sp.style === 'wolf_frenzy' ||
-      sp.style === 'ghoul_flurry' ||
-      sp.style === 'mk_scorp_spin' ||
-      sp.style === 'axe_cyclone' ||
-      sp.style === 'red_cyclone' ||
       sp.style === 'hydra_thrash'
     ) {
-      if (sp.style === 'mk_bicycle_kick' || sp.style === 'csm_hero_of_hell_blitz' || sp.style === 'opm_consec_punches') {
-        f.vx = f.facing * 270;
-      }
+      
       if (Math.random() < dt * 20) {
         sound.playSlash(false);
         this.spawnSlashArc(f.x + (Math.random() - 0.5) * 36, f.y - 18, sp.rangeMax * 0.65, sp.accentColor, f.facing, 'flurry');
@@ -5541,8 +3844,8 @@ export class SandboxEngine {
           }
         }
       }
-    } else if (sp.style === 'flame_jet' || sp.style === 'dragon_fire' || sp.style === 'ice_breath' || sp.style === 'mk_inferno_breath' || sp.style === 'hydra_cone' || sp.style === 'lich_breath') {
-      const isIce = sp.style === 'ice_breath' || sp.style === 'lich_breath';
+    } else if (sp.style === 'flame_jet' || sp.style === 'dragon_fire' || sp.style === 'ice_breath' || sp.style === 'hydra_cone') {
+      const isIce = sp.style === 'ice_breath';
       if (Math.random() < dt * 45) {
         this.spawnParticle(
           f.x + f.facing * 24,
@@ -5573,14 +3876,14 @@ export class SandboxEngine {
                 f.x,
                 false,
                 sp.accentColor,
-                sp.status ?? (isIce ? 'freeze' : sp.style === 'mk_inferno_breath' ? 'hellfire' : 'burn'),
+                sp.status ?? (isIce ? 'freeze' : 'burn'),
                 sp.statusDuration ?? (isIce ? 1.8 : 2.5)
               );
             }
           }
         }
       }
-    } else if (sp.style === 'sun_slam' || sp.style === 'launcher_slam' || sp.style === 'execution_dive' || sp.style === 'opm_rocket_stomp' || sp.style === 'raider_leap' || sp.style === 'gargoyle_drop' || sp.style === 'glacier_slam' || sp.style === 'lich_dive' || sp.style === 'demon_dive' || sp.style === 'mk_jade_slam') {
+    } else if (sp.style === 'sun_slam' || sp.style === 'launcher_slam' || sp.style === 'gargoyle_drop' || sp.style === 'lich_dive' || sp.style === 'demon_dive') {
       if (!f.specialDidTrigger && (f.grounded || f.actionTimer >= sp.activeTime * 0.85)) {
         f.specialDidTrigger = true;
         sound.playExplosion();
@@ -5701,8 +4004,8 @@ export class SandboxEngine {
         p.vy += p.gravity * dt;
       }
 
-      if (p.kind === 'boomerang_scythe' || p.kind === 'razor_glaive' || p.kind === 'death_saucer') {
-        p.rotation += dt * (p.kind === 'death_saucer' ? 24 : 18);
+      if (p.kind === 'boomerang_scythe' || p.kind === 'razor_glaive' || p.kind === 'axe_spin') {
+        p.rotation += dt * (18);
         if (!p.returning && p.life > 0.7) {
           p.returning = true;
           p.hitIds.clear();
@@ -5715,8 +4018,17 @@ export class SandboxEngine {
             continue;
           }
         }
-      } else if (p.kind === 'shuriken' || p.kind === 'steel_fan' || p.kind === 'wrath_hammer' || p.kind === 'chainsaw_disc') {
-        p.rotation += dt * (p.kind === 'wrath_hammer' ? 18 : p.kind === 'chainsaw_disc' ? 28 : 22);
+      } else if (p.kind === 'shuriken' || p.kind === 'steel_fan' || p.kind === 'gear_saw' || p.kind === 'bola') {
+        p.rotation += dt * (p.kind === 'gear_saw' ? 16 : 22);
+        if (p.kind === 'gear_saw' && Math.random() < dt * 30) {
+          this.spawnParticle(p.x - Math.sign(p.vx) * p.radius, bounds.floorY - 3, -p.vx * 0.3, -120 - Math.random() * 120, '#fde68a', 2, 0.25, 'spark');
+        }
+      } else if (p.kind === 'ground_wave') {
+        p.rotation = 0;
+        if (Math.random() < dt * 40) this.spawnGroundDust(p.x, bounds.floorY, -Math.sign(p.vx), 1, '#a8a29e');
+      } else if (p.kind === 'clone_echo' || p.kind === 'wraith') {
+        p.rotation = 0;
+        if (Math.random() < dt * 30) this.spawnParticle(p.x, p.y, -p.vx * 0.1, -10, '#0b0a1f', 6, 0.35, 'smoke');
       } else {
         p.rotation = Math.atan2(p.vy, p.vx);
       }
@@ -5730,49 +4042,22 @@ export class SandboxEngine {
       if (Math.random() < dt * 28) {
         this.spawnParticle(p.x, p.y, -p.vx * 0.08, -p.vy * 0.08, p.color, 3, 0.22, 'ember');
       }
-      if ((p.kind === 'gum_fist' || p.kind === 'psychic_debris' || p.kind === 'sword_slash_arc') && Math.random() < dt * 24) {
-        this.spawnParticle(
-          p.x,
-          p.y,
-          -p.vx * 0.14 + (Math.random() - 0.5) * 45,
-          -p.vy * 0.14 - 20,
-          p.kind === 'gum_fist' ? '#fca5a5' : p.color,
-          p.kind === 'psychic_debris' ? 3.4 : 2.6,
-          0.2,
-          p.kind === 'psychic_debris' ? 'shard' : 'spark'
-        );
-      }
+      
 
       // Arena bounds check
       if (p.x < bounds.left || p.x > bounds.right || p.y > bounds.floorY) {
         if (
           p.kind === 'fireball' ||
+          p.kind === 'seed_pod' ||
+          p.kind === 'bile_glob' ||
           p.kind === 'acid_flask' ||
           p.kind === 'sand_grenade' ||
-          p.kind === 'acid_orb' ||
-          p.kind === 'spirit_bomb' ||
-          p.kind === 'death_ball' ||
-          p.kind === 'eraser_orb' ||
-          p.kind === 'stardust_orb' ||
-          p.kind === 'ki_ghost' ||
-          p.kind === 'cell_jr' ||
-          p.kind === 'ill_rain_bolt' ||
-          p.kind === 'hollow_purple' ||
-          p.kind === 'baku_blast' ||
-          p.kind === 'cosmic_gamma' ||
-          p.kind === 'black_flash_orb' ||
-          p.kind === 'fire_kick'
+          p.kind === 'acid_orb'
         ) {
           sound.playExplosion();
           const impactX = Math.max(bounds.left + 20, Math.min(bounds.right - 20, p.x));
           const impactY = Math.min(p.y, bounds.floorY);
-          const isMegaOrb =
-            p.kind === 'spirit_bomb' ||
-            p.kind === 'death_ball' ||
-            p.kind === 'eraser_orb' ||
-            p.kind === 'hollow_purple' ||
-            p.kind === 'cosmic_gamma' ||
-            p.kind === 'baku_blast';
+          const isMegaOrb = p.radius >= 22;
           this.spawnBloom(impactX, impactY, isMegaOrb ? 185 : 90, p.color, 0.34, 0.94);
           this.spawnBurst(impactX, impactY, p.color, isMegaOrb ? 28 : 13, isMegaOrb ? 360 : 210, 'ember');
           this.spawnRing(impactX, impactY, isMegaOrb ? 150 : 70, p.color, 0.34, isMegaOrb ? 6.5 : 3.5);
@@ -5808,7 +4093,7 @@ export class SandboxEngine {
             });
           }
         }
-        if (p.kind !== 'boomerang_scythe' && p.kind !== 'razor_glaive' && p.kind !== 'death_saucer') continue;
+        if (p.kind !== 'boomerang_scythe' && p.kind !== 'razor_glaive') continue;
       }
 
       // Hit check
@@ -5832,7 +4117,7 @@ export class SandboxEngine {
           }
           if (p.applySlow) target.slowTimer = Math.max(target.slowTimer, 2.2);
           if (p.applyPoison) target.poisonTimer = Math.max(target.poisonTimer, 3.0);
-          const pRes = this.applyHitWithEffects(owner, target, p.damage, kbX, p.knockbackY, p.ragdollForce, originX, p.kind === 'spirit_bomb' || p.kind === 'death_ball' || p.kind === 'eraser_orb' || p.kind === 'stardust_orb', p.color, p.status, p.statusDuration);
+          const pRes = this.applyHitWithEffects(owner, target, p.damage, kbX, p.knockbackY, p.ragdollForce, originX, p.radius >= 22, p.color, p.status, p.statusDuration);
           if (owner && pRes.finalDamage > 0 && !pRes.parried) {
             owner.comboWindowTimer = 1.15;
             owner.comboCount += 1;
@@ -5848,20 +4133,7 @@ export class SandboxEngine {
             p.kind === 'spore_pod' ||
             p.kind === 'soul_skull' ||
             p.kind === 'abyss_skull' ||
-            p.kind === 'cursed_eye' ||
-            p.kind === 'spirit_bomb' ||
-            p.kind === 'death_ball' ||
-            p.kind === 'eraser_orb' ||
-            p.kind === 'stardust_orb' ||
-            p.kind === 'ki_ghost' ||
-            p.kind === 'ki_orb' ||
-            p.kind === 'cell_jr' ||
-            p.kind === 'ill_rain_bolt' ||
-            p.kind === 'hollow_purple' ||
-            p.kind === 'baku_blast' ||
-            p.kind === 'cosmic_gamma' ||
-            p.kind === 'black_flash_orb' ||
-            p.kind === 'fire_kick';
+            p.kind === 'cursed_eye';
           if (isSplashProj) {
             if (p.kind === 'web_net') {
               this.hazards.push({
@@ -5886,18 +4158,11 @@ export class SandboxEngine {
               });
             } else {
               sound.playExplosion();
-              const isMegaOrb =
-                p.kind === 'spirit_bomb' ||
-                p.kind === 'death_ball' ||
-                p.kind === 'eraser_orb' ||
-                p.kind === 'stardust_orb' ||
-                p.kind === 'hollow_purple' ||
-                p.kind === 'cosmic_gamma' ||
-                p.kind === 'baku_blast';
+              const isMegaOrb = p.radius >= 22;
               this.spawnBloom(p.x, p.y, isMegaOrb ? 190 : 88, p.color, 0.28, 0.9);
               this.spawnRing(p.x, p.y, isMegaOrb ? 150 : 75, p.color, 0.3, isMegaOrb ? 6 : 4);
               this.spawnBurst(p.x, p.y, p.color, isMegaOrb ? 26 : 14, isMegaOrb ? 350 : 220, 'ember');
-              if (isMegaOrb || p.kind === 'black_flash_orb') {
+              if (isMegaOrb) {
                 this.spawnStarburst(p.x, p.y, isMegaOrb ? 135 : 95, p.color, isMegaOrb ? 12 : 10, 0.24);
               }
               if (isMegaOrb) {
@@ -5952,12 +4217,12 @@ export class SandboxEngine {
         h.delay -= dt;
 
         // Void vortex, wind cyclone, Unlimited Void & Tatsumaki Meteor pull enemies gently
-        if (h.kind === 'void_vortex' || h.kind === 'wind_cyclone' || h.kind === 'unlimited_void' || h.kind === 'tatsumaki_meteor') {
+        if (h.kind === 'void_vortex' || h.kind === 'wind_cyclone') {
           for (const f of this.fighters) {
             if (isHostile(hazardOwner, f, this.ffaMode) && f.action !== 'dead') {
               const dist = Math.hypot(h.x - f.x, h.y - f.y);
               if (dist < h.radius * 1.45 && dist > 10) {
-                const pull = h.kind === 'unlimited_void' ? 680 : 520;
+                const pull = 520;
                 f.vx += ((h.x - f.x) / dist) * pull * dt;
                 f.vy += ((h.y - f.y) / dist) * (pull * 0.6) * dt;
               }
@@ -5990,54 +4255,9 @@ export class SandboxEngine {
         }
         next.push(h);
       } else {
-        // Lingering ground hazard ticks & Anime Domain / Flurry slashes
-        if (
-          h.kind === 'ashura_slashes' ||
-          h.kind === 'blood_rain_spears' ||
-          h.kind === 'malevolent_shrine' ||
-          h.kind === 'chimera_shadow_garden' ||
-          h.kind === 'unlimited_void'
-        ) {
-          if (Math.random() < dt * (h.kind === 'malevolent_shrine' ? 28 : 18)) {
-            if (h.kind === 'malevolent_shrine' || h.kind === 'ashura_slashes') {
-              const rx = h.x + (Math.random() - 0.5) * h.radius * 1.65;
-              const ry = bounds.floorY - 22 - Math.random() * 88;
-              this.spawnSlashArc(rx, ry, 42 + Math.random() * 24, h.color, Math.random() < 0.5 ? 1 : -1, Math.random() < 0.5 ? 'slash' : 'backhand', Math.floor(Math.random() * 3));
-            } else {
-              const sy = h.kind === 'blood_rain_spears' ? bounds.floorY - 170 : bounds.floorY - 12 - Math.random() * 75;
-              this.spawnParticle(
-                h.x + (Math.random() - 0.5) * h.radius * 1.6,
-                sy,
-                (Math.random() - 0.5) * 40,
-                h.kind === 'blood_rain_spears' ? 380 : -65,
-                h.color,
-                3.2,
-                0.38,
-                h.kind === 'blood_rain_spears' ? 'blood' : 'ember'
-              );
-            }
-          }
-          const owner = this.fighters.find((f) => f.id === h.ownerId) ?? null;
-          for (const f of this.fighters) {
-            if (isHostile(hazardOwner, f, this.ffaMode) && f.action !== 'dead' && Math.hypot(f.x - h.x, f.y - bounds.floorY) <= h.radius) {
-              if (h.kind === 'unlimited_void') {
-                f.stunTimer = Math.max(f.stunTimer, 0.35);
-                f.dazeTimer = Math.max(f.dazeTimer, 0.8);
-                f.hp = Math.max(1, f.hp - 18 * dt);
-              } else if (h.kind === 'chimera_shadow_garden') {
-                f.rootTimer = Math.max(f.rootTimer, 0.5);
-                f.slowTimer = Math.max(f.slowTimer, 1.0);
-                f.hp = Math.max(1, f.hp - 16 * dt);
-              } else {
-                f.bleedTimer = Math.max(f.bleedTimer, 1.4);
-                f.hp = Math.max(1, f.hp - (h.kind === 'malevolent_shrine' ? 28 : 20) * dt);
-                if (owner && Math.random() < dt * 2.5 && this.goreEnabled) {
-                  this.spawnBloodSpray(f.x, f.y - 20, Math.random() < 0.5 ? 1 : -1, 4, false, false);
-                }
-              }
-            }
-          }
-        }
+        // Lingering zones of the newer specials
+        this.tickLingeringZone(h, dt, bounds, hazardOwner);
+
         if (
           h.kind === 'frost_zone' ||
           h.kind === 'acid_pool' ||
@@ -6112,8 +4332,125 @@ export class SandboxEngine {
     this.hazards = next;
   }
 
+  /** Per-tick behaviour for the beat-choreography zones (portals, stasis, turrets, sanctuaries...). */
+  private tickLingeringZone(h: HazardZone, dt: number, bounds: ArenaBounds, hazardOwner: Fighter) {
+    const owner = this.fighters.find((f) => f.id === h.ownerId) ?? null;
+    const enemiesIn = (r: number) =>
+      this.fighters.filter((f) => isHostile(hazardOwner, f, this.ffaMode) && f.action !== 'dead' && Math.abs(f.x - h.x) <= r && f.y >= bounds.floorY - 220);
+    const pulse = (rate: number) => Math.random() < dt * rate;
+    switch (h.kind) {
+      case 'void_portal':
+      case 'gravity_well':
+      case 'whirlpool': {
+        const strength = h.kind === 'gravity_well' ? 760 : h.kind === 'whirlpool' ? 560 : 640;
+        for (const f of enemiesIn(h.radius * 1.6)) {
+          const dx = h.x - f.x;
+          f.vx += Math.sign(dx) * Math.min(strength, Math.abs(dx) * 6) * dt;
+          if (h.kind === 'gravity_well') {
+            f.vy += 900 * dt;
+            f.slowTimer = Math.max(f.slowTimer, 0.6);
+          }
+          if (h.kind === 'whirlpool') f.hp = Math.max(1, f.hp - 10 * dt);
+          if (h.kind === 'void_portal' && Math.abs(dx) < 30 && pulse(3) && owner) {
+            // Spit them out the far side
+            this.applyHitWithEffects(owner, f, Math.max(4, Math.round(h.damage * 0.3)), (f.x >= h.x ? 1 : -1) * 420, -420, 0.6, h.x, true, h.color, 'silence', 1.2);
+          }
+        }
+        if (pulse(26)) {
+          const a = Math.random() * Math.PI * 2;
+          const r = h.radius * (0.6 + Math.random() * 0.6);
+          this.spawnParticle(h.x + Math.cos(a) * r, bounds.floorY - 40 + Math.sin(a) * r * 0.35, -Math.cos(a) * 160, -Math.sin(a) * 60, h.color, 3, 0.4, h.kind === 'whirlpool' ? 'shard' : 'ember', 0);
+        }
+        break;
+      }
+      case 'stasis_dome':
+        for (const f of enemiesIn(h.radius)) {
+          f.statusEffects.tele_hold = Math.max(f.statusEffects.tele_hold ?? 0, 0.25);
+          f.vx *= 0.8;
+          f.vy *= 0.8;
+        }
+        if (pulse(12)) this.spawnParticle(h.x + (Math.random() - 0.5) * h.radius * 1.6, bounds.floorY - Math.random() * h.radius, 0, -12, h.color, 2.2, 0.8, 'spark', 0);
+        break;
+      case 'thorn_hedge':
+        for (const f of enemiesIn(h.radius)) {
+          f.slowTimer = Math.max(f.slowTimer, 0.8);
+          f.bleedTimer = Math.max(f.bleedTimer, 1.2);
+          f.hp = Math.max(1, f.hp - 9 * dt);
+        }
+        if (pulse(8)) this.spawnParticle(h.x + (Math.random() - 0.5) * h.radius * 1.8, bounds.floorY - 10, 0, -60, '#86efac', 3, 0.5, 'shard');
+        break;
+      case 'ice_trail':
+        for (const f of enemiesIn(h.radius)) {
+          f.slowTimer = Math.max(f.slowTimer, 0.9);
+          f.statusEffects.frostbite = Math.max(f.statusEffects.frostbite ?? 0, 0.9);
+        }
+        if (pulse(10)) this.spawnParticle(h.x + (Math.random() - 0.5) * h.radius * 2, bounds.floorY - 4, 0, -40, '#e0f2fe', 2.4, 0.5, 'shard');
+        break;
+      case 'petal_cyclone': {
+        const near = enemiesIn(400).sort((a, b) => Math.abs(a.x - h.x) - Math.abs(b.x - h.x))[0];
+        if (near) h.x += Math.sign(near.x - h.x) * Math.min(Math.abs(near.x - h.x), 120 * dt);
+        for (const f of enemiesIn(h.radius * 0.8)) {
+          f.vy = Math.min(f.vy, -160);
+          f.statusEffects.wind_shear = Math.max(f.statusEffects.wind_shear ?? 0, 0.8);
+          f.hp = Math.max(1, f.hp - 12 * dt);
+          f.bleedTimer = Math.max(f.bleedTimer, 0.8);
+        }
+        if (pulse(30)) {
+          const a = Math.random() * Math.PI * 2;
+          this.spawnParticle(h.x + Math.cos(a) * h.radius * 0.6, bounds.floorY - 20 - Math.random() * 120, -Math.sin(a) * 220, -80, Math.random() < 0.5 ? '#fda4af' : h.color, 3, 0.6, 'shard', -40);
+        }
+        break;
+      }
+      case 'turret': {
+        h.statusDuration = (h.statusDuration ?? 0) - dt;
+        if ((h.statusDuration ?? 0) <= 0 && owner && owner.action !== 'dead') {
+          h.statusDuration = 0.7;
+          const tgt = this.fighters
+            .filter((f) => isHostile(hazardOwner, f, this.ffaMode) && f.action !== 'dead' && Math.abs(f.x - h.x) < 560)
+            .sort((a, b) => Math.abs(a.x - h.x) - Math.abs(b.x - h.x))[0];
+          if (tgt) {
+            const sy = bounds.floorY - 34;
+            const a = Math.atan2(tgt.y - 18 - sy, tgt.x - h.x);
+            this.spawnProjectile(owner, h.x, sy, Math.cos(a) * 780, Math.sin(a) * 780, 5, Math.max(4, h.damage), 140, -60, 0.05, h.color, 'bullet', false, false, { status: 'shock', statusDuration: 0.8 });
+            this.spawnImpactFlash(h.x + Math.cos(a) * 14, sy + Math.sin(a) * 14, h.color, 0.4);
+            sound.playZap();
+          }
+        }
+        break;
+      }
+      case 'sanctuary':
+        for (const f of this.fighters) {
+          if (f.action === 'dead' || isHostile(hazardOwner, f, this.ffaMode) || Math.abs(f.x - h.x) > h.radius) continue;
+          f.hp = Math.min(f.maxHp, f.hp + f.maxHp * 0.035 * dt);
+        }
+        if (pulse(14)) this.spawnParticle(h.x + (Math.random() - 0.5) * h.radius * 1.8, bounds.floorY - 6, 0, -70, h.color, 2.6, 0.9, 'ember', -30);
+        break;
+      case 'storm_field':
+        if (pulse(2.4) && owner) {
+          const victims = enemiesIn(h.radius);
+          const v = victims[Math.floor(Math.random() * victims.length)];
+          const x = v ? v.x : h.x + (Math.random() - 0.5) * h.radius;
+          this.spawnLightning(x, bounds.floorY - 260, x + (Math.random() - 0.5) * 20, bounds.floorY, h.color, 3);
+          if (v) this.applyHitWithEffects(owner, v, Math.max(4, Math.round(h.damage * 0.25)), 80, -160, 0.1, x, false, h.color, 'shock', 1.2);
+        }
+        break;
+      default:
+        break;
+    }
+  }
+
   private triggerHazardExplosion(h: HazardZone, bounds: ArenaBounds) {
     const owner = this.fighters.find((f) => f.id === h.ownerId) ?? null;
+    // Deploy-only zones do their work per tick rather than with an opening blast
+    if (h.kind === 'turret' || h.kind === 'sanctuary' || h.kind === 'ice_trail' || h.kind === 'thorn_hedge' || h.kind === 'storm_field' || h.kind === 'whirlpool') {
+      this.spawnRing(h.x, h.y - 8, h.radius, h.color, 0.4, 3);
+      this.spawnGroundDust(h.x, bounds.floorY, 0, 6, '#d6d3d1');
+      if (h.kind === 'turret') {
+        sound.playHit(false);
+        h.statusDuration = 0.4;
+      }
+      return;
+    }
     const hazardOwner = { id: h.ownerId, team: h.team } as Fighter;
     const isMajorCataclysm =
       h.kind === 'meteor' ||
@@ -6124,17 +4461,8 @@ export class SandboxEngine {
       h.kind === 'hell_sparks' ||
       h.kind === 'eclipse_shroud' ||
       h.kind === 'omega_meteor' ||
-      h.kind === 'hellzone_converge' ||
-      h.kind === 'galactic_donut' ||
       h.kind === 'meteor_pillar' ||
-      h.kind === 'counter_barrier' ||
-      h.kind === 'bajrang_fist' ||
-      h.kind === 'flame_bagua' ||
-      h.kind === 'serious_table_flip' ||
-      h.kind === 'tatsumaki_meteor' ||
-      h.kind === 'gamma_ray_burst' ||
-      h.kind === 'unlimited_void' ||
-      h.kind === 'malevolent_shrine';
+      h.kind === 'counter_barrier';
 
     if (isMajorCataclysm) {
       sound.playExplosion();
@@ -6143,12 +4471,7 @@ export class SandboxEngine {
       this.spawnBloom(h.x, h.y - 24, h.radius * 1.9, h.color, 0.36, 0.95);
       this.spawnStarburst(h.x, h.y - 26, Math.max(95, h.radius * 0.95), h.color, 12, 0.28);
       if (
-        h.kind === 'lightning_pillar' ||
-        h.kind === 'flame_bagua' ||
-        h.kind === 'gamma_ray_burst' ||
-        h.kind === 'unlimited_void' ||
-        h.kind === 'malevolent_shrine' ||
-        h.kind === 'bajrang_fist'
+        h.kind === 'lightning_pillar'
       ) {
         this.spawnPillarBurst(h.x, Math.max(64, h.radius * 0.65), h.color, 0.56);
       }
@@ -6159,16 +4482,11 @@ export class SandboxEngine {
     } else if (
       h.kind === 'abyssal_maw_trap' ||
       h.kind === 'bone_cage_trap' ||
-      h.kind === 'void_tendril_pit' ||
-      h.kind === 'control_ritual' ||
-      h.kind === 'blood_rain_spears' ||
-      h.kind === 'curse_nail_pin' ||
-      h.kind === 'ashura_slashes' ||
-      h.kind === 'chimera_shadow_garden'
+      h.kind === 'void_tendril_pit'
     ) {
       sound.playBoneCrunch();
       this.trauma = Math.min(1, this.trauma + 0.46);
-      this.addGroundDecal(h.x, bounds.floorY - 2, h.radius * 0.68, h.kind === 'chimera_shadow_garden' ? '#090b10' : '#7f1d1d');
+      this.addGroundDecal(h.x, bounds.floorY - 2, h.radius * 0.68, '#7f1d1d');
       this.spawnBloom(h.x, h.y - 18, h.radius * 1.45, h.color, 0.32, 0.85);
       this.spawnStarburst(h.x, h.y - 22, Math.max(80, h.radius * 0.72), h.color, 10, 0.22);
     } else if (h.kind === 'arc_mine') {
@@ -6189,11 +4507,8 @@ export class SandboxEngine {
       h.kind === 'bone_spikes' ||
         h.kind === 'vine_trap' ||
         h.kind === 'bone_hand_grip' ||
-        h.kind === 'dream_spikes' ||
         h.kind === 'bone_cage_trap' ||
-        h.kind === 'abyssal_maw_trap' ||
-        h.kind === 'curse_nail_pin' ||
-        h.kind === 'serious_table_flip'
+        h.kind === 'abyssal_maw_trap'
         ? 'shard'
         : 'ember'
     );
@@ -6206,15 +4521,9 @@ export class SandboxEngine {
           isMajorCataclysm ||
           h.kind === 'bone_spikes' ||
           h.kind === 'bone_hand_grip' ||
-          h.kind === 'dream_spikes' ||
           h.kind === 'abyssal_maw_trap' ||
           h.kind === 'bone_cage_trap' ||
-          h.kind === 'void_tendril_pit' ||
-          h.kind === 'ashura_slashes' ||
-          h.kind === 'control_ritual' ||
-          h.kind === 'blood_rain_spears' ||
-          h.kind === 'curse_nail_pin' ||
-          h.kind === 'chimera_shadow_garden';
+          h.kind === 'void_tendril_pit';
         if (h.kind === 'vine_trap') f.slowTimer = Math.max(f.slowTimer, 2.4);
         const hRes = this.applyHitWithEffects(owner, f, h.damage, 380, h.knockbackY, h.ragdollForce, h.x, unblockable, h.color, h.status, h.statusDuration);
         if (h.kind === 'abyssal_maw_trap' && owner && owner.action !== 'dead') {
@@ -6321,11 +4630,14 @@ export class SandboxEngine {
     status?: StatusEffectType,
     statusDuration?: number
   ) {
-    const isKrushing = attacker ? this.krushingActiveIds.has(attacker.id) : false;
+    if (this.tryCounterRiposte(attacker, defender, unblockable)) {
+      return resolveHit(attacker, defender, 0, 0, 0, 0, originX, false, false);
+    }
+    const isBreaker = attacker ? this.breakerActiveIds.has(attacker.id) : false;
     const chargeBoost = attacker && attacker.action === 'special_active' ? this.specialChargeBoost.get(attacker.id) ?? 1 : 1;
     const scaledDamage = Math.round(rawDamage * (attacker ? getFighterDamageMultiplier(attacker) : 1) * chargeBoost);
     const scaledKbX = Math.round(kbX * (1 + (chargeBoost - 1) * 0.55));
-    const res = resolveHit(attacker, defender, scaledDamage, scaledKbX, kbY, ragdollForce, originX, unblockable, isKrushing);
+    const res = resolveHit(attacker, defender, scaledDamage, scaledKbX, kbY, ragdollForce, originX, unblockable, isBreaker);
     if (res.finalDamage <= 0 && !res.parried && !res.blocked && !res.guardBroken) return res;
 
     const hitDir = defender.x >= originX ? 1 : -1;
@@ -6338,6 +4650,8 @@ export class SandboxEngine {
       this.spawnStarburst(defender.x + defender.facing * 14, defender.y - 18, 92, '#fef08a', 10, 0.22);
       this.spawnBurst(defender.x + defender.facing * 14, defender.y - 18, '#fef08a', 16, 260, 'spark');
       this.spawnFloater(defender.x, defender.y - 58, 'PARRY!', '#fde047', 1.2);
+      this.spawnImpactFlash(defender.x + defender.facing * 16, defender.y - 20, '#fef08a', 1.5);
+      this.spawnDirectionalSparks(defender.x + defender.facing * 16, defender.y - 20, defender.facing, '#fde047', 14, 420);
       this.awardEvolutionXp(defender, 24);
       if (Math.random() < 0.42) this.speakLine(defender, 'clash');
       if (attacker && attacker.action !== 'dead') {
@@ -6345,7 +4659,13 @@ export class SandboxEngine {
       }
     } else if (res.blocked) {
       sound.playBlock(false);
-      this.spawnBurst(defender.x + defender.facing * 14, defender.y - 18, '#cbd5e1', 9, 175, 'spark');
+      // Block: cold blue-white guard sparks spraying back toward the attacker plus a small guard ring
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.03);
+      this.spawnImpactFlash(defender.x + defender.facing * 16, defender.y - 20, '#bae6fd', 0.8);
+      this.spawnDirectionalSparks(defender.x + defender.facing * 16, defender.y - 20, defender.facing, '#7dd3fc', 10, 300);
+      this.spawnRing(defender.x + defender.facing * 14, defender.y - 20, 30, '#93c5fd', 0.16, 2.5);
+      defender.squashX = 1.08;
+      defender.squashY = 0.94;
       this.spawnFloater(defender.x, defender.y - 50, `${res.finalDamage} BLK`, '#94a3b8', 0.85);
       this.awardEvolutionXp(defender, 6);
     } else {
@@ -6380,21 +4700,33 @@ export class SandboxEngine {
       } else if (res.detonatedMark) {
         this.spawnFloater(defender.x, defender.y - 84, 'MARK DETONATED!', '#fbbf24', 1.2);
       } else if (res.counterHit) {
-        this.spawnFloater(defender.x - 16, defender.y - 68, 'COUNTER!', '#fb923c', 0.95);
+        // Counter-hit: interrupted a windup. Orange flash, ring and an extra freeze frame so it reads clearly.
+        this.spawnFloater(defender.x - 16, defender.y - 70, 'COUNTER HIT!', '#fb923c', 1.15);
+        this.spawnImpactFlash(defender.x, defender.y - 24, '#fb923c', 1.4);
+        this.spawnRing(defender.x, defender.y - 24, 58, '#fb923c', 0.24, 3.5);
+        this.hitstopTimer = Math.max(this.hitstopTimer, 0.07);
       }
       if (res.airJuggle >= 2) {
         this.spawnFloater(defender.x + 22, defender.y - 64, `JUGGLE x${res.airJuggle}`, '#38bdf8', 0.92);
       }
 
-      const heavy = res.finalDamage >= 28 || res.killed || res.ragdollTriggered || res.shatteredIce || res.krushingBlow || res.guardBroken;
+      const heavy = res.finalDamage >= 28 || res.killed || res.ragdollTriggered || res.shatteredIce || res.breakerBlow || res.guardBroken;
       sound.playHit(heavy);
+      // Freeze frames and shake scale with damage dealt
+      const dmgScale = Math.min(1, res.finalDamage / 70);
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.022 + dmgScale * 0.085 + (res.breakerBlow ? 0.04 : 0) + (res.killed ? 0.03 : 0));
+      this.trauma = Math.min(1, this.trauma + 0.06 + dmgScale * 0.32);
+      // Knockback squash on the victim
+      defender.squashX = 1 + 0.12 + dmgScale * 0.18;
+      defender.squashY = 1 - 0.1 - dmgScale * 0.14;
+      this.spawnImpactFlash(defender.x - hitDir * 8, defender.y - 22, heavy ? '#ffffff' : vfxColor, 0.7 + dmgScale * 1.1);
+      this.spawnDirectionalSparks(defender.x - hitDir * 6, defender.y - 22, hitDir, vfxColor, 6 + Math.round(dmgScale * 14), 260 + dmgScale * 300);
       if (heavy) {
-        this.hitstopTimer = Math.max(this.hitstopTimer, res.krushingBlow ? 0.11 : res.killed ? 0.08 : 0.05);
-        this.trauma = Math.min(1, this.trauma + (res.krushingBlow ? 0.65 : res.killed ? 0.55 : 0.3));
-        this.spawnBloom(defender.x, defender.y - 18, res.krushingBlow ? 165 : res.killed ? 140 : 85, res.krushingBlow ? '#fbbf24' : vfxColor, 0.24, 0.85);
-        this.spawnRing(defender.x, defender.y - 18, res.krushingBlow ? 105 : 68, res.krushingBlow ? '#fbbf24' : vfxColor, 0.22, res.krushingBlow ? 4.5 : 3);
-        if (res.krushingBlow || res.guardBroken || res.finalDamage >= 42) {
-          this.spawnStarburst(defender.x, defender.y - 18, res.krushingBlow ? 120 : 85, res.krushingBlow ? '#fbbf24' : vfxColor, 10, 0.22);
+        this.trauma = Math.min(1, this.trauma + (res.breakerBlow ? 0.4 : res.killed ? 0.3 : 0.12));
+        this.spawnBloom(defender.x, defender.y - 18, res.breakerBlow ? 165 : res.killed ? 140 : 85, res.breakerBlow ? '#fbbf24' : vfxColor, 0.24, 0.85);
+        this.spawnRing(defender.x, defender.y - 18, res.breakerBlow ? 105 : 68, res.breakerBlow ? '#fbbf24' : vfxColor, 0.22, res.breakerBlow ? 4.5 : 3);
+        if (res.breakerBlow || res.guardBroken || res.finalDamage >= 42) {
+          this.spawnStarburst(defender.x, defender.y - 18, res.breakerBlow ? 120 : 85, res.breakerBlow ? '#fbbf24' : vfxColor, 10, 0.22);
         }
       }
       this.spawnBurst(defender.x, defender.y - 18, vfxColor, heavy ? 18 : 9, heavy ? 290 : 175, 'spark');
@@ -6408,8 +4740,8 @@ export class SandboxEngine {
         defender.x + (Math.random() - 0.5) * 34,
         defender.y - 44 + (Math.random() - 0.5) * 14,
         `${res.finalDamage}${heavy ? '!' : ''}`,
-        res.krushingBlow ? '#fbbf24' : heavy ? '#fbbf24' : '#f8fafc',
-        res.krushingBlow ? 1.4 : heavy ? 1.25 : 0.95
+        res.breakerBlow ? '#fbbf24' : heavy ? '#fbbf24' : '#f8fafc',
+        res.breakerBlow ? 1.4 : heavy ? 1.25 : 0.95
       );
       if (attacker && attacker.id !== defender.id && res.finalDamage > 0) {
         this.awardEvolutionXp(attacker, Math.min(36, 8 + res.finalDamage * 0.45) + (res.killed ? 46 : 0));
@@ -6424,6 +4756,12 @@ export class SandboxEngine {
         this.spawnPillarBurst(defender.x, 78, TEAM_META[defender.team].color, 0.55);
         this.spawnStarburst(defender.x, defender.y - 22, 125, TEAM_META[defender.team].color, 12, 0.28);
         this.spawnFloater(defender.x, defender.y - 74, 'KO!', '#ef4444', 1.45);
+        // Signature finisher when the killing blow comes from a special/ultimate, or ends the fight
+        if (attacker && attacker.id !== defender.id && attacker.action !== 'dead') {
+          const bySpecial = attacker.action === 'special_active' || attacker.action === 'special_windup';
+          const remaining = this.fighters.filter((o) => o.action !== 'dead' && o.team === defender.team && o.id !== defender.id).length;
+          if (bySpecial || remaining === 0 || this.breakerActiveIds.has(attacker.id)) this.playFinisher(attacker, defender);
+        }
         if (attacker && attacker.action !== 'dead' && Math.random() < 0.55) {
           this.speakLine(attacker, 'taunt');
         }
@@ -6589,7 +4927,8 @@ export class SandboxEngine {
     color: string,
     size: number,
     maxLife: number,
-    kind: Particle['kind']
+    kind: Particle['kind'],
+    gravityOverride?: number
   ) {
     const p = this.particles[this.particleCursor];
     this.particleCursor = (this.particleCursor + 1) % this.particles.length;
@@ -6603,12 +4942,138 @@ export class SandboxEngine {
     p.alpha = 1;
     p.life = 0;
     p.maxLife = maxLife;
-    p.gravity = kind === 'smoke' ? -45 : kind === 'blood' || kind === 'gore' ? 980 : kind === 'shard' ? 700 : 280;
-    p.drag = kind === 'smoke' ? 0.94 : kind === 'blood' ? 0.99 : 0.97;
+    p.gravity = gravityOverride ?? (kind === 'smoke' ? -45 : kind === 'dust' ? -18 : kind === 'blood' || kind === 'gore' ? 980 : kind === 'shard' ? 700 : 280);
+    p.drag = kind === 'smoke' ? 0.94 : kind === 'dust' ? 0.9 : kind === 'blood' ? 0.99 : 0.97;
     p.kind = kind;
     p.angle = Math.random() * Math.PI * 2;
     p.spin = (Math.random() - 0.5) * 14;
     p.bounces = kind === 'gore' ? 2 : 0;
+  }
+
+  /** Low, wide dust puffs kicked up by landings, dashes and slams. dirBias pushes them backwards from motion. */
+  private spawnGroundDust(x: number, floorY: number, dirBias: number, count: number, color = '#d6d3d1') {
+    const n = Math.min(count, 20);
+    for (let i = 0; i < n; i++) {
+      const spread = (Math.random() - 0.5) * 2;
+      this.spawnParticle(
+        x + spread * 18,
+        floorY - 4 - Math.random() * 6,
+        (spread * 140 + dirBias * (80 + Math.random() * 120)),
+        -30 - Math.random() * 70,
+        color,
+        5 + Math.random() * 6,
+        0.45 + Math.random() * 0.35,
+        'dust'
+      );
+    }
+  }
+
+  /** Bright four-point impact star + white core, rendered additively for a single frame-burst. */
+  private spawnImpactFlash(x: number, y: number, color: string, scale = 1) {
+    const fl = this.flashes[this.flashCursor];
+    this.flashCursor = (this.flashCursor + 1) % this.flashes.length;
+    fl.active = true;
+    fl.x = x;
+    fl.y = y;
+    fl.color = color;
+    fl.life = 0;
+    fl.maxLife = 0.1 + scale * 0.05;
+    fl.scale = scale;
+    fl.rot = Math.random() * Math.PI;
+  }
+
+  /** Directional hit sparks: a cone of fast streaks flying away from the hit direction. */
+  private spawnDirectionalSparks(x: number, y: number, dir: number, color: string, count: number, speed: number) {
+    const n = Math.min(count, 26);
+    for (let i = 0; i < n; i++) {
+      const a = (dir >= 0 ? 0 : Math.PI) + (Math.random() - 0.5) * 1.3;
+      const v = speed * (0.55 + Math.random() * 0.7);
+      this.spawnParticle(x, y, Math.cos(a) * v, Math.sin(a) * v - 60, i % 3 === 0 ? '#ffffff' : color, 2.2 + Math.random() * 2.2, 0.18 + Math.random() * 0.2, 'spark', 520);
+    }
+  }
+
+  /** Signature KO flourish keyed by the attacker's finisher style. */
+  private playFinisher(attacker: Fighter, defender: Fighter) {
+    const def = ARCHETYPES[attacker.archetypeId];
+    const fin = def.finisher;
+    const b = this.getBounds();
+    const x = defender.x;
+    const y = defender.y - 20;
+    const c = fin.color;
+    this.slowmoTimer = Math.max(this.slowmoTimer, 0.9);
+    this.hitstopTimer = Math.max(this.hitstopTimer, 0.16);
+    this.trauma = Math.min(1, this.trauma + 0.7);
+    this.spawnImpactFlash(x, y, '#ffffff', 2.2);
+    this.finisherBanner = { text: fin.name.toUpperCase(), sub: `${def.name} · FINISHER`, color: c, life: 0, maxLife: 2.1 };
+    switch (fin.style) {
+      case 'sever':
+        this.spawnSlashArc(x, y, 150, c, attacker.facing, 'slash');
+        this.spawnSlashArc(x, y - 10, 130, '#ffffff', attacker.facing, 'backhand');
+        this.spawnDirectionalSparks(x, y, attacker.facing, c, 24, 520);
+        break;
+      case 'judgement':
+        this.spawnPillarBurst(x, 120, c, 0.9);
+        this.spawnPillarBurst(x, 60, '#ffffff', 0.6);
+        this.spawnBurst(x, y, c, 22, 200, 'ember');
+        break;
+      case 'crush':
+        this.spawnRing(x, b.floorY - 6, 200, c, 0.5, 8);
+        this.spawnGroundDust(x, b.floorY, 0, 20, '#a8a29e');
+        this.spawnBurst(x, b.floorY - 10, '#a8a29e', 22, 380, 'shard');
+        this.addGroundDecal(x, b.floorY - 2, 90, '#1c1917');
+        break;
+      case 'disintegrate':
+      case 'erode':
+        for (let i = 0; i < 26; i++) {
+          this.spawnParticle(x + (Math.random() - 0.5) * 40, y + (Math.random() - 0.5) * 70, 40 + Math.random() * 120, -60 - Math.random() * 90, i % 2 ? c : '#fde68a', 2 + Math.random() * 3, 1.1, 'dust', -40);
+        }
+        this.spawnRing(x, y, 120, c, 0.45, 3);
+        break;
+      case 'electrocute':
+        for (let i = 0; i < 4; i++) this.spawnLightning(x + (Math.random() - 0.5) * 60, y - 240, x, y, c, 3.5);
+        this.spawnBurst(x, y, '#ffffff', 20, 360, 'spark');
+        break;
+      case 'drain':
+        for (let i = 0; i < 18; i++) {
+          this.spawnParticle(x, y, (attacker.x - x) * (0.8 + Math.random() * 0.6), (attacker.y - y) * 0.8 - 60 - Math.random() * 80, c, 4, 0.9, 'ember', -60);
+        }
+        this.spawnRing(attacker.x, attacker.y - 20, 90, c, 0.5, 4);
+        break;
+      case 'incinerate':
+        this.spawnBloom(x, y, 200, c, 0.6, 1);
+        this.spawnBurst(x, y, c, 30, 300, 'ember');
+        this.spawnBurst(x, y - 30, '#1c1917', 14, 120, 'smoke');
+        break;
+      case 'shatter':
+        this.spawnBloom(x, y, 160, '#e0f2fe', 0.5, 0.9);
+        this.spawnBurst(x, y, '#e0f2fe', 32, 420, 'shard');
+        this.spawnBurst(x, y, c, 16, 260, 'shard');
+        break;
+      case 'bloom':
+      case 'scatter':
+        for (let i = 0; i < 26; i++) {
+          this.spawnParticle(x + (Math.random() - 0.5) * 50, y + (Math.random() - 0.5) * 50, (Math.random() - 0.3) * 260, -80 - Math.random() * 200, i % 3 ? c : '#fbcfe8', 3 + Math.random() * 3, 1.3, 'shard', 90);
+        }
+        break;
+      case 'banish':
+        this.spawnRing(x, y, 140, c, 0.6, 7);
+        this.spawnRing(x, y, 70, '#0b0a1f', 0.7, 10);
+        this.spawnStarburst(x, y, 150, c, 16, 0.5);
+        break;
+      case 'devour':
+        this.spawnStarburst(x, y, 120, c, 8, 0.4);
+        if (this.goreEnabled) this.spawnBloodSpray(x, y, attacker.facing, 22, true, true);
+        break;
+      case 'petrify':
+        this.spawnBurst(x, y, '#a8a29e', 30, 320, 'shard');
+        this.spawnGroundDust(x, b.floorY, 0, 18, '#78716c');
+        break;
+      case 'impale':
+        this.spawnLightning(attacker.x, attacker.y - 20, x, b.floorY - 4, c, 3);
+        this.spawnPillarBurst(x, 26, c, 0.6);
+        this.spawnDirectionalSparks(x, b.floorY - 10, attacker.facing, c, 18, 420);
+        break;
+    }
   }
 
   private spawnBurst(x: number, y: number, color: string, count: number, speed: number, kind: Particle['kind']) {
@@ -7005,6 +5470,7 @@ export class SandboxEngine {
       }
     }
 
+    this.renderCinematicOverlay(ctx, bounds, worldW);
     this.renderCursorOverlay(ctx, bounds);
 
     if (this.simPaused && this.phase === 'playing') {
@@ -7040,6 +5506,70 @@ export class SandboxEngine {
     }
 
     ctx.restore();
+  }
+
+  /** Ultimate cinematic (darken + speed lines toward the caster) and finisher name banner. */
+  private renderCinematicOverlay(ctx: CanvasRenderingContext2D, bounds: ArenaBounds, worldW: number) {
+    const worldH = this.height / this.getViewScale();
+    if (this.cinematicTimer > 0) {
+      const t = this.cinematicTimer / this.cinematicMaxTimer;
+      const a = Math.sin(Math.min(1, t) * Math.PI) * 0.55;
+      ctx.save();
+      const grad = ctx.createRadialGradient(this.cinematicFocusX, this.cinematicFocusY, 40, this.cinematicFocusX, this.cinematicFocusY, Math.max(worldW, worldH));
+      grad.addColorStop(0, 'rgba(0,0,0,0)');
+      grad.addColorStop(0.35, `rgba(4,6,12,${a * 0.6})`);
+      grad.addColorStop(1, `rgba(4,6,12,${a})`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(-40, -40, worldW + 80, worldH + 80);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = this.cinematicColor;
+      ctx.globalAlpha = a * 0.7;
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 28; i++) {
+        const ang = (i / 28) * Math.PI * 2 + this.titleTourTime * 0.6;
+        const r1 = 140 + ((i * 53) % 90);
+        const r2 = Math.max(worldW, worldH);
+        ctx.beginPath();
+        ctx.moveTo(this.cinematicFocusX + Math.cos(ang) * r1, this.cinematicFocusY + Math.sin(ang) * r1);
+        ctx.lineTo(this.cinematicFocusX + Math.cos(ang) * r2, this.cinematicFocusY + Math.sin(ang) * r2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    const fb = this.finisherBanner;
+    if (fb) {
+      const t = fb.life / fb.maxLife;
+      const inA = Math.min(1, fb.life / 0.18);
+      const outA = t > 0.8 ? (1 - t) / 0.2 : 1;
+      const alpha = Math.max(0, Math.min(inA, outA));
+      const cy = bounds.top + 70;
+      const slide = (1 - inA) * 60;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const bandH = 58;
+      const band = ctx.createLinearGradient(0, 0, worldW, 0);
+      band.addColorStop(0, 'rgba(6,8,14,0)');
+      band.addColorStop(0.2, 'rgba(6,8,14,0.82)');
+      band.addColorStop(0.8, 'rgba(6,8,14,0.82)');
+      band.addColorStop(1, 'rgba(6,8,14,0)');
+      ctx.fillStyle = band;
+      ctx.fillRect(0, cy - bandH / 2, worldW, bandH);
+      ctx.fillStyle = fb.color;
+      ctx.fillRect(worldW * 0.2, cy - bandH / 2, worldW * 0.6, 2);
+      ctx.fillRect(worldW * 0.2, cy + bandH / 2 - 2, worldW * 0.6, 2);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '800 30px "Barlow Condensed", sans-serif';
+      ctx.shadowColor = fb.color;
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(fb.text, worldW / 2 + slide, cy - 6);
+      ctx.shadowBlur = 0;
+      ctx.font = '700 12px "Barlow Condensed", sans-serif';
+      ctx.fillStyle = fb.color;
+      ctx.fillText(fb.sub.toUpperCase(), worldW / 2 - slide, cy + 18);
+      ctx.restore();
+    }
   }
 
   private rebuildBackdropCache(b: ArenaBounds) {
@@ -7481,9 +6011,435 @@ export class SandboxEngine {
     }
   }
 
+  /** Projectiles introduced with the overhauled roster. Returns true when it drew the projectile. */
+  private drawSignatureProjectile(ctx: CanvasRenderingContext2D, p: Projectile): boolean {
+    const r = p.radius;
+    const t = p.life;
+    switch (p.kind) {
+      case 'clone_echo':
+      case 'wraith': {
+        // Upright void silhouette with a glowing rim and a ragged trailing hem
+        ctx.rotate(-p.rotation);
+        const face = p.vx >= 0 ? 1 : -1;
+        const wob = Math.sin(t * 22) * 2;
+        ctx.globalAlpha = 0.85;
+        ctx.shadowColor = p.color;
+        ctx.shadowBlur = 14;
+        ctx.fillStyle = p.kind === 'wraith' ? '#1e1530' : '#0b0a1f';
+        ctx.beginPath();
+        ctx.arc(face * 3, -r * 1.1 + wob, r * 0.42, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.5, -r * 0.7);
+        ctx.quadraticCurveTo(face * r * 0.9, -r * 0.4, face * r * 0.3, r * 0.6);
+        ctx.lineTo(-face * r * 1.1, r * 0.9 + wob);
+        ctx.lineTo(-face * r * 0.5, r * 0.4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = p.kind === 'wraith' ? '#facc15' : p.color;
+        ctx.beginPath();
+        ctx.arc(face * (3 + r * 0.18), -r * 1.15 + wob, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+        return true;
+      }
+      case 'ground_wave': {
+        // Rolling fissure of jagged spikes erupting from the floor
+        const face = p.vx >= 0 ? 1 : -1;
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = 0.9;
+        for (let i = 0; i < 4; i++) {
+          const ox = -face * i * r * 0.55;
+          const h = r * (1.6 - i * 0.3) * (0.85 + Math.sin(t * 30 + i) * 0.15);
+          ctx.beginPath();
+          ctx.moveTo(ox - r * 0.35, 16);
+          ctx.lineTo(ox + face * r * 0.1, 16 - h);
+          ctx.lineTo(ox + r * 0.35, 16);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = 0.6;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.15, 16);
+        ctx.lineTo(face * r * 0.06, 16 - r * 1.2);
+        ctx.lineTo(r * 0.15, 16);
+        ctx.fill();
+        return true;
+      }
+      case 'bola': {
+        ctx.strokeStyle = '#a16207';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-r, 0);
+        ctx.lineTo(r, 0);
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, r);
+        ctx.stroke();
+        for (const [bx, by] of [[-r, 0], [r, 0], [0, r]] as const) {
+          ctx.fillStyle = '#57534e';
+          ctx.beginPath();
+          ctx.arc(bx, by, 4.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(bx - 1, by - 1, 1.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        return true;
+      }
+      case 'ice_shard':
+      case 'light_spear': {
+        const len = p.kind === 'light_spear' ? r * 4.2 : r * 2.6;
+        ctx.shadowColor = p.color;
+        ctx.shadowBlur = 10;
+        const g = ctx.createLinearGradient(-len, 0, len, 0);
+        g.addColorStop(0, 'rgba(255,255,255,0)');
+        g.addColorStop(0.6, p.color);
+        g.addColorStop(1, '#ffffff');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(len, 0);
+        ctx.lineTo(0, -r * 0.55);
+        ctx.lineTo(-len, 0);
+        ctx.lineTo(0, r * 0.55);
+        ctx.closePath();
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        return true;
+      }
+      case 'wind_crescent': {
+        ctx.strokeStyle = p.color;
+        ctx.lineCap = 'round';
+        for (let i = 0; i < 3; i++) {
+          ctx.globalAlpha = 0.9 - i * 0.25;
+          ctx.lineWidth = 4 - i;
+          ctx.beginPath();
+          ctx.arc(-i * 6, 0, r * (1 - i * 0.12), -1.1, 1.1);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 0.7;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(2, 0, r * 0.9, -0.8, 0.8);
+        ctx.stroke();
+        return true;
+      }
+      case 'sand_orb':
+      case 'soul_orb': {
+        const gold = p.kind === 'sand_orb' ? '#fde68a' : '#facc15';
+        ctx.globalAlpha = 0.35;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = gold;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 1.5, r * 0.5, t * 6, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(-r * 0.25, -r * 0.25, r * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+        return true;
+      }
+      case 'axe_spin': {
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-r, 0);
+        ctx.lineTo(r * 0.6, 0);
+        ctx.stroke();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(r * 0.3, -r * 0.2);
+        ctx.quadraticCurveTo(r * 1.2, -r * 0.9, r * 1.1, 0);
+        ctx.quadraticCurveTo(r * 1.2, r * 0.9, r * 0.3, r * 0.2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = p.color;
+        ctx.globalAlpha = 0.5;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.25, 0, Math.PI * 1.2);
+        ctx.stroke();
+        return true;
+      }
+      case 'gear_saw': {
+        ctx.fillStyle = '#a8a29e';
+        ctx.strokeStyle = '#1c1917';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        const teeth = 10;
+        for (let i = 0; i < teeth * 2; i++) {
+          const a = (i / (teeth * 2)) * Math.PI * 2;
+          const rr = i % 2 === 0 ? r : r * 0.78;
+          if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+          else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#44403c';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.32, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.14, 0, Math.PI * 2);
+        ctx.fill();
+        return true;
+      }
+      case 'seed_pod':
+      case 'bile_glob': {
+        const isSeed = p.kind === 'seed_pod';
+        ctx.fillStyle = isSeed ? '#4d7c0f' : '#65a30d';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 1.2, r * 0.85, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = 0.85;
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.2, -r * 0.2, r * 0.6, r * 0.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (isSeed) {
+          ctx.strokeStyle = '#bef264';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(-r, 0);
+          ctx.lineTo(r, 0);
+          ctx.stroke();
+        }
+        return true;
+      }
+      default:
+        return false;
+    }
+  }
+
+  /** Zones introduced with the overhauled roster. Returns true when it drew the hazard. */
+  private drawSignatureZone(ctx: CanvasRenderingContext2D, h: HazardZone, b: ArenaBounds): boolean {
+    const now = this.titleTourTime;
+    const arming = !h.triggered;
+    const fy = b.floorY;
+    const fade = h.triggered ? Math.min(1, h.duration / 0.4) : Math.min(1, 1 - h.delay / Math.max(0.01, h.maxDelay)) * 0.6;
+    ctx.globalAlpha = Math.max(0, fade);
+    switch (h.kind) {
+      case 'void_portal':
+      case 'gravity_well':
+      case 'whirlpool': {
+        const cy = h.kind === 'whirlpool' ? fy - 6 : fy - 60;
+        const rx = h.radius * (h.kind === 'whirlpool' ? 1.1 : 0.62);
+        const ry = h.kind === 'whirlpool' ? h.radius * 0.18 : h.radius * 0.62;
+        const g = ctx.createRadialGradient(h.x, cy, 4, h.x, cy, Math.max(rx, ry));
+        g.addColorStop(0, h.kind === 'void_portal' ? '#000000' : h.kind === 'gravity_well' ? '#0b0614' : '#082f49');
+        g.addColorStop(0.6, h.color);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.ellipse(h.x, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = h.color;
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 3; i++) {
+          ctx.beginPath();
+          ctx.ellipse(h.x, cy, rx * (0.45 + i * 0.22), ry * (0.45 + i * 0.22), now * (2 + i) * (i % 2 ? -1 : 1), 0, Math.PI * 1.4);
+          ctx.stroke();
+        }
+        if (h.kind === 'gravity_well') {
+          ctx.globalAlpha *= 0.5;
+          ctx.fillStyle = h.color;
+          for (let i = 0; i < 6; i++) {
+            const lx = h.x + (i - 2.5) * (h.radius / 3);
+            const ly = fy - 180 + ((now * 260 + i * 40) % 170);
+            ctx.fillRect(lx - 1, ly, 2, 18);
+          }
+        }
+        return true;
+      }
+      case 'stasis_dome': {
+        ctx.fillStyle = h.color;
+        ctx.globalAlpha *= 0.16;
+        ctx.beginPath();
+        ctx.arc(h.x, fy, h.radius, Math.PI, 0);
+        ctx.fill();
+        ctx.globalAlpha = Math.max(0, fade);
+        ctx.strokeStyle = h.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(h.x, fy, h.radius, Math.PI, 0);
+        ctx.stroke();
+        // Clock face ticks + sweeping hand
+        for (let i = 0; i < 12; i++) {
+          const a = Math.PI + (i / 11) * Math.PI;
+          ctx.beginPath();
+          ctx.moveTo(h.x + Math.cos(a) * h.radius * 0.88, fy + Math.sin(a) * h.radius * 0.88);
+          ctx.lineTo(h.x + Math.cos(a) * h.radius, fy + Math.sin(a) * h.radius);
+          ctx.stroke();
+        }
+        const ha = Math.PI + ((now * 0.6) % 1) * Math.PI;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(h.x, fy);
+        ctx.lineTo(h.x + Math.cos(ha) * h.radius * 0.8, fy + Math.sin(ha) * h.radius * 0.8);
+        ctx.stroke();
+        return true;
+      }
+      case 'thorn_hedge': {
+        const grow = arming ? 0.3 : Math.min(1, 0.3 + (1 - h.duration / 3.4) * 4);
+        ctx.fillStyle = '#365314';
+        ctx.strokeStyle = '#a3e635';
+        ctx.lineWidth = 1;
+        for (let i = 0; i < 9; i++) {
+          const x = h.x - h.radius + (i / 8) * h.radius * 2;
+          const hh = (34 + ((i * 37) % 26)) * grow;
+          ctx.beginPath();
+          ctx.moveTo(x - 7, fy);
+          ctx.quadraticCurveTo(x + 4, fy - hh * 0.6, x + (i % 2 ? 6 : -6), fy - hh);
+          ctx.lineTo(x + 7, fy);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+        return true;
+      }
+      case 'ice_trail': {
+        const g = ctx.createLinearGradient(h.x - h.radius, 0, h.x + h.radius, 0);
+        g.addColorStop(0, 'rgba(224,242,254,0)');
+        g.addColorStop(0.5, 'rgba(224,242,254,0.55)');
+        g.addColorStop(1, 'rgba(224,242,254,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.ellipse(h.x, fy - 2, h.radius, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1;
+        for (let i = 0; i < 5; i++) {
+          const x = h.x - h.radius * 0.8 + i * h.radius * 0.4;
+          ctx.beginPath();
+          ctx.moveTo(x, fy - 2);
+          ctx.lineTo(x + 10, fy - 4);
+          ctx.stroke();
+        }
+        return true;
+      }
+      case 'petal_cyclone': {
+        ctx.strokeStyle = h.color;
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 6; i++) {
+          const yy = fy - i * 26;
+          const w = h.radius * (0.35 + i * 0.12);
+          ctx.globalAlpha = Math.max(0, fade) * (0.8 - i * 0.08);
+          ctx.beginPath();
+          ctx.ellipse(h.x + Math.sin(now * 6 + i) * 6, yy, w, 6 + i, 0, now * 8 + i, now * 8 + i + Math.PI * 1.5);
+          ctx.stroke();
+        }
+        return true;
+      }
+      case 'turret': {
+        const x = h.x;
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = '#44403c';
+        ctx.fillRect(x - 12, fy - 14, 24, 14);
+        ctx.fillStyle = '#78716c';
+        ctx.beginPath();
+        ctx.arc(x, fy - 22, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#1c1917';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = '#292524';
+        ctx.fillRect(x - 2, fy - 36, 4, 12);
+        ctx.fillStyle = h.color;
+        ctx.globalAlpha = 0.6 + Math.sin(now * 10) * 0.4;
+        ctx.beginPath();
+        ctx.arc(x, fy - 22, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        return true;
+      }
+      case 'sigil_ring': {
+        ctx.strokeStyle = h.color;
+        ctx.lineWidth = 2;
+        ctx.save();
+        ctx.translate(h.x, fy - 4);
+        ctx.scale(1, 0.28);
+        ctx.rotate(now * 1.6);
+        ctx.beginPath();
+        ctx.arc(0, 0, h.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, h.radius * 0.72, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          const a2 = ((i + 2) / 6) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * h.radius * 0.72, Math.sin(a) * h.radius * 0.72);
+          ctx.lineTo(Math.cos(a2) * h.radius * 0.72, Math.sin(a2) * h.radius * 0.72);
+          ctx.stroke();
+        }
+        ctx.restore();
+        return true;
+      }
+      case 'sanctuary': {
+        const g = ctx.createRadialGradient(h.x, fy, 4, h.x, fy, h.radius);
+        g.addColorStop(0, 'rgba(254,249,195,0.5)');
+        g.addColorStop(1, 'rgba(254,249,195,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.ellipse(h.x, fy - 2, h.radius, h.radius * 0.22, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha *= 0.25;
+        ctx.fillStyle = h.color;
+        ctx.fillRect(h.x - h.radius * 0.6, fy - 160, h.radius * 1.2, 160);
+        return true;
+      }
+      case 'storm_field': {
+        ctx.fillStyle = '#1e293b';
+        ctx.globalAlpha *= 0.75;
+        for (let i = 0; i < 5; i++) {
+          ctx.beginPath();
+          ctx.ellipse(h.x - h.radius * 0.8 + i * h.radius * 0.4, fy - 250 + Math.sin(now * 2 + i) * 4, h.radius * 0.35, 18, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.strokeStyle = h.color;
+        ctx.globalAlpha = Math.max(0, fade) * 0.4;
+        ctx.lineWidth = 1;
+        for (let i = 0; i < 10; i++) {
+          const x = h.x - h.radius + ((i * 47 + now * 300) % (h.radius * 2));
+          const y = fy - 230 + ((now * 520 + i * 60) % 230);
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x - 3, y + 12);
+          ctx.stroke();
+        }
+        return true;
+      }
+      default:
+        return false;
+    }
+  }
+
   private renderHazards(ctx: CanvasRenderingContext2D, b: ArenaBounds) {
     for (const h of this.hazards) {
       ctx.save();
+      if (this.drawSignatureZone(ctx, h, b)) {
+        ctx.restore();
+        continue;
+      }
       if (h.kind === 'beam_line' && h.endX !== undefined && h.endY !== undefined) {
         const alpha = Math.max(0, h.duration / 0.32);
         ctx.globalAlpha = alpha;
@@ -7501,7 +6457,7 @@ export class SandboxEngine {
         ctx.moveTo(h.x, h.y);
         ctx.lineTo(h.endX, h.endY);
         ctx.stroke();
-      } else if ((h.kind === 'ki_beam' || h.kind === 'corkscrew_beam') && h.endX !== undefined && h.endY !== undefined) {
+      } else if ((h.kind === 'corkscrew_beam') && h.endX !== undefined && h.endY !== undefined) {
         const alpha = Math.max(0, Math.min(1, h.duration / 0.32));
         ctx.globalAlpha = alpha * 0.35;
         ctx.strokeStyle = h.color;
@@ -7546,7 +6502,7 @@ export class SandboxEngine {
           }
           ctx.stroke();
         } else {
-          // Kamehameha / Final Flash surging mouth ring at emitter
+          // Charged beam surging mouth ring at emitter
           ctx.fillStyle = '#ffffff';
           ctx.beginPath();
           ctx.arc(h.x, h.y, h.radius * 0.8, 0, Math.PI * 2);
@@ -7579,30 +6535,6 @@ export class SandboxEngine {
           ctx.beginPath();
           ctx.arc(h.x, dropY, 13, 0, Math.PI * 2);
           ctx.fill();
-        } else if (h.kind === 'hellzone_converge') {
-          // 6 hovering golden Hellzone Grenade orbs closing inward
-          ctx.globalAlpha = 0.92;
-          const ringR = Math.max(1, h.radius * (1.05 - prog * 0.72));
-          for (let k = 0; k < 6; k++) {
-            const ang = (k * Math.PI * 2) / 6 + prog * 1.4;
-            const ox = h.x + Math.cos(ang) * ringR;
-            const oy = h.y - 24 + Math.sin(ang) * ringR * 0.6;
-            ctx.fillStyle = h.color;
-            ctx.beginPath();
-            ctx.arc(ox, oy, 11, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#ffffff';
-            ctx.beginPath();
-            ctx.arc(ox, oy, 5, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        } else if (h.kind === 'galactic_donut') {
-          ctx.globalAlpha = 0.92;
-          ctx.strokeStyle = '#fde047';
-          ctx.lineWidth = 7;
-          ctx.beginPath();
-          ctx.ellipse(h.x, h.y - 16, Math.max(0.5, h.radius * (1 - prog * 0.55)), 24, 0, 0, Math.PI * 2);
-          ctx.stroke();
         } else if (h.kind === 'counter_barrier') {
           ctx.globalAlpha = 0.72;
           ctx.strokeStyle = '#38bdf8';
@@ -7646,40 +6578,6 @@ export class SandboxEngine {
           ctx.lineWidth = 3;
           ctx.beginPath();
           ctx.arc(h.x, h.y, Math.max(1, 18 + prog * 22), 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        } else if (h.kind === 'bajrang_fist') {
-          const dropY = b.floorY - (1 - prog) * 320 - 44;
-          ctx.globalAlpha = 0.96;
-          ctx.fillStyle = '#7f1d1d';
-          ctx.strokeStyle = '#ef4444';
-          ctx.lineWidth = 4;
-          ctx.beginPath();
-          ctx.arc(h.x, dropY, 46, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.strokeStyle = '#f97316';
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.arc(h.x, dropY, 54, 0, Math.PI * 2);
-          ctx.stroke();
-        } else if (h.kind === 'tatsumaki_meteor') {
-          const my = b.floorY - (1 - prog) * 440 - 30;
-          ctx.globalAlpha = 0.95;
-          ctx.fillStyle = '#334155';
-          ctx.strokeStyle = '#4ade80';
-          ctx.lineWidth = 3.5;
-          ctx.beginPath();
-          ctx.arc(h.x, my, 34, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        } else if (h.kind === 'gamma_ray_burst') {
-          ctx.globalAlpha = 0.85;
-          ctx.fillStyle = '#020617';
-          ctx.strokeStyle = '#38bdf8';
-          ctx.lineWidth = 4;
-          ctx.beginPath();
-          ctx.arc(h.x, h.y - 30, 14 + prog * 18, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
         }
@@ -7736,14 +6634,14 @@ export class SandboxEngine {
             ctx.arc(sx - k * 4, b.floorY - sh, 3.5, 0, Math.PI * 2);
             ctx.fill();
           }
-        } else if (h.kind === 'bone_spikes' || h.kind === 'bone_hand_grip' || h.kind === 'dream_spikes') {
+        } else if (h.kind === 'bone_spikes' || h.kind === 'bone_hand_grip') {
           ctx.globalAlpha = Math.max(0, h.duration / 0.55);
-          ctx.fillStyle = h.kind === 'dream_spikes' ? '#991b1b' : h.kind === 'bone_hand_grip' ? '#d4d4d8' : '#d1fae5';
+          ctx.fillStyle = h.kind === 'bone_hand_grip' ? '#d4d4d8' : '#d1fae5';
           ctx.strokeStyle = h.color;
           ctx.lineWidth = 2;
           for (let k = -2; k <= 2; k++) {
             const sx = h.x + k * 24;
-            const sh = (h.kind === 'dream_spikes' ? 76 : 66) - Math.abs(k) * 12;
+            const sh = (66) - Math.abs(k) * 12;
             ctx.beginPath();
             ctx.moveTo(sx - 9, b.floorY);
             ctx.lineTo(sx, b.floorY - sh);
@@ -7862,18 +6760,6 @@ export class SandboxEngine {
           ctx.beginPath();
           ctx.arc(h.x, b.floorY - 120, h.radius * 0.92, 0, Math.PI * 2);
           ctx.stroke();
-        } else if (h.kind === 'final_explosion') {
-          const alpha = Math.max(0, Math.min(1, h.duration / 0.45));
-          const rad = Math.max(1, h.radius * (1.15 - alpha * 0.35));
-          ctx.globalAlpha = alpha * 0.34;
-          ctx.fillStyle = h.color;
-          ctx.beginPath();
-          ctx.arc(h.x, h.y, rad, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.globalAlpha = alpha;
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 5;
-          ctx.stroke();
         } else if (h.kind === 'counter_barrier') {
           const alpha = Math.max(0, Math.min(1, h.duration / 0.42));
           const rad = Math.max(4, h.radius * (1.08 - alpha * 0.2));
@@ -7899,108 +6785,6 @@ export class SandboxEngine {
           ctx.globalAlpha = alpha;
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(h.x - colW * 0.16, 0, colW * 0.32, b.floorY);
-        } else if (h.kind === 'galactic_donut') {
-          const alpha = Math.max(0, Math.min(1, h.duration / 1.4));
-          ctx.globalAlpha = alpha;
-          ctx.strokeStyle = '#fde047';
-          ctx.lineWidth = 8;
-          ctx.beginPath();
-          ctx.ellipse(h.x, h.y - 16, 42, 16, 0, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 3;
-          ctx.stroke();
-        } else if (h.kind === 'bajrang_fist' || h.kind === 'serious_table_flip') {
-          const alpha = Math.max(0, Math.min(1, h.duration / 0.55));
-          ctx.globalAlpha = alpha;
-          ctx.fillStyle = h.kind === 'bajrang_fist' ? '#dc2626' : '#475569';
-          ctx.strokeStyle = h.kind === 'bajrang_fist' ? '#fbbf24' : '#f8fafc';
-          ctx.lineWidth = 3.5;
-          for (let k = -2; k <= 2; k++) {
-            const sx = h.x + k * 28;
-            const sh = h.kind === 'bajrang_fist' ? 84 - Math.abs(k) * 14 : 96 - Math.abs(k) * 15;
-            ctx.beginPath();
-            ctx.moveTo(sx - 14, b.floorY);
-            ctx.lineTo(sx - 4 + k * 4, b.floorY - sh);
-            ctx.lineTo(sx + 14, b.floorY);
-            ctx.closePath();
-            ctx.fill();
-            ctx.stroke();
-          }
-        } else if (h.kind === 'flame_bagua' || h.kind === 'gamma_ray_burst') {
-          const alpha = Math.max(0, Math.min(1, h.duration / 0.6));
-          ctx.globalAlpha = alpha * 0.45;
-          ctx.fillStyle = h.color;
-          ctx.beginPath();
-          ctx.arc(h.x, b.floorY - 40, h.radius, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.globalAlpha = alpha;
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 4;
-          ctx.stroke();
-        } else if (h.kind === 'ashura_slashes' || h.kind === 'malevolent_shrine') {
-          const alpha = Math.max(0, Math.min(1, h.duration / 0.8));
-          ctx.globalAlpha = alpha * 0.28;
-          ctx.fillStyle = h.kind === 'malevolent_shrine' ? '#7f1d1d' : '#581c87';
-          ctx.beginPath();
-          ctx.ellipse(h.x, b.floorY + 2, h.radius, 18, 0, 0, Math.PI * 2);
-          ctx.fill();
-          if (h.kind === 'malevolent_shrine') {
-            ctx.globalAlpha = alpha * 0.85;
-            ctx.strokeStyle = '#dc2626';
-            ctx.lineWidth = 6;
-            ctx.beginPath();
-            ctx.moveTo(h.x - 42, b.floorY);
-            ctx.lineTo(h.x - 36, b.floorY - 88);
-            ctx.moveTo(h.x + 42, b.floorY);
-            ctx.lineTo(h.x + 36, b.floorY - 88);
-            ctx.moveTo(h.x - 56, b.floorY - 82);
-            ctx.lineTo(h.x + 56, b.floorY - 82);
-            ctx.moveTo(h.x - 48, b.floorY - 64);
-            ctx.lineTo(h.x + 48, b.floorY - 64);
-            ctx.stroke();
-          }
-        } else if (h.kind === 'unlimited_void') {
-          const alpha = Math.max(0, Math.min(1, h.duration / 0.9));
-          ctx.globalAlpha = alpha * 0.34;
-          ctx.fillStyle = '#020617';
-          ctx.beginPath();
-          ctx.arc(h.x, b.floorY - 56, h.radius, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.globalAlpha = alpha;
-          ctx.strokeStyle = '#60a5fa';
-          ctx.lineWidth = 4;
-          ctx.stroke();
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(h.x, b.floorY - 56, h.radius * 0.52, 0, Math.PI * 2);
-          ctx.stroke();
-        } else if (h.kind === 'chimera_shadow_garden') {
-          const alpha = Math.max(0, Math.min(1, h.duration / 0.9));
-          ctx.globalAlpha = alpha * 0.82;
-          ctx.fillStyle = '#090b10';
-          ctx.beginPath();
-          ctx.ellipse(h.x, b.floorY + 2, h.radius, 14, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = '#334155';
-          ctx.lineWidth = 2.5;
-          ctx.stroke();
-        } else if (h.kind === 'control_ritual' || h.kind === 'curse_nail_pin' || h.kind === 'blood_rain_spears' || h.kind === 'tatsumaki_meteor') {
-          const alpha = Math.max(0, Math.min(1, h.duration / 0.65));
-          ctx.globalAlpha = alpha;
-          ctx.strokeStyle = h.color;
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.ellipse(h.x, b.floorY + 1, h.radius * 0.9, 12, 0, 0, Math.PI * 2);
-          ctx.stroke();
-          for (let k = -2; k <= 2; k++) {
-            const nx = h.x + k * 24;
-            ctx.beginPath();
-            ctx.moveTo(nx, b.floorY);
-            ctx.lineTo(nx, b.floorY - 62);
-            ctx.stroke();
-          }
         }
       }
       ctx.restore();
@@ -8051,6 +6835,10 @@ export class SandboxEngine {
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(p.rotation);
+      if (this.drawSignatureProjectile(ctx, p)) {
+        ctx.restore();
+        continue;
+      }
 
       if (p.kind === 'crescent' || p.kind === 'spirit_slash') {
         ctx.strokeStyle = p.color;
@@ -8240,22 +7028,6 @@ export class SandboxEngine {
           ctx.lineTo(Math.cos(a) * p.radius * 0.88, Math.sin(a) * p.radius * 0.88);
           ctx.stroke();
         }
-      } else if (p.kind === 'wrath_hammer') {
-        ctx.strokeStyle = '#78350f';
-        ctx.lineWidth = 3.5;
-        ctx.beginPath();
-        ctx.moveTo(-p.radius, 0);
-        ctx.lineTo(p.radius * 0.5, 0);
-        ctx.stroke();
-        ctx.fillStyle = '#94a3b8';
-        ctx.strokeStyle = '#090b10';
-        ctx.lineWidth = 1.8;
-        ctx.fillRect(p.radius * 0.15, -p.radius * 0.72, p.radius * 0.75, p.radius * 1.44);
-        ctx.strokeRect(p.radius * 0.15, -p.radius * 0.72, p.radius * 0.75, p.radius * 1.44);
-        ctx.fillStyle = '#ef4444';
-        ctx.beginPath();
-        ctx.arc(p.radius * 0.52, 0, 3.2, 0, Math.PI * 2);
-        ctx.fill();
       } else if (p.kind === 'ice_ball') {
         ctx.globalAlpha = 0.4;
         ctx.fillStyle = '#7dd3fc';
@@ -8273,231 +7045,6 @@ export class SandboxEngine {
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
         ctx.arc(-2, -2, p.radius * 0.42, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (p.kind === 'death_saucer') {
-        ctx.globalAlpha = 0.42;
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, p.radius * 1.45, p.radius * 0.45, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 1;
-        ctx.strokeStyle = '#f0abfc';
-        ctx.lineWidth = 3.5;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, p.radius, p.radius * 0.32, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.ellipse(0, 0, p.radius * 0.5, p.radius * 0.16, 0, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (p.kind === 'ki_ghost') {
-        ctx.globalAlpha = 0.88;
-        ctx.fillStyle = '#f8fafc';
-        ctx.strokeStyle = '#cbd5e1';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(0, -2, p.radius * 0.78, Math.PI, 0);
-        ctx.lineTo(p.radius * 0.78, p.radius * 0.8);
-        ctx.lineTo(0, p.radius * 0.45);
-        ctx.lineTo(-p.radius * 0.78, p.radius * 0.8);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        // Mischievous Kamikaze Ghost eyes & grin
-        ctx.fillStyle = '#090b10';
-        ctx.fillRect(2, -5, 3, 3);
-        ctx.fillRect(-5, -5, 3, 3);
-        ctx.fillRect(-3, 0, 6, 2.5);
-      } else if (p.kind === 'spirit_bomb' || p.kind === 'death_ball' || p.kind === 'eraser_orb' || p.kind === 'stardust_orb') {
-        const outerCol = p.kind === 'stardust_orb' ? '#38bdf8' : p.color;
-        ctx.globalAlpha = 0.32;
-        ctx.fillStyle = outerCol;
-        ctx.beginPath();
-        ctx.arc(0, 0, p.radius * 1.85, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 0.78;
-        ctx.fillStyle = p.kind === 'death_ball' ? '#f97316' : p.color;
-        ctx.beginPath();
-        ctx.arc(0, 0, p.radius * 1.15, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = p.kind === 'death_ball' ? '#7f1d1d' : '#ffffff';
-        ctx.beginPath();
-        ctx.arc(0, 0, p.radius * 0.65, 0, Math.PI * 2);
-        ctx.fill();
-        if (p.kind === 'stardust_orb') {
-          ['#f472b6', '#fde047', '#4ade80'].forEach((sc, idx) => {
-            const ang = performance.now() * 0.01 + idx * 2.1;
-            ctx.fillStyle = sc;
-            ctx.beginPath();
-            ctx.arc(Math.cos(ang) * p.radius * 0.72, Math.sin(ang) * p.radius * 0.72, 4, 0, Math.PI * 2);
-            ctx.fill();
-          });
-        }
-      } else if (p.kind === 'cell_jr') {
-        // Homing miniature emerald Cell Jr. bio-clone projectile
-        ctx.globalAlpha = 0.42;
-        ctx.fillStyle = '#4ade80';
-        ctx.beginPath();
-        ctx.arc(0, 0, p.radius * 1.45, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = '#0ea5e9';
-        ctx.strokeStyle = '#166534';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.arc(0, 0, p.radius * 0.78, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        // Twin bio-crown fins
-        ctx.fillStyle = '#15803d';
-        ctx.beginPath();
-        ctx.moveTo(-4, -6);
-        ctx.lineTo(-10, -15);
-        ctx.lineTo(1, -8);
-        ctx.lineTo(-9, 14);
-        ctx.lineTo(-2, 6);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#f43f5e';
-        ctx.fillRect(3, -3, 4, 2.5);
-        ctx.fillRect(3, 1.5, 4, 2.5);
-      } else if (p.kind === 'ill_rain_bolt') {
-        ctx.globalAlpha = 0.45;
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.ellipse(-3, 0, p.radius * 1.65, p.radius * 0.65, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = '#f472b6';
-        ctx.beginPath();
-        ctx.moveTo(-16, -3.5);
-        ctx.lineTo(18, 0);
-        ctx.lineTo(-16, 3.5);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.moveTo(-8, -1.5);
-        ctx.lineTo(13, 0);
-        ctx.lineTo(-8, 1.5);
-        ctx.closePath();
-        ctx.fill();
-      } else if (p.kind === 'gum_fist') {
-        // Long crimson-aura rubber tether back toward caster + cel-shaded fist
-        const owner = this.fighters.find((f) => f.id === p.ownerId);
-        if (owner) {
-          ctx.restore();
-          ctx.save();
-          ctx.strokeStyle = '#fca5a5';
-          ctx.lineWidth = 6.5;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(owner.x, owner.y - 22);
-          ctx.lineTo(p.x, p.y);
-          ctx.stroke();
-          ctx.strokeStyle = '#090b10';
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
-          ctx.translate(p.x, p.y);
-          ctx.rotate(p.rotation);
-        }
-        ctx.fillStyle = p.color;
-        ctx.strokeStyle = '#090b10';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(0, 0, p.radius * 0.95, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      } else if (p.kind === 'sword_slash_arc' || p.kind === 'dismantle_slash') {
-        ctx.strokeStyle = p.color;
-        ctx.lineWidth = p.kind === 'dismantle_slash' ? 6 : 8;
-        ctx.beginPath();
-        ctx.arc(-6, 0, p.radius, -1.25, 1.25);
-        ctx.stroke();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2.4;
-        ctx.stroke();
-      } else if (p.kind === 'chainsaw_disc') {
-        ctx.fillStyle = '#94a3b8';
-        ctx.strokeStyle = '#090b10';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(0, 0, p.radius * 0.88, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#f97316';
-        for (let t = 0; t < 8; t++) {
-          const ang = (t * Math.PI * 2) / 8;
-          ctx.beginPath();
-          ctx.moveTo(Math.cos(ang - 0.16) * p.radius * 0.8, Math.sin(ang - 0.16) * p.radius * 0.8);
-          ctx.lineTo(Math.cos(ang) * p.radius * 1.28, Math.sin(ang) * p.radius * 1.28);
-          ctx.lineTo(Math.cos(ang + 0.16) * p.radius * 0.8, Math.sin(ang + 0.16) * p.radius * 0.8);
-          ctx.closePath();
-          ctx.fill();
-        }
-      } else if (p.kind === 'blood_spear' || p.kind === 'control_spear') {
-        ctx.fillStyle = p.color;
-        ctx.strokeStyle = '#090b10';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(-22, -3);
-        ctx.lineTo(24, 0);
-        ctx.lineTo(-22, 3);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      } else if (p.kind === 'cursing_fox') {
-        ctx.fillStyle = '#0f172a';
-        ctx.strokeStyle = p.color;
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.moveTo(-16, -9);
-        ctx.lineTo(22, 0);
-        ctx.lineTo(-16, 9);
-        ctx.lineTo(-10, 0);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#ef4444';
-        ctx.fillRect(4, -3.5, 5, 2.5);
-        ctx.fillRect(4, 1.5, 5, 2.5);
-      } else if (p.kind === 'psychic_debris') {
-        ctx.fillStyle = '#475569';
-        ctx.strokeStyle = '#4ade80';
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.moveTo(-p.radius, -p.radius * 0.6);
-        ctx.lineTo(p.radius * 0.9, -p.radius * 0.8);
-        ctx.lineTo(p.radius, p.radius * 0.7);
-        ctx.lineTo(-p.radius * 0.7, p.radius * 0.9);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      } else if (p.kind === 'hollow_purple' || p.kind === 'cosmic_gamma' || p.kind === 'baku_blast' || p.kind === 'black_flash_orb') {
-        ctx.globalAlpha = 0.36;
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.arc(0, 0, p.radius * 1.9, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = p.kind === 'black_flash_orb' ? '#090b10' : p.color;
-        ctx.strokeStyle = p.kind === 'black_flash_orb' ? '#ef4444' : '#ffffff';
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      } else if (p.kind === 'nue_bolt' || p.kind === 'shockwave_fist' || p.kind === 'incinerate_bolt' || p.kind === 'fire_kick') {
-        ctx.globalAlpha = 0.42;
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, p.radius * 1.65, p.radius * 0.9, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.ellipse(2, 0, p.radius * 0.85, p.radius * 0.45, 0, 0, Math.PI * 2);
         ctx.fill();
       } else {
         // Outer glow corona for fireballs, ki_orbs, spark_orbs, soul_wisps, purple_orb, green_orb, shadow_ball, force_ball
@@ -8579,6 +7126,12 @@ export class SandboxEngine {
         ctx.strokeStyle = '#450a0a';
         ctx.lineWidth = 1;
         ctx.strokeRect(-p.size, -p.size * 0.75, p.size * 2, p.size * 1.5);
+      } else if (p.kind === 'dust') {
+        const grow = 1 + (p.life / Math.max(0.01, p.maxLife)) * 1.6;
+        ctx.globalAlpha = Math.max(0, p.alpha) * 0.45;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, p.size * grow * 1.3, p.size * grow * 0.8, 0, 0, Math.PI * 2);
+        ctx.fill();
       } else if (p.kind === 'shard') {
         ctx.beginPath();
         ctx.moveTo(-p.size, p.size);
@@ -8614,16 +7167,46 @@ export class SandboxEngine {
       ctx.fill();
     }
 
+    // Impact flashes: four-point star with hot white core
+    for (const fl of this.flashes) {
+      if (!fl.active) continue;
+      const t = fl.life / fl.maxLife;
+      const r = (16 + fl.scale * 26) * (0.6 + t * 0.7);
+      ctx.save();
+      ctx.translate(fl.x, fl.y);
+      ctx.rotate(fl.rot);
+      ctx.globalAlpha = Math.max(0, 1 - t);
+      ctx.fillStyle = fl.color;
+      ctx.beginPath();
+      for (let k = 0; k < 8; k++) {
+        const rr = k % 2 === 0 ? r : r * 0.18;
+        const a = (k / 8) * Math.PI * 2;
+        if (k === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.28 * (1 - t * 0.5), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     for (const p of this.particles) {
       if (!p.active || (p.kind !== 'spark' && p.kind !== 'ember')) continue;
       ctx.save();
       ctx.globalAlpha = Math.max(0, p.alpha);
       ctx.translate(p.x, p.y);
-      ctx.rotate(p.angle);
       ctx.fillStyle = p.color;
       if (p.kind === 'spark') {
-        ctx.fillRect(-p.size * 1.6, -p.size * 0.35, p.size * 3.2, p.size * 0.7);
+        // Streak aligned with velocity; faster sparks stretch longer
+        const sp = Math.hypot(p.vx, p.vy);
+        ctx.rotate(Math.atan2(p.vy, p.vx));
+        const len = Math.min(26, p.size * 1.6 + sp * 0.022);
+        ctx.fillRect(-len, -p.size * 0.32, len * 2, p.size * 0.64);
       } else {
+        ctx.rotate(p.angle);
         ctx.beginPath();
         ctx.arc(0, 0, p.size, 0, Math.PI * 2);
         ctx.fill();

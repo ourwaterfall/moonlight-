@@ -287,7 +287,7 @@ export function decideFighterAi(
       cmd.wantFly = fighter.flightEnergy > 8 && !(hpRatio < 0.22 && fighter.flightEnergy < 22);
     } else if (
       fighter.flightEnergy > 42 &&
-      (hazardThreat !== null || target.y < fighter.y - 52 || !target.grounded || (def.isDbz && absDx > 95 && rng() < 0.038))
+      (hazardThreat !== null || target.y < fighter.y - 52 || !target.grounded || (false && absDx > 95 && rng() < 0.038))
     ) {
       cmd.wantFly = true;
     }
@@ -295,71 +295,53 @@ export function decideFighterAi(
     cmd.wantFly = false;
   }
 
-  // 3c. Active Aura / Ki Charge strictly for Dragon Ball Z fighters when holding range
-  const canChannelKi =
-    Boolean(def.isDbz) &&
-    (fighter.action === 'idle' || fighter.action === 'advance' || fighter.action === 'charge') &&
-    !threatNearby &&
-    !projThreat &&
-    !hazardThreat &&
-    !isRaging &&
-    dist > 140 &&
-    dist < 560;
-  if (
-    canChannelKi &&
-    (fighter.action === 'charge'
-      ? fighter.chargePower < 96
-      : fighter.chargePower < 65 && rng() < 0.055)
-  ) {
-    cmd.wantCharge = true;
-    cmd.wantRetreat = false;
-    cmd.moveDir = 0;
-    return cmd;
-  }
-
   // 4. Tactical Special Selection (human-paced with specialGlobalCooldown & evolved arts)
   const effectiveSpecials = getFighterEffectiveSpecials(fighter);
   const readySpecialIndices: number[] = [];
-  const escapeStyles = new Set([
+  const escapeStyles = new Set<string>([
     'blink_ember',
     'backflip_scatter',
     'frost_nova',
-    'smoke_bomb',
     'solar_nova',
-    'solar_burst',
     'flame_jet',
     'wing_gust',
-    'harpy_gale',
-    'wyvern_gale',
     'beholder_blink',
-    'blizzard_ring',
-    'mk_shadow_cloak',
-    'mk_sin_lev',
-    'guest_dream_shift',
-    'op_sanji_skywalk',
-    'jjk_gojo_blue',
+    'ice_mirror',
+    'updraft_waltz',
+    'rewind_step',
+    'veil_drift',
+    'mist_step',
   ]);
-  const healStyles = new Set([
+  const healStyles = new Set<string>([
     'bastion_heal',
-    'guest_jason_resurrect',
     'sanctuary_mend',
-    'elixir_chug',
     'natures_bloom',
     'vow_of_steel',
     'ancestral_mend',
     'hydra_regen',
-    'golem_bastion',
-    'savage_roar',
-    'mk_shao_taunt',
-    'csm_rip_cord_rev',
-    'csm_fiend_bite_feast',
+    'wrench_overdrive',
+    'rewind_step',
+    'haste_sigil',
   ]);
+  const counterStyles = new Set<string>(['iai_counter', 'frost_riposte']);
   let readyEscapeIndex = -1;
 
   if (!isSilenced && fighter.specialGlobalCooldown <= 0) {
+    // Ultimate: unleashed as soon as the super meter is full and a foe is in reach
+    const ultIdx = effectiveSpecials.length - 1;
+    const ultSp = effectiveSpecials[ultIdx];
+    if (ultSp?.isUltimate && fighter.superMeter >= 100 && dist <= ultSp.rangeMax && rng() < 0.35) {
+      cmd.triggerSpecialIndex = ultIdx;
+      cmd.newFacing = dirToTarget;
+      cmd.wantRetreat = false;
+      return cmd;
+    }
     for (let i = 0; i < effectiveSpecials.length; i++) {
       if ((fighter.specialCooldowns[i] ?? 0) <= 0) {
         const sp = effectiveSpecials[i];
+        if (sp.isUltimate) continue;
+        // Counter stances only make sense when an enemy is about to swing
+        if (counterStyles.has(sp.style) && !threatNearby) continue;
         if (dist >= sp.rangeMin && dist <= sp.rangeMax) {
           if (healStyles.has(sp.style) && hpRatio > 0.72) continue;
           readySpecialIndices.push(i);
@@ -392,9 +374,8 @@ export function decideFighterAi(
   const specialTriggerChance = (comboExtending ? 0.082 : targetVulnerable ? 0.072 : 0.036) * (isRaging ? 1.25 : 1);
 
   if (readySpecialIndices.length > 0 && rng() < specialTriggerChance) {
-    // Slightly favor newly evolved specials when ready
-    const evolvedStart = def.specials.length;
-    const evolvedReady = readySpecialIndices.filter((idx) => idx >= evolvedStart);
+    // Slightly favor evolved specials when ready
+    const evolvedReady = readySpecialIndices.filter((idx) => !!effectiveSpecials[idx]?.evolved);
     const pool = evolvedReady.length > 0 && rng() < 0.52 ? evolvedReady : readySpecialIndices;
     const pick = pool[Math.floor(rng() * pool.length)];
     cmd.triggerSpecialIndex = pick;

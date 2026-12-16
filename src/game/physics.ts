@@ -1,5 +1,6 @@
 import { ARCHETYPES } from './archetypes';
 import { getFighterEffectiveSpecials, getFighterScaleMultiplier } from './evolutions';
+import { getPoseStyle } from './specialChoreography';
 import {
   ArchetypeId,
   BoneConstraint,
@@ -174,6 +175,17 @@ export function createFighter(
     capeNodes,
     weaponTrail: [],
     pendingHitTargetIds: new Set<number>(),
+    choreoBeatIndex: 0,
+    choreoOriginX: x,
+    choreoOriginY: y,
+    counterTimer: 0,
+    counterSpecialIndex: -1,
+    lastCounterHitTimer: 0,
+    rewindSnapshots: [],
+    rewindTimer: 0,
+    breathPhase: Math.random() * Math.PI * 2,
+    landingDustTimer: 0,
+    wasGrounded: false,
     isBoss: false,
     damageMultiplier: 1,
   };
@@ -263,44 +275,31 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
     if (
       def.monsterBody === 'winged_fiend' ||
       def.monsterBody === 'nm_wraith' ||
-      id === 'mk_raiden' || id === 'mk_shangtsung' || id === 'mk_sindel' || id === 'mk_shinnok' || id === 'mk_fujin' ||
-      id === 'frost_mage' || id === 'necromancer' || id === 'reaper' || id === 'pyromancer' || id === 'storm_caller' || id === 'druid' ||
-      id === 'nm_weeping_bride' || id === 'nm_ash_widow' || id === 'nm_carrion_angel' || id === 'nm_blood_countess' ||
-      id === 'dbz_frieza' || id === 'dbz_cell' || id === 'dbz_buu' ||
-      id === 'opm_tatsumaki' || id === 'jjk_gojo' || id === 'jjk_sukuna' || id === 'csm_makima'
+      id === 'frost_mage' || id === 'reaper' || id === 'pyromancer' || id === 'druid' ||
+      id === 'nm_weeping_bride' || id === 'seren' || id === 'vharos'
     ) return 'hover';
     if (
-      id === 'nm_skin_stealer' || id === 'nm_marrow_stalker' || id === 'nm_night_stalker' ||
-      id === 'nm_eyeless_choir' || id === 'nm_needle_hag'
+      id === 'nm_flesh_weaver'
     ) return 'twitch_stalk';
     if (
-      id === 'assassin' || id === 'mk_scorpion' || id === 'mk_scorpion_hellspawn' || id === 'mk_subzero' ||
-      id === 'mk_noobsaibot' || id === 'mk_jade' || id === 'mk_kitana' || id === 'mk_kenshi' ||
-      id === 'op_zoro' || id === 'csm_aki' || id === 'jjk_megumi'
+      id === 'umbra' || id === 'zephyra'
     ) return 'shinobi';
     if (
-      id === 'monk' || id === 'mk_liukang' || id === 'mk_johnnycage' || id === 'mk_kano' ||
-      id === 'ronin' || id === 'samurai' || id === 'valkyrie' ||
-      id === 'dbz_goku' || id === 'dbz_vegeta' || id === 'dbz_gohan' || id === 'dbz_piccolo' ||
-      id === 'dbz_trunks' || id === 'dbz_vegito' || id === 'dbz_gogeta' || id === 'dbz_gotenks' ||
-      id === 'op_luffy' || id === 'op_sanji' || id === 'opm_saitama' || id === 'opm_garou' || id === 'jjk_yuji'
+      id === 'monk' || id === 'rime' || id === 'harrow' ||
+      id === 'ronin' || id === 'valkyrie'
     ) return 'martial';
     if (
-      id === 'titan' || id === 'mk_shaokahn' || id === 'guest_jason' || id === 'executioner' ||
-      id === 'warden' || id === 'paladin' || id === 'crusader' || id === 'elder_golem' ||
-      id === 'magma_elemental' || id === 'frost_yeti' || id === 'minotaur' || id === 'orc_brute' ||
-      id === 'barbarian' || id === 'berserker' || id === 'dbz_broly' || id === 'op_kaido' ||
-      id === 'nm_pale_butcher' || id === 'nm_hollow_king' || id === 'nm_clockwork_fiend' ||
-      id === 'nm_drowned_sailor' || id === 'nm_hungry_maw' || id === 'nm_bell_ringer' || id === 'nm_dread_leviathan'
+      id === 'titan' || id === 'executioner' ||
+      id === 'warden' || id === 'paladin' ||
+      id === 'magma_elemental' || id === 'minotaur' ||
+      id === 'barbarian' || id === 'nm_clockwork_fiend' || id === 'nm_hungry_maw'
     ) return 'heavy';
     if (
-      id === 'sniper' || id === 'mk_erronblack' ||
-      id === 'engineer' || id === 'alchemist' || id === 'nm_plague_doctor' || id === 'opm_genos'
+      id === 'sniper' ||
+      id === 'engineer'
     ) return 'marksman';
     if (
-      id === 'werewolf' || id === 'ghoul' ||
-      id === 'mk_reptile' || id === 'guest_freddy' || id === 'vampire' || id === 'harpy' ||
-      id === 'csm_denji' || id === 'csm_power'
+      id === 'werewolf' || id === 'vampire'
     ) return 'feral';
     return 'standard';
   };
@@ -802,84 +801,12 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
     const effectiveSpecials = getFighterEffectiveSpecials(fighter);
     const spStyle =
       fighter.action === 'special_windup' && fighter.activeSpecialIndex >= 0
-        ? effectiveSpecials[fighter.activeSpecialIndex]?.style
+        ? getPoseStyle(effectiveSpecials[fighter.activeSpecialIndex])
         : undefined;
 
     if (
-      spStyle === 'dbz_kamehameha' ||
-      spStyle === 'dbz_galick_gun' ||
-      spStyle === 'dbz_final_flash' ||
-      spStyle === 'dbz_masenko' ||
-      spStyle === 'dbz_final_kamehameha' ||
-      spStyle === 'dbz_solar_kamehameha' ||
-      spStyle === 'dbz_father_son_kamehameha'
-    ) {
-      // Deep coiled Kamehameha / Galick Gun / Final Flash hip-charge stance
-      headX = -4 * f * easeP;
-      headY = -36 + 4 * easeP;
-      neckX = -2 * f * easeP;
-      pelvisY = 5 * easeP;
-      elbowRX = -12 * f * easeP;
-      elbowRY = -12;
-      handRX = -10 * f * easeP;
-      handRY = -6;
-      elbowLX = -8 * f * easeP;
-      elbowLY = -15;
-      handLX = -6 * f * easeP;
-      handLY = -11;
-      footLX = -15 * f;
-      footRX = 16 * f;
-    } else if (spStyle === 'dbz_special_beam_cannon' || spStyle === 'dbz_instant_transmission') {
-      // Two fingers pressed to forehead gathering pinpoint spiral energy
-      headX = 2 * f;
-      headY = -43;
-      elbowRX = 13 * f;
-      elbowRY = -27;
-      handRX = 6 * f;
-      handRY = -43;
-      elbowLX = -10 * f;
-      handLX = -14 * f;
-      handLY = -12;
-      footLX = -13 * f;
-      footRX = 14 * f;
-    } else if (
-      spStyle === 'dbz_spirit_bomb' ||
-      spStyle === 'dbz_planet_burst' ||
-      spStyle === 'dbz_death_ball' ||
-      spStyle === 'dbz_omega_blaster' ||
-      spStyle === 'dbz_big_bang' ||
-      spStyle === 'dbz_vanishing_ball' ||
-      spStyle === 'dbz_gigantic_meteor' ||
-      spStyle === 'dbz_light_grenade' ||
-      spStyle === 'dbz_finish_buster'
-    ) {
-      // Arms raised wide overhead gathering colossal ki sphere
-      headX = -2 * f;
-      headY = -45;
-      elbowRX = 11 * f;
-      elbowRY = -36;
-      handRX = 5 * f;
-      handRY = -58 * easeP - 26 * (1 - easeP);
-      elbowLX = -10 * f;
-      elbowLY = -36;
-      handLX = -5 * f;
-      handLY = -58 * easeP - 26 * (1 - easeP);
-      footLX = -14 * f;
-      footRX = 14 * f;
-    } else if (spStyle === 'mk_ice_slide' || spStyle === 'mk_reptile_slide') {
-      headX = -6 * f * easeP;
-      headY = -28 + 8 * easeP;
-      neckY = -16 + 6 * easeP;
-      pelvisY = 8 * easeP;
-      elbowRX = -10 * f;
-      handRX = -16 * f;
-      footLX = -16 * f;
-      footRX = 12 * f;
-    } else if (
-      spStyle === 'mk_banshee_scream' ||
       spStyle === 'fear_howl' ||
-      spStyle === 'nm_screaming_choir' ||
-      spStyle === 'nm_eclipse_terror'
+      spStyle === 'nm_screaming_choir'
     ) {
       headX = -7 * f * easeP;
       headY = -46;
@@ -891,11 +818,7 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
       handLX = 18 * f;
       handLY = -26;
     } else if (
-      spStyle === 'mk_revolver_fan' ||
-      spStyle === 'mk_rifle_snipe' ||
       spStyle === 'railbeam' ||
-      spStyle === 'mk_eye_laser' ||
-      spStyle === 'mk_amulet_beam' ||
       spStyle === 'nm_maddening_gaze' ||
       spStyle === 'nm_flesh_hook'
     ) {
@@ -912,13 +835,6 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
       footLX = -14 * f;
       footRX = 14 * f;
     } else if (
-      spStyle === 'mk_tele_slam' ||
-      spStyle === 'mk_tele_flurry' ||
-      spStyle === 'mk_soul_steal' ||
-      spStyle === 'mk_ground_eruption' ||
-      spStyle === 'mk_bone_hands' ||
-      spStyle === 'guest_hell_spikes' ||
-      spStyle === 'mk_hellfire_summon' ||
       spStyle === 'nm_abyssal_maw' ||
       spStyle === 'nm_bone_prison' ||
       spStyle === 'nm_blood_rain' ||
@@ -936,13 +852,6 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
       handLX = -16 * f;
       handLY = -38 * easeP - 18 * (1 - easeP);
     } else if (
-      spStyle === 'op_gum_gatling' ||
-      spStyle === 'opm_consec_punches' ||
-      spStyle === 'opm_machine_gun_blows' ||
-      spStyle === 'csm_chainsaw_eviscerate' ||
-      spStyle === 'jjk_dismantle_barrage' ||
-      spStyle === 'blossom_flurry' ||
-      spStyle === 'ghoul_flurry' ||
       spStyle === 'wolf_frenzy' ||
       comboDef?.animStyle === 'flurry'
     ) {
@@ -961,36 +870,6 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
       footLX = -14 * f;
       footRX = 14 * f;
     } else if (
-      spStyle === 'op_red_hawk' ||
-      spStyle === 'op_king_kong_gun' ||
-      spStyle === 'op_bajrang_gun' ||
-      spStyle === 'opm_normal_punch' ||
-      spStyle === 'opm_serious_punch' ||
-      spStyle === 'opm_monster_calamity_fist' ||
-      spStyle === 'jjk_divergent_fist' ||
-      spStyle === 'jjk_black_flash_chain' ||
-      spStyle === 'jjk_soul_split_black_flash'
-    ) {
-      // Deep coiled back-shoulder chamber before devastating punch
-      headX = -5 * f * easeP;
-      headY = -40 + 4 * easeP;
-      neckX = -4 * f * easeP;
-      pelvisY = 4 * easeP;
-      elbowRX = -18 * f * easeP;
-      elbowRY = -17;
-      handRX = -30 * f * easeP;
-      handRY = -18;
-      elbowLX = 12 * f;
-      handLX = 22 * f;
-      handLY = -22;
-      footLX = -16 * f;
-      footRX = 15 * f;
-    } else if (
-      spStyle === 'op_diable_jambe' ||
-      spStyle === 'op_concasse' ||
-      spStyle === 'op_ifrit_boef_burst' ||
-      spStyle === 'op_sky_walk_barrage' ||
-      spStyle === 'mk_jc_flipkick' ||
       comboDef?.animStyle === 'kick'
     ) {
       // Chamber knee high for whip roundhouse / Diable Jambe kick
@@ -1061,85 +940,8 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
       footLX = -12 * f;
       footRX = 14 * f;
     } else if (
-      spStyle === 'op_oni_giri' ||
-      spStyle === 'op_tatsumaki_slash' ||
-      spStyle === 'op_king_of_hell' ||
-      spStyle === 'op_ashura_dead_mans_game' ||
-      spStyle === 'csm_iaido_demon_slash' ||
-      spStyle === 'crimson_iaido' ||
-      spStyle === 'wind_slash' ||
-      spStyle === 'solar_cleave' ||
-      spStyle === 'mk_ken_blade'
-    ) {
-      // Low crouched Iaido dual-hilt draw coil
-      headX = 6 * f * easeP;
-      headY = -33 + 6 * easeP;
-      neckX = 4 * f * easeP;
-      pelvisY = 9 * easeP;
-      elbowRX = -10 * f;
-      handRX = -18 * f;
-      handRY = -8;
-      elbowLX = -6 * f;
-      handLX = -14 * f;
-      handLY = -12;
-      footLX = -17 * f;
-      footRX = 18 * f;
-    } else if (
-      spStyle === 'csm_finger_bang' ||
-      spStyle === 'jjk_lapse_blue' ||
-      spStyle === 'jjk_reversal_red' ||
-      spStyle === 'jjk_hollow_purple' ||
-      spStyle === 'opm_incinerate_beam' ||
-      spStyle === 'opm_spiral_incineration' ||
-      spStyle === 'opm_gamma_ray_burst'
-    ) {
-      // Finger-gun / Limitless Void orb gather pose
-      headX = 2 * f;
-      headY = -44;
-      elbowRX = 14 * f;
-      elbowRY = -24;
-      handRX = 26 * f;
-      handRY = -26;
-      elbowLX = spStyle === 'jjk_hollow_purple' ? -12 * f : -8 * f;
-      handLX = spStyle === 'jjk_hollow_purple' ? -22 * f : -14 * f;
-      handLY = spStyle === 'jjk_hollow_purple' ? -28 : -14;
-      footLX = -14 * f;
-      footRX = 14 * f;
-    } else if (
-      spStyle === 'jjk_unlimited_void' ||
-      spStyle === 'jjk_malevolent_shrine' ||
-      spStyle === 'jjk_chimera_shadow_garden' ||
-      spStyle === 'csm_crush_ritual' ||
-      spStyle === 'csm_control_chains_bind' ||
-      spStyle === 'csm_thousand_spear_halo' ||
-      spStyle === 'opm_psychic_bind' ||
-      spStyle === 'opm_debris_barrage' ||
-      spStyle === 'opm_psychic_tornado' ||
-      spStyle === 'opm_meteor_pull_crash' ||
-      spStyle === 'csm_kon_fox_devour' ||
-      spStyle === 'csm_curse_nail_count'
-    ) {
-      // Domain Expansion / Esper Conductor hand-sign seal raised to chest/brow
-      headX = 0;
-      headY = -47;
-      neckY = -28;
-      elbowRX = 12 * f;
-      elbowRY = -22;
-      handRX = 8 * f;
-      handRY = -36;
-      elbowLX = -12 * f;
-      elbowLY = -22;
-      handLX = -8 * f;
-      handLY = -36;
-      footLX = -12 * f;
-      footRX = 12 * f;
-    } else if (
-      spStyle === 'opm_serious_table_flip' ||
       spStyle === 'warden_quake' ||
-      spStyle === 'minotaur_quake' ||
-      spStyle === 'golem_quake' ||
-      spStyle === 'mk_shao_quake' ||
-      spStyle === 'nm_cf_quake'
+      spStyle === 'minotaur_quake'
     ) {
       // Deep earth-grabbing squat
       headX = 4 * f;
@@ -1156,7 +958,7 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
       handLY = 28;
       footLX = -17 * f;
       footRX = 17 * f;
-    } else if (comboDef?.animStyle === 'uppercut' || spStyle === 'mk_nut_punch' || spStyle === 'shock_uppercut') {
+    } else if (comboDef?.animStyle === 'uppercut' || spStyle === 'shock_uppercut') {
       headX = 2 * f;
       headY = -35 + 8 * easeP;
       neckY = -17 + 6 * easeP;
@@ -1172,9 +974,6 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
     } else if (
       comboDef?.animStyle === 'slam' ||
       comboDef?.animStyle === 'overhead' ||
-      spStyle === 'op_thunder_bagua' ||
-      spStyle === 'op_flame_bagua_dragon' ||
-      spStyle === 'guest_machete_cleave' ||
       spStyle === 'guillotine_chop' ||
       spStyle === 'earthshaker' ||
       spStyle === 'sun_slam' ||
@@ -1202,7 +1001,7 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
       handLY = -22;
       kneeRX = -6 * f * easeP;
       footRX = -14 * f * easeP;
-    } else if (comboDef?.animStyle === 'thrust' || spStyle === 'mk_electric_fly' || spStyle === 'mk_dragon_kick' || spStyle === 'mk_nitro_kick' || spStyle === 'mk_shadow_kick') {
+    } else if (comboDef?.animStyle === 'thrust') {
       if (comboDef && comboIdx % 2 === 1) {
         // Chamber knee high for a rising kick/knee step
         headX = -4 * f * easeP;
@@ -1236,7 +1035,7 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
       elbowLX = 6 * f;
       handLX = 14 * f;
       handLY = altAim ? -24 : -18;
-    } else if (comboDef?.animStyle === 'bite' || comboDef?.animStyle === 'claw' || spStyle === 'guest_glove_slash') {
+    } else if (comboDef?.animStyle === 'bite' || comboDef?.animStyle === 'claw') {
       headX = -5 * f * easeP;
       headY = -36 + 5 * easeP;
       pelvisY = 4 * easeP;
@@ -1322,153 +1121,10 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
     const effectiveSpecials = getFighterEffectiveSpecials(fighter);
     const spStyle =
       fighter.action === 'special_active' && fighter.activeSpecialIndex >= 0
-        ? effectiveSpecials[fighter.activeSpecialIndex]?.style
+        ? getPoseStyle(effectiveSpecials[fighter.activeSpecialIndex])
         : undefined;
 
     if (
-      spStyle === 'dbz_kamehameha' ||
-      spStyle === 'dbz_galick_gun' ||
-      spStyle === 'dbz_final_flash' ||
-      spStyle === 'dbz_masenko' ||
-      spStyle === 'dbz_final_kamehameha' ||
-      spStyle === 'dbz_solar_kamehameha' ||
-      spStyle === 'dbz_father_son_kamehameha' ||
-      spStyle === 'dbz_special_beam_cannon' ||
-      spStyle === 'dbz_death_beam' ||
-      spStyle === 'dbz_candy_beam'
-    ) {
-      // Full-power twin-palm / beam thrust with wide braced legs
-      const pulse = Math.sin(fighter.actionTimer * 32) * 1.8;
-      headX = (7 + 4 * snap) * f;
-      headY = -40;
-      neckX = (5 + 4 * snap) * f;
-      pelvisY = 2;
-      elbowRX = (15 + 6 * snap) * f;
-      elbowRY = -22 + pulse;
-      handRX = (24 + 14 * snap) * f;
-      handRY = -22 + pulse;
-      elbowLX = spStyle === 'dbz_special_beam_cannon' ? -10 * f : (13 + 6 * snap) * f;
-      elbowLY = spStyle === 'dbz_special_beam_cannon' ? -16 : -20 - pulse;
-      handLX = spStyle === 'dbz_special_beam_cannon' ? -15 * f : (22 + 12 * snap) * f;
-      handLY = spStyle === 'dbz_special_beam_cannon' ? -10 : -19 - pulse;
-      footLX = -18 * f;
-      footRX = 20 * f;
-    } else if (
-      spStyle === 'dbz_spirit_bomb' ||
-      spStyle === 'dbz_planet_burst' ||
-      spStyle === 'dbz_death_ball' ||
-      spStyle === 'dbz_omega_blaster' ||
-      spStyle === 'dbz_big_bang' ||
-      spStyle === 'dbz_vanishing_ball' ||
-      spStyle === 'dbz_gigantic_meteor' ||
-      spStyle === 'dbz_light_grenade' ||
-      spStyle === 'dbz_finish_buster'
-    ) {
-      // Sweeping overhead hurl toward opponent
-      headX = (4 + 6 * snap) * f;
-      headY = -42;
-      neckX = 5 * f;
-      elbowRX = (12 + 8 * snap) * f;
-      elbowRY = -26;
-      handRX = (18 + 16 * snap) * f;
-      handRY = -42 + 22 * snap;
-      elbowLX = (8 + 8 * snap) * f;
-      elbowLY = -26;
-      handLX = (14 + 14 * snap) * f;
-      handLY = -42 + 20 * snap;
-      footLX = -16 * f;
-      footRX = 18 * f;
-    } else if (spStyle === 'mk_ice_slide' || spStyle === 'mk_reptile_slide') {
-      headX = -10 * f;
-      headY = -14;
-      neckX = -5 * f;
-      neckY = -4;
-      pelvisY = 16;
-      elbowLX = -16 * f;
-      handLX = -26 * f;
-      handLY = 12;
-      elbowRX = -12 * f;
-      handRX = -20 * f;
-      handRY = 18;
-      kneeLX = -12 * f;
-      kneeLY = 26;
-      footLX = -22 * f;
-      footLY = 34;
-      kneeRX = 18 * f;
-      kneeRY = 24;
-      footRX = 34 * f;
-      footRY = 28;
-    } else if (spStyle === 'mk_bicycle_kick') {
-      const cyc = Math.sin(fighter.actionTimer * 44);
-      headX = -8 * f;
-      headY = -36;
-      neckX = -4 * f;
-      neckY = -20;
-      pelvisY = -4;
-      elbowLX = -6 * f;
-      handLX = -10 * f;
-      handLY = -26;
-      elbowRX = 6 * f;
-      handRX = 10 * f;
-      handRY = -28;
-      kneeLX = (12 + cyc * 10) * f;
-      kneeLY = 4 - cyc * 6;
-      footLX = (26 + cyc * 14) * f;
-      footLY = 6 - cyc * 12;
-      kneeRX = (12 - cyc * 10) * f;
-      kneeRY = 4 + cyc * 6;
-      footRX = (26 - cyc * 14) * f;
-      footRY = 6 + cyc * 12;
-    } else if (
-      spStyle === 'mk_electric_fly' ||
-      spStyle === 'mk_dragon_kick' ||
-      spStyle === 'mk_nitro_kick' ||
-      spStyle === 'mk_shadow_kick' ||
-      spStyle === 'mk_spirit_charge' ||
-      spStyle === 'mk_shao_charge'
-    ) {
-      headX = 16 * f;
-      headY = -24;
-      neckX = 10 * f;
-      neckY = -14;
-      pelvisY = -4;
-      elbowLX = -10 * f;
-      handLX = -20 * f;
-      handLY = -12;
-      elbowRX = 20 * f;
-      handRX = 36 * f;
-      handRY = -18;
-      kneeLX = -16 * f;
-      kneeLY = 4;
-      footLX = -30 * f;
-      footLY = 8;
-      kneeRX = 18 * f;
-      kneeRY = 2;
-      footRX = 34 * f;
-      footRY = -2;
-    } else if (spStyle === 'mk_nut_punch') {
-      headX = 6 * f;
-      headY = -26;
-      neckX = 4 * f;
-      neckY = -12;
-      pelvisY = 14;
-      elbowLX = -12 * f;
-      handLX = -18 * f;
-      handLY = -4;
-      elbowRX = 14 * f;
-      elbowRY = -4;
-      handRX = 26 * f;
-      handRY = -12;
-      kneeLX = -16 * f;
-      kneeLY = 24;
-      footLX = -28 * f;
-      footLY = 34;
-      kneeRX = 16 * f;
-      kneeRY = 24;
-      footRX = 28 * f;
-      footRY = 34;
-    } else if (
-      spStyle === 'mk_banshee_scream' ||
       spStyle === 'fear_howl' ||
       spStyle === 'nm_screaming_choir'
     ) {
@@ -1485,17 +1141,15 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
       handRX = 32 * f;
       handRY = -14;
     } else if (
-      spStyle === 'mk_kano_ball' ||
       spStyle === 'whirlwind' ||
       spStyle === 'tornado_kick' ||
       spStyle === 'blood_frenzy' ||
-      spStyle === 'flurry' ||
       comboDef?.animStyle === 'spin'
     ) {
       const spinOsc = Math.sin(fighter.actionTimer * 38 + p * Math.PI * 2);
       headX = spinOsc * 6 * f;
-      headY = spStyle === 'mk_kano_ball' ? -24 : -42;
-      pelvisY = spStyle === 'mk_kano_ball' ? 4 : -4;
+      headY = -42;
+      pelvisY = -4;
       elbowRX = spinOsc * 24;
       elbowRY = -20;
       handRX = spinOsc * 38;
@@ -1509,7 +1163,7 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
       if (comboDef?.animStyle === 'spin') {
         footRY = 24 - Math.abs(spinOsc) * 14;
       }
-    } else if (spStyle === 'mk_revolver_fan' || spStyle === 'mk_rifle_snipe' || spStyle === 'backflip_scatter') {
+    } else if (spStyle === 'backflip_scatter') {
       const recoil = Math.sin(fighter.actionTimer * 36) * 4;
       headX = 6 * f;
       headY = -42;
@@ -1524,18 +1178,8 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
       footLX = -16 * f;
       footRX = 16 * f;
     } else if (
-      spStyle === 'mk_wind_tornado' ||
-      spStyle === 'mk_sky_wakka' ||
-      spStyle === 'mk_fan_lift' ||
-      spStyle === 'mk_tele_slam' ||
-      spStyle === 'mk_tele_flurry' ||
-      spStyle === 'mk_soul_steal' ||
-      spStyle === 'mk_amulet_beam' ||
-      spStyle === 'mk_shadow_clone' ||
-      spStyle === 'mk_portal_slam' ||
       spStyle === 'nm_soul_harvest' ||
       spStyle === 'nm_blood_rain' ||
-      spStyle === 'nm_eclipse_terror' ||
       spStyle === 'nm_bone_prison' ||
       spStyle === 'nm_abyssal_maw' ||
       spStyle === 'nm_tendril_impale'
@@ -1571,27 +1215,7 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
       handLY = -12;
       footLX = -18 * f;
       footRX = 20 * f;
-    } else if (spStyle === 'guest_tight_squeeze' || spStyle === 'mk_choke_molotov') {
-      headX = 10 * f;
-      headY = -42;
-      elbowRX = 18 * f;
-      elbowRY = -24;
-      handRX = 30 * f;
-      handRY = -28;
-      elbowLX = 16 * f;
-      elbowLY = -20;
-      handLX = 28 * f;
-      handLY = -24;
-      footLX = -15 * f;
-      footRX = 18 * f;
     } else if (
-      spStyle === 'op_gum_gatling' ||
-      spStyle === 'opm_consec_punches' ||
-      spStyle === 'opm_machine_gun_blows' ||
-      spStyle === 'csm_chainsaw_eviscerate' ||
-      spStyle === 'jjk_dismantle_barrage' ||
-      spStyle === 'blossom_flurry' ||
-      spStyle === 'ghoul_flurry' ||
       spStyle === 'wolf_frenzy' ||
       comboDef?.animStyle === 'flurry'
     ) {
@@ -1611,35 +1235,6 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
       footLX = -16 * f;
       footRX = 18 * f;
     } else if (
-      spStyle === 'op_red_hawk' ||
-      spStyle === 'op_king_kong_gun' ||
-      spStyle === 'op_bajrang_gun' ||
-      spStyle === 'opm_normal_punch' ||
-      spStyle === 'opm_serious_punch' ||
-      spStyle === 'opm_monster_calamity_fist' ||
-      spStyle === 'jjk_divergent_fist' ||
-      spStyle === 'jjk_black_flash_chain' ||
-      spStyle === 'jjk_soul_split_black_flash'
-    ) {
-      // Colossal forward punch snap
-      headX = (8 + 6 * snap) * f;
-      headY = -41;
-      neckX = (6 + 5 * snap) * f;
-      elbowRX = (14 + 10 * snap) * f;
-      elbowRY = -21;
-      handRX = (22 + 23 * snap) * f;
-      handRY = -21;
-      elbowLX = -12 * f;
-      handLX = -20 * f;
-      handLY = -12;
-      footLX = -19 * f;
-      footRX = 20 * f;
-    } else if (
-      spStyle === 'op_diable_jambe' ||
-      spStyle === 'op_concasse' ||
-      spStyle === 'op_ifrit_boef_burst' ||
-      spStyle === 'op_sky_walk_barrage' ||
-      spStyle === 'mk_jc_flipkick' ||
       comboDef?.animStyle === 'kick'
     ) {
       // High whip roundhouse / Diable Jambe blazing kick
@@ -1729,91 +1324,8 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
       footLX = -14 * f;
       footRX = 16 * f;
     } else if (
-      spStyle === 'op_oni_giri' ||
-      spStyle === 'op_tatsumaki_slash' ||
-      spStyle === 'op_king_of_hell' ||
-      spStyle === 'op_ashura_dead_mans_game' ||
-      spStyle === 'csm_iaido_demon_slash' ||
-      spStyle === 'crimson_iaido' ||
-      spStyle === 'wind_slash' ||
-      spStyle === 'solar_cleave' ||
-      spStyle === 'mk_ken_blade'
-    ) {
-      // Blazing X-cross iaido dash slash follow-through
-      headX = (12 + 4 * snap) * f;
-      headY = -36;
-      neckX = 10 * f;
-      pelvisY = 2;
-      elbowRX = (14 + 14 * snap) * f;
-      elbowRY = -20;
-      handRX = (24 + 16 * snap) * f;
-      handRY = -14;
-      elbowLX = (-10 + 22 * snap) * f;
-      handLX = (-16 + 34 * snap) * f;
-      handLY = -24;
-      footLX = -20 * f;
-      footRX = 20 * f;
-    } else if (
-      spStyle === 'csm_finger_bang' ||
-      spStyle === 'jjk_lapse_blue' ||
-      spStyle === 'jjk_reversal_red' ||
-      spStyle === 'jjk_hollow_purple' ||
-      spStyle === 'opm_incinerate_beam' ||
-      spStyle === 'opm_spiral_incineration' ||
-      spStyle === 'opm_gamma_ray_burst'
-    ) {
-      // Outstretched cannon / finger-gun / Hollow Purple release
-      const pulse = Math.sin(fighter.actionTimer * 30) * 1.5;
-      headX = 5 * f;
-      headY = -43;
-      elbowRX = (16 + 6 * snap) * f;
-      elbowRY = -24 + pulse;
-      handRX = (32 + 8 * snap) * f;
-      handRY = -26 + pulse;
-      elbowLX = spStyle === 'jjk_hollow_purple' ? (12 + 4 * snap) * f : -10 * f;
-      handLX = spStyle === 'jjk_hollow_purple' ? (26 + 6 * snap) * f : -16 * f;
-      handLY = spStyle === 'jjk_hollow_purple' ? -22 - pulse : -12;
-      footLX = -16 * f;
-      footRX = 16 * f;
-    } else if (
-      spStyle === 'jjk_unlimited_void' ||
-      spStyle === 'jjk_malevolent_shrine' ||
-      spStyle === 'jjk_chimera_shadow_garden' ||
-      spStyle === 'csm_crush_ritual' ||
-      spStyle === 'csm_control_chains_bind' ||
-      spStyle === 'csm_thousand_spear_halo' ||
-      spStyle === 'opm_psychic_bind' ||
-      spStyle === 'opm_debris_barrage' ||
-      spStyle === 'opm_psychic_tornado' ||
-      spStyle === 'opm_meteor_pull_crash' ||
-      spStyle === 'csm_kon_fox_devour' ||
-      spStyle === 'csm_curse_nail_count'
-    ) {
-      // Wide levitating domain release / esper blast
-      const pulse = Math.sin(fighter.actionTimer * 20) * 2.5;
-      headX = 2 * f;
-      headY = -48 + pulse;
-      neckY = -29 + pulse;
-      pelvisY = -7 + pulse;
-      elbowRX = 18 * f;
-      elbowRY = -28;
-      handRX = 34 * f;
-      handRY = -34 - pulse;
-      elbowLX = -16 * f;
-      elbowLY = -28;
-      handLX = -28 * f;
-      handLY = -34 + pulse;
-      footLX = -10 * f;
-      footLY = 30;
-      footRX = 10 * f;
-      footRY = 28;
-    } else if (
-      spStyle === 'opm_serious_table_flip' ||
       spStyle === 'warden_quake' ||
-      spStyle === 'minotaur_quake' ||
-      spStyle === 'golem_quake' ||
-      spStyle === 'mk_shao_quake' ||
-      spStyle === 'nm_cf_quake'
+      spStyle === 'minotaur_quake'
     ) {
       // Explosive upward earth-rip lift
       headX = -2 * f;
@@ -1844,15 +1356,9 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
     } else if (
       comboDef?.animStyle === 'slam' ||
       comboDef?.animStyle === 'overhead' ||
-      spStyle === 'op_thunder_bagua' ||
-      spStyle === 'op_flame_bagua_dragon' ||
-      spStyle === 'guest_machete_cleave' ||
       spStyle === 'guillotine_chop' ||
       spStyle === 'earthshaker' ||
-      spStyle === 'sun_slam' ||
-      spStyle === 'mk_ground_eruption' ||
-      spStyle === 'mk_bone_hands' ||
-      spStyle === 'guest_hell_spikes'
+      spStyle === 'sun_slam'
     ) {
       // Sweeping overhead arc crushing straight down to floor level
       headX = (4 + 9 * snap) * f;
@@ -1914,7 +1420,7 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
       handLY = altShot ? -24 : -19;
       footLX = -14 * f;
       footRX = 14 * f;
-    } else if (comboDef?.animStyle === 'bite' || comboDef?.animStyle === 'claw' || spStyle === 'guest_glove_slash' || spStyle === 'mk_stealth_pounce') {
+    } else if (comboDef?.animStyle === 'bite' || comboDef?.animStyle === 'claw') {
       headX = (10 + 8 * snap) * f;
       headY = -32;
       neckX = 11 * f;
@@ -2123,7 +1629,7 @@ export function stepFighterPhysics(
       if (fighter.grounded && !fighter.isFlying) {
         fighter.flightEnergy = Math.min(100, fighter.flightEnergy + 36 * dt);
       }
-      if (!def.isDbz) {
+      if (true) {
         fighter.chargePower = 0;
       } else if (
         fighter.action !== 'charge' &&
@@ -2449,7 +1955,7 @@ export interface HitResolution {
   airJuggle: number;
   wokeFromSleep: boolean;
   detonatedMark: boolean;
-  krushingBlow: boolean;
+  breakerBlow: boolean;
 }
 
 export function resolveHit(
@@ -2461,7 +1967,7 @@ export function resolveHit(
   ragdollForce: number,
   attackerX: number,
   unblockable = false,
-  isKrushingBlow = false
+  isBreakerBlow = false
 ): HitResolution {
   if (defender.action === 'dead' || defender.invulnTimer > 0) {
     return {
@@ -2478,7 +1984,7 @@ export function resolveHit(
       airJuggle: 0,
       wokeFromSleep: false,
       detonatedMark: false,
-      krushingBlow: false,
+      breakerBlow: false,
     };
   }
 
@@ -2512,7 +2018,7 @@ export function resolveHit(
     if ((attacker.statusEffects?.weakness ?? 0) > 0) dmgMult *= 0.7;
     if ((attacker.statusEffects?.curse ?? 0) > 0) dmgMult *= 0.75;
   }
-  if (isKrushingBlow) dmgMult *= 1.45;
+  if (isBreakerBlow) dmgMult *= 1.45;
 
   let finalDamage = Math.max(1, Math.round(rawDamage * dmgMult));
 
@@ -2585,7 +2091,7 @@ export function resolveHit(
     defender.lastAttackerId = attacker.id;
     if (attacker.id !== defender.id) {
       attacker.damageDealt += finalDamage;
-      if (!parried && !isKrushingBlow) {
+      if (!parried && !isBreakerBlow) {
         attacker.superMeter = Math.min(100, attacker.superMeter + (rawDamage >= 26 ? 16 : 10));
       }
     }
@@ -2639,6 +2145,6 @@ export function resolveHit(
     airJuggle,
     wokeFromSleep,
     detonatedMark,
-    krushingBlow: isKrushingBlow,
+    breakerBlow: isBreakerBlow,
   };
 }
