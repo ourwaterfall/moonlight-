@@ -339,6 +339,61 @@ export const WeaponGlyph: React.FC<Props> = ({ archetypeId, color, size = 20 }) 
       
 
       
+      {weaponType === 'chaos_tendrils' && (
+        <>
+          <path d="M5 19C9 14 6 10 11 7M7 20C12 17 13 12 18 10M9 21C14 20 17 17 20 16" stroke="#7e22ce" strokeWidth="2" fill="none" strokeLinecap="round" />
+          <circle cx="11" cy="7" r="1.6" fill="#fdf4ff" /><circle cx="18" cy="10" r="1.6" fill="#fdf4ff" /><circle cx="20" cy="16" r="1.6" fill={color} />
+        </>
+      )}
+      {weaponType === 'shadow_ankh' && (
+        <>
+          <path d="M6 20L15 11M12 8L18 14" stroke="#d4a017" strokeWidth="2.2" strokeLinecap="round" />
+          <ellipse cx="17.5" cy="7.5" rx="3.2" ry="2.4" transform="rotate(-45 17.5 7.5)" stroke="#d4a017" strokeWidth="2" fill="#0c0a09" />
+        </>
+      )}
+      {weaponType === 'abyssal_claws' && (
+        <path d="M5 18C10 15 14 10 16 4M8 20C13 17 17 13 20 8M11 21C15 19 18 17 21 13" stroke="#14532d" strokeWidth="2.6" fill="none" strokeLinecap="round" />
+      )}
+      {weaponType === 'serpent_staff' && (
+        <>
+          <path d="M5 20L18 7" stroke="#44403c" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M7 15C9 17 10 13 12 14C14 15 14 11 16 11" stroke="#65a30d" strokeWidth="1.6" fill="none" />
+          <ellipse cx="19" cy="6" rx="2.6" ry="1.7" fill="#3f6212" transform="rotate(-45 19 6)" />
+        </>
+      )}
+      {weaponType === 'confetti_fan' && (
+        <>
+          <path d="M6 19L4 8L9 6Z" fill="#6b21a8" /><path d="M6 19L9 6L14 6Z" fill="#ca8a04" /><path d="M6 19L14 6L18 9Z" fill="#db2777" /><path d="M6 19L18 9L20 14Z" fill="#0891b2" />
+        </>
+      )}
+      {weaponType === 'penitent_bell' && (
+        <>
+          <path d="M6 5L11 9" stroke="#78716c" strokeWidth="1.6" strokeDasharray="2 1.4" />
+          <path d="M10 9C10 14 8 16 6 18H18C16 16 14 14 14 9Z" fill="#57534e" stroke={color} strokeWidth="1.2" />
+          <circle cx="12" cy="19.5" r="1.4" fill="#ea580c" />
+        </>
+      )}
+      {weaponType === 'needle_fingers' && (
+        <path d="M5 18L19 4M6 19L20 8M7 20L20 13M8 21L19 18" stroke="#e5e7eb" strokeWidth="1.1" strokeLinecap="round" />
+      )}
+      {weaponType === 'reed_lash' && (
+        <>
+          <path d="M5 19C9 11 13 18 16 10C17 7 19 6 21 5" stroke="#4d7c0f" strokeWidth="1.8" fill="none" strokeLinecap="round" />
+          <circle cx="13" cy="17" r="1" fill="#99f6e4" /><circle cx="17" cy="14" r="0.9" fill="#99f6e4" />
+        </>
+      )}
+      {weaponType === 'billhook' && (
+        <>
+          <path d="M4 20L14 10" stroke="#57381e" strokeWidth="2.4" strokeLinecap="round" />
+          <path d="M13 11L18 4C21 6 21 10 17 13C17 11 16 10 15 12Z" fill="#92400e" stroke="#1c1917" strokeWidth="1" />
+        </>
+      )}
+      {weaponType === 'tendril_mass' && (
+        <>
+          <path d="M5 19C9 15 8 10 13 8M6 20C11 18 13 13 18 12M8 21C13 21 16 18 20 18" stroke="#9f1239" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+          <circle cx="10" cy="12" r="1.3" fill="#22d3ee" /><circle cx="14" cy="15" r="1.3" fill="#22d3ee" /><circle cx="16" cy="19" r="1.2" fill="#22d3ee" />
+        </>
+      )}
     </svg>
   );
 };

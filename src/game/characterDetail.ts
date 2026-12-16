@@ -2,6 +2,7 @@ import { ARCHETYPES } from './archetypes';
 import { NODE_ELBOW_L, NODE_ELBOW_R, NODE_FOOT_L, NODE_FOOT_R, NODE_HAND_L, NODE_HAND_R, NODE_HEAD, NODE_NECK, NODE_PELVIS } from './physics';
 import { getFighterEffectiveSpecials } from './evolutions';
 import { AccessoryStyle, Fighter, TrimPattern } from './types';
+import { drawHorrorHeadgear, drawHorrorWeapon, renderHorrorBack, renderHorrorFront } from './characterHorror';
 
 /**
  * Procedural detail layer drawn on top of (and behind) the base rig: costume accessories, trim motifs,
@@ -215,6 +216,8 @@ export function renderAccessoriesBack(ctx: CanvasRenderingContext2D, f: Fighter,
   const neck = f.nodes[NODE_NECK];
   const pelvis = f.nodes[NODE_PELVIS];
   ctx.save();
+  // Eldritch & Horror silhouettes (cosmic mass, great wings, dragon mount...) sit furthest back
+  renderHorrorBack(ctx, f, s, isFlash, primary, secondary);
   // Monster bodies draw their own wings; humanoids get layered procedural ones
   if (!def.isMonster) {
     if (has(acc, 'wings')) drawWings(d, 'feather');
@@ -747,6 +750,7 @@ export function renderAccessoriesFront(ctx: CanvasRenderingContext2D, f: Fighter
   if (has(acc, 'orbiting_orbs', 'floating_runes', 'void_rings', 'eye_stalks')) {
     orbitals(d, (neck.x + pelvis.x) * 0.5, (neck.y + pelvis.y) * 0.5 - 6 * s, false);
   }
+  renderHorrorFront(ctx, f, s, isFlash);
   ctx.restore();
 }
 
@@ -1107,7 +1111,7 @@ export function drawNewHeadgear(ctx: CanvasRenderingContext2D, f: Fighter, s: nu
       return true;
     }
     default:
-      return false;
+      return drawHorrorHeadgear(ctx, f, s, dir, isFlash);
   }
 }
 
@@ -1323,6 +1327,6 @@ export function drawNewWeapon(ctx: CanvasRenderingContext2D, f: Fighter, s: numb
       return true;
     }
     default:
-      return false;
+      return drawHorrorWeapon(ctx, f, s, isFlash);
   }
 }

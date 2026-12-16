@@ -535,6 +535,107 @@ function buildTextureCanvas(
       break;
     }
 
+    // ==================== Eldritch & Horror surfaces ====================
+    case 'cosmic_void': {
+      // Deep violet void with nebula wisps and pinprick stars
+      g.fillStyle = secondary;
+      g.fillRect(0, 0, size, size);
+      for (let i = 0; i < 3; i++) {
+        const x = hashNoise(i, 1, 41) * size;
+        const y = hashNoise(i, 2, 43) * size;
+        const neb = g.createRadialGradient(x, y, 1, x, y, 22);
+        neb.addColorStop(0, i % 2 ? 'rgba(240,171,252,0.35)' : 'rgba(126,34,206,0.45)');
+        neb.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = neb;
+        g.fillRect(0, 0, size, size);
+      }
+      for (let i = 0; i < 22; i++) {
+        g.fillStyle = hashNoise(i, 5, 47) > 0.7 ? '#fde68a' : 'rgba(255,255,255,0.85)';
+        g.fillRect(hashNoise(i, 3, 53) * size, hashNoise(i, 4, 59) * size, 1, 1);
+      }
+      break;
+    }
+
+    case 'pondweed': {
+      // Dark drowned cloth with trailing weed strands and a wet sheen
+      g.fillStyle = secondary;
+      g.fillRect(0, 0, size, size);
+      g.strokeStyle = 'rgba(77,124,15,0.5)';
+      g.lineWidth = 1.4;
+      for (let i = 0; i < 7; i++) {
+        const x = i * 9 + 3;
+        g.beginPath();
+        g.moveTo(x, 0);
+        g.quadraticCurveTo(x + 6, size * 0.5, x - 2, size);
+        g.stroke();
+      }
+      g.strokeStyle = 'rgba(94,234,212,0.18)';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(0, 20);
+      g.quadraticCurveTo(32, 12, 64, 24);
+      g.stroke();
+      break;
+    }
+
+    case 'burlap': {
+      // Coarse woven sacking
+      g.fillStyle = '#7c6a46';
+      g.fillRect(0, 0, size, size);
+      for (let y = 0; y < size; y += 4) {
+        g.fillStyle = y % 8 === 0 ? 'rgba(40,28,10,0.25)' : 'rgba(255,240,200,0.08)';
+        g.fillRect(0, y, size, 2);
+      }
+      for (let x = 0; x < size; x += 4) {
+        g.fillStyle = x % 8 === 0 ? 'rgba(40,28,10,0.2)' : 'rgba(255,240,200,0.06)';
+        g.fillRect(x, 0, 2, size);
+      }
+      g.fillStyle = 'rgba(63,98,18,0.25)';
+      g.fillRect(0, size * 0.6, size, size * 0.4);
+      break;
+    }
+
+    case 'patchwork': {
+      // Squares of old circus canvas sewn together
+      const cols = [primary, secondary, '#4c1d95', '#a16207'];
+      for (let y = 0; y < 2; y++) {
+        for (let x = 0; x < 2; x++) {
+          g.fillStyle = cols[(x + y * 2) % cols.length];
+          g.fillRect(x * 32, y * 32, 32, 32);
+        }
+      }
+      g.strokeStyle = 'rgba(245,245,244,0.6)';
+      g.lineWidth = 1;
+      for (let k = 2; k < size; k += 5) {
+        drawCurvedStitch(g, 32 - 2, k, 32 + 2, k + 2, 'rgba(245,245,244,0.55)', 1);
+        drawCurvedStitch(g, k, 32 - 2, k + 2, 32 + 2, 'rgba(245,245,244,0.55)', 1);
+      }
+      break;
+    }
+
+    case 'parasite_flesh': {
+      // Glistening alien flesh with veins and cyan nodes
+      g.fillStyle = primary;
+      g.fillRect(0, 0, size, size);
+      g.strokeStyle = 'rgba(63,13,26,0.55)';
+      g.lineWidth = 1.2;
+      for (let i = 0; i < 5; i++) {
+        g.beginPath();
+        g.moveTo(hashNoise(i, 1, 61) * size, 0);
+        g.bezierCurveTo(hashNoise(i, 2, 61) * size, size * 0.3, hashNoise(i, 3, 61) * size, size * 0.7, hashNoise(i, 4, 61) * size, size);
+        g.stroke();
+      }
+      for (let i = 0; i < 5; i++) {
+        g.fillStyle = accent;
+        g.globalAlpha = 0.8;
+        g.beginPath();
+        g.arc(hashNoise(i, 5, 67) * size, hashNoise(i, 6, 67) * size, 1.6, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.globalAlpha = 1;
+      break;
+    }
+
   }
 
   // Finishing pass shared by every material: soft top-left key light, bottom ambient occlusion and fine
