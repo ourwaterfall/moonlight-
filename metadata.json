@@ -1,0 +1,6 @@
+{
+  "name": "Brawlforge",
+  "description": "A 2D physics ragdoll fighting sandbox where unique warriors clash in team battles with blocking, retreating, and explosive special attacks.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
