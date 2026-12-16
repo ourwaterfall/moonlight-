@@ -236,6 +236,7 @@ export class SandboxEngine {
     this.onHudUpdate = onHudUpdate;
     this.onPhaseChange = onPhaseChange;
 
+    this.attachContextLossHandlers();
     this.initPools();
     this.initAmbientEmbers();
     this.loadBackgroundArt();
@@ -496,15 +497,97 @@ export class SandboxEngine {
         }
         if (!this.modalSuspended) {
           this.update(dt);
+          this.sanitizeWorld();
         }
         this.render();
+        this.frameErrorCount = 0;
         this.pausedFrameRendered = isIdlePaused;
       } catch (err) {
-        console.error('Arena frame error:', err);
+        this.frameErrorCount++;
+        if (this.frameErrorCount <= 5) console.error('Arena frame error:', err);
+        // Unwind any save() left open by the failed frame so transforms/alpha/compositing
+        // cannot compound frame after frame (the cause of the white-out / black-out screens).
+        for (let i = 0; i < 64; i++) this.ctx.restore();
+        this.resetContextState();
+        this.sanitizeWorld();
+        this.backdropCacheKey = '';
       }
       this.rafId = requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);
+  }
+
+  private frameErrorCount = 0;
+
+  /** Restore the 2D context to a clean known state (identity transform, opaque, normal blending). */
+  private resetContextState() {
+    const ctx = this.ctx;
+    if (typeof ctx.setTransform === 'function') ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.shadowBlur = 0;
+    ctx.shadowColor = 'transparent';
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
+    if ('filter' in ctx) (ctx as CanvasRenderingContext2D & { filter: string }).filter = 'none';
+    ctx.lineWidth = 1;
+    if (typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
+  }
+
+  /** Remove anything whose physics went non-finite (NaN/Infinity), which otherwise blanks the whole canvas. */
+  private sanitizeWorld() {
+    const ok = (n: number) => Number.isFinite(n);
+    const before = this.fighters.length;
+    this.fighters = this.fighters.filter((f) => {
+      if (!ok(f.x) || !ok(f.y) || !ok(f.vx) || !ok(f.vy) || !ok(f.hp)) return false;
+      for (const n of f.nodes) {
+        if (!ok(n.x) || !ok(n.y) || !ok(n.oldX) || !ok(n.oldY)) return false;
+      }
+      for (const c of f.capeNodes) {
+        if (!ok(c.x) || !ok(c.y)) {
+          c.x = f.x; c.y = f.y; c.oldX = f.x; c.oldY = f.y;
+        }
+      }
+      if (f.weaponTrail.some((p) => !ok(p.x) || !ok(p.y))) f.weaponTrail.length = 0;
+      return true;
+    });
+    if (this.fighters.length !== before) {
+      console.warn(`Removed ${before - this.fighters.length} fighter(s) with corrupted physics`);
+      this.pausedFrameRendered = false;
+    }
+    if (!ok(this.trauma)) this.trauma = 0;
+    if (!ok(this.cinematicFocusX) || !ok(this.cinematicFocusY)) {
+      this.cinematicFocusX = 0;
+      this.cinematicFocusY = 0;
+      this.cinematicTimer = 0;
+    }
+    if (!ok(this.cinematicTimer)) this.cinematicTimer = 0;
+    if (!ok(this.slowmoTimer)) this.slowmoTimer = 0;
+  }
+
+  private attachContextLossHandlers() {
+    if (typeof this.canvas.addEventListener !== 'function') return;
+    this.canvas.addEventListener('contextlost', (e) => {
+      e.preventDefault();
+      if (this.rafId !== null) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+    });
+    this.canvas.addEventListener('contextrestored', () => {
+      this.backdropCacheKey = '';
+      this.pausedFrameRendered = false;
+      this.wakeLoop();
+    });
+    if (typeof document === 'undefined') return;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        this.lastTime = performance.now();
+        this.backdropCacheKey = '';
+        this.pausedFrameRendered = false;
+        this.wakeLoop();
+      }
+    });
   }
 
   public destroy() {
@@ -5436,6 +5519,8 @@ export class SandboxEngine {
     const ctx = this.ctx;
     const s = this.getViewScale();
     const worldW = this.width / s;
+    this.resetContextState();
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.save();
     ctx.scale(this.dpr * s, this.dpr * s);
 
