@@ -4,7 +4,7 @@ import { getFighterAiProfile } from './aiProfiles';
 import { getFighterEffectiveSpecials } from './evolutions';
 import { getChoreography } from './specialChoreography';
 import { Fighter, HazardZone, Projectile, SpecialAttackDef, TeamId } from './types';
-import { BehaviorCtx, BehaviorMemory, BehaviorProfile, chooseBehavior, getBehaviorProfile } from './behaviors';
+import { BEHAVIORS, BehaviorCtx, BehaviorMemory, BehaviorProfile, chooseBehavior, getBehaviorProfile } from './behaviors';
 
 export type ShoveKind = 'shove' | 'trip' | 'body_check';
 
@@ -125,6 +125,10 @@ interface AiMemory {
   seen: Map<string, number>;
   /** Threats already answered (dodged or missed), with the time they were resolved. */
   resolved: Map<string, number>;
+  /** Threats whose dodge roll failed: the behaviour library may not re-roll them either. */
+  failed: Map<string, number>;
+  /** When the behaviour library first noticed each threat (it waits out the same reaction time). */
+  bseen: Map<string, number>;
   strafeDir: -1 | 1;
   strafeUntil: number;
   lastShoveAt: number;
@@ -141,6 +145,19 @@ interface AiMemory {
 const MEMORY = new WeakMap<Fighter, AiMemory>();
 const BEHAVIOR_PROFILES = new Map<string, BehaviorProfile>();
 /** Behaviour profile (cached per archetype). */
+const DEFENSE_PROFILES = new Map<Fighter['archetypeId'], BehaviorProfile>();
+/** The fighter's behaviour weights restricted to defensive behaviours (answers to a threat it has read). */
+function defenseProfileOf(id: Fighter['archetypeId']): BehaviorProfile {
+  let p = DEFENSE_PROFILES.get(id);
+  if (!p) {
+    const full = behaviorProfileOf(id);
+    p = {};
+    for (const b of BEHAVIORS) if (b.category === 'defense' && (full[b.id] ?? 0) > 0) p[b.id] = full[b.id];
+    DEFENSE_PROFILES.set(id, p);
+  }
+  return p;
+}
+
 export function behaviorProfileOf(id: Fighter['archetypeId']): BehaviorProfile {
   let p = BEHAVIOR_PROFILES.get(id);
   if (!p) {
@@ -157,6 +174,8 @@ function memoryOf(f: Fighter): AiMemory {
       clock: 0,
       seen: new Map(),
       resolved: new Map(),
+      failed: new Map(),
+      bseen: new Map(),
       strafeDir: f.id % 2 === 0 ? 1 : -1,
       strafeUntil: 0,
       lastShoveAt: -99,
@@ -434,6 +453,8 @@ export function decideFighterAi(
   //    with a per-fighter success chance so dodging is never perfect.
   const threats = readThreats(fighter, fighters, projectiles, hazards, ffaMode);
   for (const [k, at] of mem.resolved) if (t - at > 1.2) mem.resolved.delete(k);
+  for (const [k, at] of mem.failed) if (t - at > 1.2) mem.failed.delete(k);
+  for (const [k, at] of mem.bseen) if (t - at > 3) mem.bseen.delete(k);
   if (mem.seen.size > 40) mem.seen.clear();
   const liveKeys = new Set(threats.map((th) => th.key));
   for (const k of mem.seen.keys()) if (!liveKeys.has(k)) mem.seen.delete(k);
@@ -447,10 +468,46 @@ export function decideFighterAi(
     mem.resolved.set(th.key, t);
     const skill = Math.min(0.95, P.dodgeSkill * intelFactor + (th.kind === 'hazard' ? 0.2 : 0));
     // Armoured walkers shrug off melee wind-ups instead of dodging them
-    if ((sig === 'armor_walk' || sig === 'stalk') && (th.kind === 'windup' || th.kind === 'swing') && rng() < 0.7) continue;
+    if ((sig === 'armor_walk' || sig === 'stalk') && (th.kind === 'windup' || th.kind === 'swing') && rng() < 0.7) { mem.failed.set(th.key, t); continue; }
     if (rng() < skill) {
       reactTo = th;
       break;
+    }
+    mem.failed.set(th.key, t);
+  }
+
+  // Defensive behaviours wait out the same reaction time as the core loop and never re-roll a failed dodge
+  const reactionDelay = P.dodgeReaction * (1.15 - profile.intelligence * 0.3);
+  const threatReady = (key: string) => {
+    if (mem.failed.has(key)) return false;
+    const seenAt = mem.seen.get(key) ?? mem.bseen.get(key);
+    if (seenAt === undefined) {
+      mem.bseen.set(key, t);
+      return false;
+    }
+    return t - seenAt >= reactionDelay;
+  };
+  const gateBehaviorThreats = (ctx: BehaviorCtx) => {
+    if (ctx.incomingProjectile && !threatReady(`p${ctx.incomingProjectile.id}`)) ctx.incomingProjectile = null;
+    if (ctx.incomingBeam && !threatReady(`h${ctx.incomingBeam.id}`)) ctx.incomingBeam = null;
+    if (ctx.targetWindingUp) {
+      const wkey = target.action === 'special_windup' ? `s${target.id}:${target.activeSpecialIndex}` : `w${target.id}:${target.action}:${target.comboStep}`;
+      if (!threatReady(wkey)) ctx.targetWindingUp = false;
+    }
+  };
+
+  // A successful read can be answered with one of the fighter's defensive behaviours instead of the stock reaction
+  if (reactTo && !isRaging && timed && rng() < 0.5) {
+    const ctx = buildBehaviorCtx(fighter, def, profile, target, fighters, projectiles, hazards, ffaMode, t, rng, arenaWidth, {
+      dx, dy, absDx, dist, dirToTarget, hpRatio, cornered, canHop, evadeReady, canBlock,
+    });
+    gateBehaviorThreats(ctx);
+    const pick = chooseBehavior(ctx, defenseProfileOf(fighter.archetypeId), mem.behaviors);
+    if (pick) {
+      pick.act(ctx, cmd);
+      cmd.behavior = pick.id;
+      fighter.lastBehavior = pick.id;
+      return cmd;
     }
   }
 
@@ -541,6 +598,7 @@ export function decideFighterAi(
     const ctx = buildBehaviorCtx(fighter, def, profile, target, fighters, projectiles, hazards, ffaMode, t, rng, arenaWidth, {
       dx, dy, absDx, dist, dirToTarget, hpRatio: fighter.hp / Math.max(1, fighter.maxHp), cornered, canHop, evadeReady, canBlock,
     });
+    gateBehaviorThreats(ctx);
     const pick = chooseBehavior(ctx, behaviorProfileOf(fighter.archetypeId), mem.behaviors);
     if (pick) {
       pick.act(ctx, cmd);

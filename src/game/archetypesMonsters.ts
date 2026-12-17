@@ -205,7 +205,7 @@ export const MONSTER_ARCHETYPES: Record<MonsterId, ArchetypeDef> = {
       re('backflip_scatter', 'Junk Scatter', 'Backflips away and sprays a fistful of scrap', { cd: 6, dmg: 22, range: [0, 240], color: '#facc15' }),
       reg(move('x_goblin_fizz_bomb', 'Fizz Bomb', 'Lobs a hissing bomb that bounces once and blows', { cd: 5.6, dmg: 24, range: [100, 420], color: '#fef08a', status: 'daze', sdur: 0.8 }, 'fireball_volley', [pj(0.2, 1.0, 'acid_flask', 1, { projSpeed: 440, gravity: 700, vfx: 'sparks' })])),
     ],
-    ultimate: reg(move('x_ult_goblin_scrap_barrage', 'Scrap Barrage', 'Empties its whole sack: bombs, bolts and a frying pan rain on the target', { cd: 4, dmg: 46, range: [80, 520], color: '#facc15', status: 'daze', sdur: 1, timing: U }, 'meteor_call', [pj(0.2, 1.0, 'pebble', 4, { fromSky: true, spacing: 40 })], { ultimate: true })),
+    ultimate: reg(move('x_ult_goblin_scrap_barrage', 'Scrap Barrage', 'Empties its whole sack: bombs, bolts and a frying pan rain on the target', { cd: 4, dmg: 46, range: [80, 520], color: '#facc15', status: 'daze', sdur: 1, timing: U }, 'meteor_call', [pj(0.2, 1.0, 'lava_bomb', 4, { fromSky: true, spacing: 40 })], { ultimate: true })),
     finisher: { name: 'Scrapped', style: 'scatter', color: '#facc15', description: 'Ends up in the junk pile with the rest' },
   }),
   // ============================================================ UNCOMMON
@@ -256,7 +256,7 @@ export const MONSTER_ARCHETYPES: Record<MonsterId, ArchetypeDef> = {
       reg(move('x_crab_shell_guard', 'Shell Guard', 'Hunkers into its shell; any strike is clamped and answered', { cd: 7.5, dmg: 30, range: [0, 120], color: '#ecfeff', status: 'stun', sdur: 0.8 }, 'stone_gaze', [bf(0.02, { shield: 1.2 }), co(0.06, 0.9, { vfx: 'shards' })])),
       reg(move('x_crab_crystal_spray', 'Crystal Spray', 'Flicks shards of its shell in a wide fan', { cd: 6, dmg: 26, range: [60, 360], color: '#67e8f9', status: 'bleed', sdur: 1 }, 'backflip_scatter', [pj(0.2, 1.0, 'lens_shard', 5, { projSpread: 0.5, projSpeed: 560 })])),
     ],
-    ultimate: reg(move('x_ult_crab_quartz_tide', 'Quartz Tide', 'Crystal spikes erupt from the floor in a rolling wave', { cd: 4, dmg: 60, range: [0, 520], color: '#a5f3fc', status: 'armor_break', sdur: 1.4, timing: U }, 'bone_eruption', [rn(0.15, 1.0, 'ice_spire', 4, { atTarget: false, offsetX: 80, spacing: 90, stagger: 0.1 })], { ultimate: true })),
+    ultimate: reg(move('x_ult_crab_quartz_tide', 'Quartz Tide', 'Crystal spikes erupt from the floor in a rolling wave', { cd: 4, dmg: 60, range: [0, 520], color: '#a5f3fc', status: 'armor_break', sdur: 1.4, timing: U }, 'bone_eruption', [rn(0.15, 1.0, 'bone_spikes', 4, { atTarget: false, offsetX: 80, spacing: 90, stagger: 0.1, vfx: 'shards' })], { ultimate: true })),
     finisher: { name: 'Snipped', style: 'sever', color: '#a5f3fc', description: 'Clipped clean in two' },
   }),
   hexcap_goblin: mon({
@@ -296,7 +296,7 @@ export const MONSTER_ARCHETYPES: Record<MonsterId, ArchetypeDef> = {
     about: 'A long-legged spider that strings the arena with silk and drops onto whatever gets stuck.',
     hp: 450, speed: 270, basic: [15, 86, 1.2], mass: 0.9, scale: 0.85, colors: ['#1e1b4b', '#020617', '#e2e8f0', '#f8fafc'], weaponType: 'claws', accessories: ['spider_legs', 'thread_spools'], rangedBasicKind: 'web_net',
     chains: [
-      [step('Fang Stab', 'bite', 1.0, 200, -110, 0.08, { status: 'poison', statusDuration: 0.8 }), step('Leg Rake', 'claw', 1.1, 200, -130, 0.1, { hitCount: 2 }), step('Silk Yank', 'thrust', 1.2, 200, -120, 0.1, { pullX: 140 })],
+      [step('Fang Stab', 'bite', 1.0, 200, -110, 0.08, { status: 'poison', statusDuration: 0.8 }), step('Leg Rake', 'flurry', 1.1, 200, -130, 0.1, { hitCount: 2 }), step('Silk Yank', 'thrust', 1.2, 200, -120, 0.1, { pullX: 140 })],
       [step('Web Shot', 'shot', 0.95, 130, -80, 0.05, { status: 'frostbite', statusDuration: 0.6 }), step('Drop Bite', 'dropkick', 1.25, 260, -200, 0.25)],
       [step('Spinneret Sweep', 'sweep', 1.05, 150, -240, 0.2, { status: 'root', statusDuration: 0.4 }), step('Venom Flurry', 'flurry', 1.0, 140, -90, 0.06, { hitCount: 3, status: 'poison', statusDuration: 0.6 })],
     ],
@@ -365,7 +365,7 @@ export const MONSTER_ARCHETYPES: Record<MonsterId, ArchetypeDef> = {
     about: 'A ruined castle wall that got up one spring, moss and flowers and all. It is slow, patient, and grows thorns where it is hit.',
     hp: 900, speed: 190, basic: [22, 100, 1.6], mass: 2.1, scale: 1.2, colors: ['#57534e', '#1c1917', '#4ade80', '#bbf7d0'], weaponType: 'gauntlets', accessories: ['moss', 'cracks'], surfaceTexture: 'chiseled_stone',
     chains: [
-      [step('Boulder Fist', 'thrust', 1.0, 300, -150, 0.3), step('Wall Swing', 'backhand', 1.2, 340, -180, 0.4), step('Rubble Drop', 'slam', 1.4, 240, -340, 0.6, { aoeRadius: 100 })],
+      [step('Boulder Fist', 'uppercut', 1.0, 300, -150, 0.3), step('Wall Swing', 'backhand', 1.2, 340, -180, 0.4), step('Rubble Drop', 'slam', 1.4, 240, -340, 0.6, { aoeRadius: 100 })],
       [step('Thorn Grab', 'claw', 1.05, 220, -140, 0.2, { status: 'bleed', statusDuration: 0.8 }), step('Root Uppercut', 'uppercut', 1.35, 220, -520, 0.6)],
       [step('Moss Sweep', 'sweep', 1.1, 200, -300, 0.4, { status: 'root', statusDuration: 0.5 }), step('Keystone Burst', 'burst', 1.3, 360, -220, 0.5, { aoeRadius: 110 })],
     ],
@@ -519,7 +519,7 @@ export const MONSTER_ARCHETYPES: Record<MonsterId, ArchetypeDef> = {
     about: 'The skeleton of a dragon that froze in a glacier and thawed out wrong. Its breath stops hearts and rivers.',
     hp: 980, speed: 215, basic: [24, 112, 1.5], mass: 2.0, scale: 1.26, colors: ['#7dd3fc', '#0f172a', '#38bdf8', '#e0f2fe'], weaponType: 'breath_maw', accessories: ['bone_wings', 'ice_crystals'], surfaceTexture: 'necrotic_bone', rangedBasicKind: 'ice_lance',
     chains: [
-      [step('Bone Bite', 'bite', 1.0, 260, -150, 0.25, { status: 'frostbite', statusDuration: 0.8 }), step('Claw Rake', 'claw', 1.15, 280, -160, 0.3), step('Tail Club', 'sweep', 1.35, 240, -340, 0.55)],
+      [step('Bone Bite', 'bite', 1.0, 260, -150, 0.25, { status: 'frostbite', statusDuration: 0.8 }), step('Claw Rake', 'claw', 1.15, 280, -160, 0.3), step('Tail Club', 'spin', 1.35, 240, -340, 0.55)],
       [step('Frost Spit', 'shot', 1.0, 180, -100, 0.15, { status: 'frostbite', statusDuration: 0.8 }), step('Wing Buffet', 'burst', 1.3, 360, -240, 0.5, { aoeRadius: 110 })],
       [step('Rib Crush', 'slam', 1.3, 260, -340, 0.55, { aoeRadius: 90 }), step('Skyward Snap', 'uppercut', 1.45, 240, -560, 0.75, { status: 'freeze', statusDuration: 0.5 })],
     ],
@@ -536,7 +536,7 @@ export const MONSTER_ARCHETYPES: Record<MonsterId, ArchetypeDef> = {
     about: 'A siege golem built to knock down castle walls, still following an order nobody remembers giving.',
     hp: 1100, speed: 180, basic: [27, 108, 1.65], mass: 2.4, scale: 1.3, colors: ['#3f3f46', '#09090b', '#f97316', '#fed7aa'], weaponType: 'greathammer', accessories: ['rivets', 'cracks'], surfaceTexture: 'chiseled_stone',
     chains: [
-      [step('Ram Fist', 'thrust', 1.0, 320, -160, 0.35), step('Siege Hammer', 'overhead', 1.3, 400, -220, 0.55), step('Wall Breaker', 'slam', 1.5, 280, -380, 0.75, { aoeRadius: 120, status: 'armor_break', statusDuration: 1 })],
+      [step('Ram Fist', 'thrust', 1.0, 320, -160, 0.35), step('Siege Hammer', 'overhead', 1.3, 400, -220, 0.55), step('Wall Breaker', 'sweep', 1.5, 280, -380, 0.75, { aoeRadius: 120, status: 'armor_break', statusDuration: 1 })],
       [step('Hammer Sweep', 'sweep', 1.15, 220, -340, 0.5), step('Grinding Spin', 'spin', 1.35, 380, -260, 0.6)],
       [step('Shield Bash', 'backhand', 1.1, 360, -200, 0.4, { status: 'daze', statusDuration: 0.6 }), step('Rampart Burst', 'burst', 1.4, 400, -260, 0.65, { aoeRadius: 120 })],
     ],
@@ -571,7 +571,7 @@ export const MONSTER_ARCHETYPES: Record<MonsterId, ArchetypeDef> = {
     about: 'A black-scaled drake that nests in active volcanoes. Its wings shed ash, its breath melts stone, and it considers the whole arena its hoard.',
     hp: 1180, speed: 230, basic: [28, 116, 1.45], mass: 2.1, scale: 1.3, colors: ['#1c1917', '#7f1d1d', '#f97316', '#fed7aa'], weaponType: 'breath_maw', accessories: ['demon_wings', 'scale_ridges'], surfaceTexture: 'dragon_scales', rangedBasicKind: 'fireball',
     chains: [
-      [step('Fang Snap', 'bite', 1.0, 300, -160, 0.3, { status: 'burn', statusDuration: 0.8 }), step('Talon Rake', 'claw', 1.2, 320, -180, 0.35, { hitCount: 2 }), step('Tail Smash', 'slam', 1.5, 280, -380, 0.7, { aoeRadius: 120 })],
+      [step('Fang Snap', 'bite', 1.0, 300, -160, 0.3, { status: 'burn', statusDuration: 0.8 }), step('Talon Rake', 'claw', 1.2, 320, -180, 0.35, { hitCount: 2 }), step('Tail Smash', 'burst', 1.5, 280, -380, 0.7, { aoeRadius: 120 })],
       [step('Ember Spit', 'shot', 1.0, 200, -110, 0.15, { projCount: 3, projSpread: 0.22, status: 'burn', statusDuration: 0.8 }), step('Wing Gale', 'burst', 1.35, 380, -260, 0.55, { aoeRadius: 120 })],
       [step('Horn Gore', 'uppercut', 1.4, 260, -580, 0.75), step('Dive Claw', 'dropkick', 1.45, 420, -240, 0.7)],
     ],
@@ -606,7 +606,7 @@ export const MONSTER_ARCHETYPES: Record<MonsterId, ArchetypeDef> = {
     about: 'An oak so old its roots grew around a buried iron gate. It woke up holding the gate as a shield and has guarded the forest ever since.',
     hp: 1300, speed: 180, basic: [27, 116, 1.65], mass: 2.5, scale: 1.34, colors: ['#3f2a14', '#1c1917', '#84cc16', '#ecfccb'], weaponType: 'shield_spear', accessories: ['antlers_vines', 'leaf_mantle'], surfaceTexture: 'weathered_leather', trim: 'leaves',
     chains: [
-      [step('Root Spear', 'thrust', 1.0, 320, -160, 0.35, { rangeBonus: 20 }), step('Gate Bash', 'backhand', 1.25, 380, -200, 0.5, { status: 'daze', statusDuration: 0.6 }), step('Trunk Slam', 'slam', 1.5, 280, -380, 0.75, { aoeRadius: 120 })],
+      [step('Root Spear', 'sweep', 1.0, 320, -160, 0.35, { rangeBonus: 20 }), step('Gate Bash', 'backhand', 1.25, 380, -200, 0.5, { status: 'daze', statusDuration: 0.6 }), step('Trunk Slam', 'slam', 1.5, 280, -380, 0.75, { aoeRadius: 120 })],
       [step('Branch Sweep', 'sweep', 1.2, 240, -340, 0.55, { status: 'root', statusDuration: 0.5 }), step('Canopy Spin', 'spin', 1.35, 380, -260, 0.6)],
       [step('Bark Counter', 'counter', 1.3, 400, -240, 0.6), step('Old-Growth Overhead', 'overhead', 1.55, 480, -240, 0.85)],
     ],
@@ -643,7 +643,7 @@ export const MONSTER_ARCHETYPES: Record<MonsterId, ArchetypeDef> = {
     about: 'A giant that crawled out of a meteor crater still glowing. It calls its brothers and sisters down out of the sky to help.',
     hp: 1750, speed: 190, basic: [34, 120, 1.6], mass: 2.8, scale: 1.45, colors: ['#1e1b4b', '#0f0a1f', '#fde047', '#fef9c3'], weaponType: 'gauntlets', accessories: ['lava_cracks', 'orbiting_orbs'], surfaceTexture: 'cosmic_void',
     chains: [
-      [step('Comet Fist', 'thrust', 1.0, 340, -170, 0.4), step('Crater Hook', 'backhand', 1.25, 400, -210, 0.55), step('Impact Slam', 'slam', 1.6, 300, -420, 0.85, { aoeRadius: 140, status: 'knockdown', statusDuration: 1 })],
+      [step('Comet Fist', 'thrust', 1.0, 340, -170, 0.4), step('Crater Hook', 'uppercut', 1.25, 400, -210, 0.55), step('Impact Slam', 'slam', 1.6, 300, -420, 0.85, { aoeRadius: 140, status: 'knockdown', statusDuration: 1 })],
       [step('Stardust Volley', 'shot', 1.05, 220, -120, 0.2, { projCount: 3, projSpread: 0.25 }), step('Nova Burst', 'burst', 1.45, 420, -280, 0.7, { aoeRadius: 140 })],
       [step('Orbit Sweep', 'sweep', 1.25, 260, -360, 0.6), step('Gravity Uppercut', 'uppercut', 1.55, 280, -640, 0.9)],
     ],

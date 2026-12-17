@@ -79,7 +79,7 @@ export const EXTRA_SPECIALS: Record<KeptId, SpecialAttackDef[]> = {
   ],
   zuri_en: [
     reg(move('x_zuri_carillon_cascade', 'Carillon Cascade', 'Throws three bells high; they fall around the target and ring it in place', { cd: 8, dmg: 46, range: [100, 520], color: '#fcd34d', status: 'daze', sdur: 1.2 }, 'storm_call', [pj(0.15, 0.6, 'piper_drone', 3, { fromSky: true, spacing: 60 }), wv(0.6, 0.4, 'bell', { atTarget: true, speed: 380 })])),
-    reg(move('x_zuri_chime_counter', 'Chime Counter', 'Holds a bell out like a shield; a blow that lands rings it into a stunning peal', { cd: 8.4, dmg: 44, range: [0, 140], color: '#fde68a', status: 'stun', sdur: 0.8 }, 'stone_gaze', [co(0.05, 0.85, { vfx: 'ring' })])),
+    reg(move('x_zuri_chime_counter', 'Chime Counter', 'Holds a bell out like a shield; a blow that lands rings it into a stunning peal', { cd: 8.4, dmg: 44, range: [0, 140], color: '#fde68a', status: 'stun', sdur: 0.8 }, 'stone_gaze', [co(0.05, 0.85, { vfx: 'sparks', sfx: 'magic' })])),
     reg(move('x_zuri_harmonic_link', 'Harmonic Link', 'Chains a bell to the target; every swing of hers rings through the chain', { cd: 7.6, dmg: 40, range: [0, 320], color: '#facc15', status: 'sonic_ring', sdur: 1.4 }, 'chain_hook', [te(0.05, 0.6, { window: 1.6, pullStrength: 200, vfx: 'chains' }), ro(0.6, 0.4, 'sonic_ring', 160, { vfx: 'ring' })])),
   ],
   serakai: [
@@ -89,7 +89,7 @@ export const EXTRA_SPECIALS: Record<KeptId, SpecialAttackDef[]> = {
   ],
   myx_4: [
     re('petal_cyclone', 'Bramble Twister', 'Plants a roaming twister of razor thorns over the target', { cd: 7.4, dmg: 38, range: [90, 460], color: '#a3e635', status: 'bleed', sdur: 1.4 }),
-    reg(move('x_thistle_burr_spray', 'Burr Spray', 'Shakes out a spray of sticky burrs that cling and itch', { cd: 6.4, dmg: 36, range: [60, 360], color: '#d9f99d', status: 'cripple', sdur: 1.2 }, 'backflip_scatter', [pj(0.15, 1.0, 'seed_pod', 5, { projSpread: 0.6, projSpeed: 480, gravity: 400 })])),
+    reg(move('x_thistle_burr_spray', 'Burr Spray', 'Shakes out a spray of sticky burrs that cling and itch', { cd: 6.4, dmg: 36, range: [60, 360], color: '#d9f99d', status: 'cripple', sdur: 1.2 }, 'backflip_scatter', [pj(0.15, 0.6, 'seed_pod', 3, { projSpread: 0.6, projSpeed: 480, gravity: 400 }), { at: 0.5, kind: 'hazard', damageShare: 0.4, atTarget: true, hazardKind: 'caltrops', radius: 64, hazardDelay: 0.1, hazardDuration: 2.4, vfx: 'petals' }])),
     reg(move('x_thistle_root_ambush', 'Root Ambush', 'Sinks into the ground and erupts beneath the target in a burst of roots', { cd: 7.8, dmg: 46, range: [80, 420], color: '#65a30d', status: 'root', sdur: 1.2 }, 'vine_snare', [bf(0.02, { stealth: 0.5, vfx: 'petals' }), bl(0.35, 0.4, 'front', { slashKind: 'uppercut' }), hz(0.5, 0.6, 'root_eruption', { radius: 80, hazardDelay: 0.05 })])),
   ],
   gumori: [

@@ -27,7 +27,7 @@ const MATCHES = Number(process.argv[2] ?? 40);
 const SECS = Number(process.argv[3] ?? 30);
 const engine: any = new SandboxEngine(fakeCanvas(), noop, noop);
 engine.enterArena('empty', false);
-let live = 0, idle = 0, recoveryIdle = 0, blockIdle = 0, frames = 0, hitstopFrames = 0, episodes = 0, fighterSeconds = 0, overlapFrames = 0, pairFrames = 0;
+let live = 0, idle = 0, chargeFrames = 0, meditateFrames = 0, recoveryAll = 0, recoveryIdle = 0, blockIdle = 0, frames = 0, hitstopFrames = 0, episodes = 0, fighterSeconds = 0, overlapFrames = 0, pairFrames = 0;
 const perFighter = new Map<string, { live: number; idle: number }>();
 for (let m = 0; m < MATCHES; m++) {
   engine.clearArena();
@@ -55,7 +55,11 @@ for (let m = 0; m < MATCHES; m++) {
       const pf = perFighter.get(f.archetypeId) ?? { live: 0, idle: 0 };
       pf.live++;
       const moving = Math.abs(f.vx) > 25 || Math.abs(f.vy) > 60 || !f.grounded;
-      const frozen = !ACTIVE.has(f.action) && !moving;
+      // Charging a strike or meditating counts as active (a deliberate action), reported separately
+      const charging = f.action === 'charge';
+      if (charging) { chargeFrames++; if (f.chargeMode === 'meditate') meditateFrames++; }
+      if (f.action === 'recovery') recoveryAll++;
+      const frozen = !ACTIVE.has(f.action) && !charging && !moving;
       if (frozen) {
         idle++; pf.idle++;
         if (f.action === 'recovery') recoveryIdle++;
@@ -72,6 +76,8 @@ const worst = [...perFighter.entries()].map(([k, v]) => [k, v.idle / Math.max(1,
 console.log(JSON.stringify({
   matches: MATCHES,
   idlePct: +((idle / Math.max(1, live)) * 100).toFixed(2),
+  chargePct: +((chargeFrames / Math.max(1, live)) * 100).toFixed(2),
+  meditatePct: +((meditateFrames / Math.max(1, live)) * 100).toFixed(2),
   idleInRecoveryPct: +((recoveryIdle / Math.max(1, live)) * 100).toFixed(2),
   idleBlockingPct: +((blockIdle / Math.max(1, live)) * 100).toFixed(2),
   freezeEpisodesPerFighterMinute: +(episodes / Math.max(1e-6, fighterSeconds / 60)).toFixed(2),
