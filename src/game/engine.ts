@@ -54,6 +54,7 @@ import { FINISHER_SEQUENCES, PendingFinisherStep, runFinisherStep } from './fini
 import { playFinaleFx, playImpactFx } from './comboKits';
 import { KitHost, moveKitProjectile, runKitBeat, spawnSkyfall, tickChannel, tickKitFighter, tryReflect } from './attackKit';
 import { drawKitZone, drawStyledBeam, tickKitZone, triggerKitZone } from './kitZones';
+import { runtimeCounters } from './runtimeCounters';
 import { drawKitParticle, drawKitProjectile, KIT_GROUND_PROJECTILES, KIT_TETHERED_PROJECTILES, skyfallImpact, tickKitProjectile } from './kitProjectiles';
 import {
   Afterimage,
@@ -179,7 +180,7 @@ export class SandboxEngine {
 
   // User sandbox tool state
   public selectedTeam: TeamId = 'crimson';
-  public selectedArchetype: ArchetypeId = 'ronin';
+  public selectedArchetype: ArchetypeId = 'ren_aldarae';
   public toolMode: ToolMode = 'spawn';
   public inspectedFighterId: number | null = null;
   public dockCollapsed = false;
@@ -832,10 +833,10 @@ export class SandboxEngine {
     const b = this.getBounds();
     const mid = (b.left + b.right) * 0.5;
     const xScale = Math.min(1, (b.right - b.left) / 960);
-    this.spawnFighter('ronin', 'crimson', mid - 220 * xScale, b.floorY - 80, 1);
-    this.spawnFighter('pyromancer', 'crimson', mid - 330 * xScale, b.floorY - 80, 1);
-    this.spawnFighter('valkyrie', 'azure', mid + 210 * xScale, b.floorY - 80, -1);
-    this.spawnFighter('monk', 'azure', mid + 320 * xScale, b.floorY - 80, -1);
+    this.spawnFighter('ren_aldarae', 'crimson', mid - 220 * xScale, b.floorY - 80, 1);
+    this.spawnFighter('aurel_vane', 'crimson', mid - 330 * xScale, b.floorY - 80, 1);
+    this.spawnFighter('nyx_calloran', 'azure', mid + 210 * xScale, b.floorY - 80, -1);
+    this.spawnFighter('ashfang_wolf', 'azure', mid + 320 * xScale, b.floorY - 80, -1);
   }
 
   public clearMissionState() {
@@ -1144,49 +1145,49 @@ export class SandboxEngine {
     };
 
     if (preset === 'duel') {
-      line(['ronin'], 'crimson', 1, 200);
-      line(['rime'], 'azure', -1, 200);
+      line(['ren_aldarae'], 'crimson', 1, 200);
+      line(['nyx_calloran'], 'azure', -1, 200);
     } else if (preset === 'clash') {
-      line(['valkyrie', 'ronin', 'pyromancer'], 'crimson', 1, 190, 85);
-      line(['zephyra', 'frost_mage', 'sniper'], 'azure', -1, 190, 85);
+      line(['gorrin_vale', 'aurel_vane', 'ryota_hanabira'], 'crimson', 1, 190, 85);
+      line(['solenne_arc', 'imani_okafor', 'yuna_hollowell'], 'azure', -1, 190, 85);
     } else if (preset === 'legends_5v5') {
-      line(['umbra', 'harrow', 'rime', 'monk', 'zephyra'], 'crimson', 1, 135, 75);
-      line(['vharos', 'seren', 'reaper', 'vampire', 'executioner'], 'azure', -1, 135, 75);
+      line(['ren_aldarae', 'kestrel_morrow', 'talin_frost', 'zahra_kade', 'mireya_quell'], 'crimson', 1, 135, 75);
+      line(['nyx_calloran', 'ashra_veil', 'caspian_rook', 'doran_kesh', 'vessa_thorne'], 'azure', -1, 135, 75);
     } else if (preset === 'shadow_court') {
-      line(['umbra', 'harrow', 'rime'], 'crimson', 1, 170, 90);
-      line(['vharos', 'seren', 'zephyra'], 'amber', -1, 170, 90);
+      line(['nyx_calloran', 'shiori_kagenui', 'calen_vey'], 'crimson', 1, 170, 90);
+      line(['nyarlathotep', 'somnus', 'grinmaw'], 'amber', -1, 170, 90);
     } else if (preset === 'chaos' || preset === 'ffa_brawl') {
-      this.spawnFighter('barbarian', 'crimson', b.left + 130 * xScale, y, 1);
-      this.spawnFighter('engineer', 'crimson', b.left + 210 * xScale, y, 1);
-      this.spawnFighter('paladin', 'azure', mid - 120 * xScale, y, 1);
-      this.spawnFighter('sniper', 'azure', mid - 200 * xScale, y, 1);
-      this.spawnFighter('vampire', 'emerald', mid + 120 * xScale, y, -1);
-      this.spawnFighter('druid', 'emerald', mid + 200 * xScale, y, -1);
-      this.spawnFighter('titan', 'amber', b.right - 130 * xScale, y, -1);
-      this.spawnFighter('shaman', 'amber', b.right - 210 * xScale, y, -1);
+      this.spawnFighter('tomo_brask', 'crimson', b.left + 130 * xScale, y, 1);
+      this.spawnFighter('pip_sprocket', 'crimson', b.left + 210 * xScale, y, 1);
+      this.spawnFighter('vessa_thorne', 'azure', mid - 120 * xScale, y, 1);
+      this.spawnFighter('yuna_hollowell', 'azure', mid - 200 * xScale, y, 1);
+      this.spawnFighter('valak', 'emerald', mid + 120 * xScale, y, -1);
+      this.spawnFighter('myx_4', 'emerald', mid + 200 * xScale, y, -1);
+      this.spawnFighter('brakka_orr', 'amber', b.right - 130 * xScale, y, -1);
+      this.spawnFighter('zuri_en', 'amber', b.right - 210 * xScale, y, -1);
     } else if (preset === 'titan_raid') {
-      const boss = this.spawnFighter('titan', 'amber', mid + 220 * xScale, y - 30, -1);
-      boss.maxHp = 1950;
-      boss.hp = 1950;
-      boss.displayHp = 1950;
-      line(['paladin', 'ronin', 'monk', 'pyromancer'], 'crimson', 1, 160, 74);
+      const boss = this.spawnFighter('starfall_titan', 'amber', mid + 220 * xScale, y - 30, -1);
+      boss.maxHp = Math.round(boss.maxHp * 1.2);
+      boss.hp = boss.maxHp;
+      boss.displayHp = boss.maxHp;
+      line(['vessa_thorne', 'aurel_vane', 'ryota_hanabira', 'talin_frost'], 'crimson', 1, 160, 74);
     } else if (preset === 'champion_uprising') {
-      line(['valkyrie', 'umbra', 'monk', 'sniper'], 'crimson', 1, 150, 75);
-      const boss = this.spawnFighter('vharos', 'azure', mid + 220 * xScale, y - 20, -1);
-      boss.maxHp = Math.round(boss.maxHp * 1.6);
+      line(['ren_aldarae', 'kestrel_morrow', 'gorrin_vale', 'yuna_hollowell'], 'crimson', 1, 150, 75);
+      const boss = this.spawnFighter('vael_oruun', 'azure', mid + 220 * xScale, y - 20, -1);
+      boss.maxHp = Math.round(boss.maxHp * 1.3);
       boss.hp = boss.maxHp;
       boss.displayHp = boss.maxHp;
     } else if (preset === 'monster_horde') {
-      line(['paladin', 'warden', 'frost_mage'], 'azure', 1, 160, 90);
-      line(['minotaur', 'werewolf', 'gargoyle', 'magma_elemental'], 'emerald', -1, 140, 80);
+      line(['vessa_thorne', 'gorrin_vale', 'yuna_hollowell'], 'azure', 1, 160, 90);
+      line(['mazehorn_brute', 'ashfang_wolf', 'scrap_goblin', 'ember_mite', 'gloop_slime'], 'emerald', -1, 140, 70);
     } else if (preset === 'boss_monsters') {
-      this.spawnFighter('hydra', 'emerald', mid - 260 * xScale, y - 20, 1);
-      this.spawnFighter('lich_dragon', 'azure', mid - 140 * xScale, y - 10, 1);
-      this.spawnFighter('abyss_demon', 'crimson', mid + 150 * xScale, y - 10, -1);
-      this.spawnFighter('void_behemoth', 'amber', mid + 270 * xScale, y - 20, -1);
+      this.spawnFighter('fen_hydra', 'emerald', mid - 260 * xScale, y - 20, 1);
+      this.spawnFighter('rimebone_wyrm', 'azure', mid - 140 * xScale, y - 10, 1);
+      this.spawnFighter('ashwing_drake', 'crimson', mid + 150 * xScale, y - 10, -1);
+      this.spawnFighter('lidless_watcher', 'amber', mid + 270 * xScale, y - 20, -1);
     } else if (preset === 'nightmare_legion') {
-      line(['nm_weeping_bride', 'nm_flesh_weaver', 'nm_clockwork_fiend', 'nm_hungry_maw'], 'crimson', 1, 140, 85);
-      line(['paladin', 'monk', 'harrow', 'valkyrie'], 'azure', -1, 140, 85);
+      line(['hollow_stalker', 'grave_wraith', 'sinew_crawler', 'bile_maw'], 'crimson', 1, 140, 85);
+      line(['oryx_ten', 'zuri_en', 'tala_voss', 'solenne_arc'], 'azure', -1, 140, 85);
     }
     this.emitHud();
   }
@@ -2308,22 +2309,7 @@ export class SandboxEngine {
     // Unique Archetype Low-HP Injury Emissions (Sparks, Embers, Frost, Acid, Smoke, Blood)
     const hpRatio = f.hp / f.maxHp;
     if (hpRatio < 0.45) {
-      if (f.archetypeId === 'sniper' || f.archetypeId === 'engineer') {
-        if (Math.random() < dt * 6) {
-          this.spawnParticle(f.x + (Math.random() - 0.5) * 12, f.y - 18, (Math.random() - 0.5) * 80, -50, '#ef4444', 2.4, 0.25, 'spark');
-        }
-        if (hpRatio < 0.28 && Math.random() < dt * 5) {
-          this.spawnParticle(f.x, f.y - 24, (Math.random() - 0.5) * 20, -45, 'rgba(100,116,139,0.5)', 4.5, 0.45, 'smoke');
-        }
-      } else if (f.archetypeId === 'pyromancer' || f.archetypeId === 'titan' || f.archetypeId === 'magma_elemental') {
-        if (Math.random() < dt * 6) {
-          this.spawnParticle(f.x + (Math.random() - 0.5) * 14, f.y - 16, (Math.random() - 0.5) * 40, -55, '#fb923c', 2.8, 0.35, 'ember');
-        }
-      } else if (f.archetypeId === 'frost_mage') {
-        if (Math.random() < dt * 5) {
-          this.spawnParticle(f.x + (Math.random() - 0.5) * 14, f.y - 16, (Math.random() - 0.5) * 50, 20, '#bae6fd', 2.6, 0.35, 'shard');
-        }
-      } else if (this.goreEnabled && Math.random() < dt * 4.5) {
+      if (this.goreEnabled && Math.random() < dt * 4.5) {
         this.spawnParticle(
           f.x + (Math.random() - 0.5) * 14,
           f.y - 12,
@@ -3612,7 +3598,7 @@ export class SandboxEngine {
         def.rangedBasicKind === 'rifle_round' || def.rangedBasicKind === 'spirit_slash' || !!stepDef.piercing,
         {
           gravity: lobbed ? 580 : def.rangedBasicKind === 'arrow' || def.rangedBasicKind === 'pebble' ? 140 : 0,
-          applySlow: f.archetypeId === 'frost_mage',
+          applySlow: false,
           applyPoison: false,
           status: stepDef.status,
           statusDuration: stepDef.statusDuration,

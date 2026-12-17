@@ -17,15 +17,9 @@ import {
   X,
 } from 'lucide-react';
 import {
-  ANIME_INSPIRED_LIST,
   ARCHETYPES,
   ARCHETYPE_LIST,
-  NEW_BLOOD_LIST,
-  MONSTER_LIST,
-  NIGHTMARE_LIST,
-  ELDRITCH_LIST,
   getFighterReferenceLabel,
-  matchesFighterSearch,
 } from '../game/archetypes';
 import {
   getArchetypeCost,
@@ -35,8 +29,10 @@ import {
   MissionProgressMap,
   MISSIONS,
 } from '../game/missions';
-import { ArchetypeId, FighterCategory, TEAM_META } from '../game/types';
+import { ArchetypeId, TEAM_META } from '../game/types';
 import { FighterPortrait } from './FighterPortrait';
+import { RarityBadge } from './RarityBadge';
+import { filterRoster, ROSTER_GROUPS, rosterCounts, type RosterGroupId } from '../game/rosterGroups';
 
 interface Props {
   onClose: () => void;
@@ -45,14 +41,7 @@ interface Props {
 }
 
 type DiffFilter = 'all' | MissionDifficulty;
-type RosterFilter =
-  | 'all'
-  | 'anime_inspired'
-  | 'new_blood'
-  | 'eldritch'
-  | 'nightmare'
-  | 'monsters'
-  | FighterCategory;
+type RosterFilter = RosterGroupId;
 
 const DIFF_FILTERS: { id: DiffFilter; label: string }[] = [
   { id: 'all', label: `All (${MISSIONS.length})` },
@@ -62,18 +51,8 @@ const DIFF_FILTERS: { id: DiffFilter; label: string }[] = [
   { id: 'Warlord', label: 'Warlord' },
 ];
 
-const ROSTER_FILTERS: { id: RosterFilter; label: string }[] = [
-  { id: 'all', label: `All (${ARCHETYPE_LIST.length})` },
-  { id: 'anime_inspired', label: `Anime-Style Originals (${ANIME_INSPIRED_LIST.length})` },
-  { id: 'new_blood', label: `New Blood (${NEW_BLOOD_LIST.length})` },
-  { id: 'eldritch', label: `Eldritch & Horror (${ELDRITCH_LIST.length})` },
-  { id: 'nightmare', label: `Nightmare (${NIGHTMARE_LIST.length})` },
-  { id: 'monsters', label: `Monsters (${MONSTER_LIST.length})` },
-  { id: 'melee', label: 'Melee' },
-  { id: 'ranged', label: 'Ranged' },
-  { id: 'magic', label: 'Magic' },
-  { id: 'heavy', label: 'Heavy' },
-];
+const ROSTER_COUNTS = rosterCounts();
+const ROSTER_FILTERS: { id: RosterFilter; label: string }[] = ROSTER_GROUPS.map((g) => ({ id: g.id, label: `${g.label} (${ROSTER_COUNTS[g.id]})` }));
 
 function diffAccent(diff: MissionDifficulty): string {
   switch (diff) {
@@ -133,27 +112,7 @@ export const MissionsModal: React.FC<Props> = ({
   const remainingGold = selectedMission ? Math.max(0, selectedMission.budget - spentGold) : 0;
 
   const filteredRoster = useMemo(() => {
-    let base = ARCHETYPE_LIST;
-    if (rosterFilter === 'anime_inspired') base = ANIME_INSPIRED_LIST;
-    else if (rosterFilter === 'new_blood') base = NEW_BLOOD_LIST;
-    else if (rosterFilter === 'eldritch') base = ELDRITCH_LIST;
-    else if (rosterFilter === 'nightmare') base = NIGHTMARE_LIST;
-    else if (rosterFilter === 'monsters') base = MONSTER_LIST;
-    else if (rosterFilter !== 'all') {
-      base = ARCHETYPE_LIST.filter(
-        (a) =>
-          !a.isMonster &&
-          !a.isNightmare &&
-          !a.isNewBlood &&
-          !a.isEldritch &&
-          !a.isAnimeInspired &&
-          a.category === rosterFilter
-      );
-    }
-    const q = searchQuery.trim();
-    if (q) {
-      base = base.filter((a) => matchesFighterSearch(a, q));
-    }
+    const base = filterRoster(rosterFilter, searchQuery);
     return [...base].sort((a, b) => getArchetypeCost(a.id) - getArchetypeCost(b.id));
   }, [rosterFilter, searchQuery]);
 
@@ -612,8 +571,9 @@ export const MissionsModal: React.FC<Props> = ({
                             </span>
                           )}
                         </div>
-                        <div className="text-[10px] text-stone-400 truncate">
-                          {def.role}
+                        <div className="flex items-center gap-1 text-[10px] text-stone-400 truncate">
+                          <RarityBadge def={def} />
+                          <span className="truncate">{def.role}</span>
                         </div>
                         <div className="text-[10px] font-mono-num text-stone-300 mt-0.5">
                           {def.maxHp} HP · {def.basicCombo.length} Hit · {def.specials.length} Arts

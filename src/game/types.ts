@@ -94,41 +94,6 @@ export type MonsterBodyStyle =
   | 'nm_maw_horror';
 
 export type ArchetypeId =
-  | 'ronin'
-  | 'valkyrie'
-  | 'titan'
-  | 'sniper'
-  | 'monk'
-  | 'reaper'
-  | 'barbarian'
-  | 'paladin'
-  | 'executioner'
-  | 'warden'
-  | 'pyromancer'
-  | 'frost_mage'
-  | 'druid'
-  | 'engineer'
-  | 'shaman'
-  | 'vampire'
-  | 'werewolf'
-  | 'gargoyle'
-  | 'minotaur'
-  | 'magma_elemental'
-  | 'hydra'
-  | 'void_behemoth'
-  | 'lich_dragon'
-  | 'kraken_spawn'
-  | 'abyss_demon'
-  | 'nm_weeping_bride'
-  | 'nm_flesh_weaver'
-  | 'nm_clockwork_fiend'
-  | 'nm_hungry_maw'
-  | 'umbra'
-  | 'harrow'
-  | 'rime'
-  | 'zephyra'
-  | 'seren'
-  | 'vharos'
   // Eldritch & Horror
   | 'azathoth'
   | 'nyarlathotep'
@@ -162,7 +127,52 @@ export type ArchetypeId =
   | 'shiori_kagenui'
   | 'ilya_marsh'
   | 'pip_sprocket'
-  | 'yuna_hollowell';
+  | 'yuna_hollowell'
+  // The Ascended
+  | 'vael_oruun'
+  | 'ren_aldarae'
+  | 'ashra_veil'
+  | 'nyx_calloran'
+  | 'caspian_rook'
+  | 'doran_kesh'
+  | 'kestrel_morrow'
+  | 'zahra_kade'
+  | 'talin_frost'
+  | 'mireya_quell'
+  // Monsters
+  | 'gloop_slime'
+  | 'ember_mite'
+  | 'thornback_rat'
+  | 'duskwing_bat'
+  | 'spore_puff'
+  | 'scrap_goblin'
+  | 'mire_toad'
+  | 'ashfang_wolf'
+  | 'shardshell_crab'
+  | 'hexcap_goblin'
+  | 'lantern_wisp'
+  | 'silkfang_spider'
+  | 'moonhide_ravager'
+  | 'mazehorn_brute'
+  | 'cinder_golem'
+  | 'mossback_golem'
+  | 'lidless_watcher'
+  | 'spirestone_gargoyle'
+  | 'hollow_stalker'
+  | 'grave_wraith'
+  | 'fen_hydra'
+  | 'trench_kraken'
+  | 'sinew_crawler'
+  | 'bile_maw'
+  | 'rimebone_wyrm'
+  | 'basalt_juggernaut'
+  | 'thunderhoof_behemoth'
+  | 'ashwing_drake'
+  | 'hellmaw_fiend'
+  | 'ironroot_titan'
+  | 'ninefold_hydra'
+  | 'starfall_titan'
+  | 'sunken_leviathan';
 
 export type WeaponType =
   | 'axe'
@@ -733,7 +743,9 @@ export type SpecialVisualStyle =
   | 'spirit_fox_guide'
   | 'spirit_arrow_rain'
   | 'spirit_step_shot'
-  | 'ult_spirit_thousand_foxes';
+  | 'ult_spirit_thousand_foxes'
+  // Roster v2 choreographies (extra specials, the Ascended, monsters)
+  | `x_${string}`;
 
 export interface ComboStepDef {
   name: string;
@@ -833,7 +845,18 @@ export type ImpactFx =
   | 'moth_dust'
   | 'reed_whip'
   | 'mud_thud'
-  | 'tendril_lash';
+  | 'tendril_lash'
+  // The Ascended
+  | 'dawn_flare'
+  | 'storm_arc'
+  | 'ember_crown'
+  | 'bedrock_crack'
+  | 'eclipse_cut'
+  | 'rime_glint'
+  | 'bloom_burst'
+  | 'tick_flash'
+  | 'boom_ring'
+  | 'world_crack';
 
 export type FinaleFx =
   | 'crescent_bloom'
@@ -929,6 +952,12 @@ export interface ArchetypeDef {
   isEldritch?: boolean;
   /** Anime-Inspired Originals roster group. */
   isAnimeInspired?: boolean;
+  /** The Ascended: transforming energy powerhouses. */
+  isAscended?: boolean;
+  /** Bare arms and torso (brawlers, transformed powerhouses). */
+  bareTorso?: boolean;
+  /** Walk/idle style for the physics rig (defaults by body and category). */
+  locomotion?: 'quadruped' | 'hover' | 'shinobi' | 'martial' | 'heavy' | 'marksman' | 'feral' | 'twitch_stalk' | 'crawler' | 'standard';
   /** Credible direct inspiration label when mapped in the project; undefined for pure originals. */
   inspiredBy?: string;
   /** Passive: rises once from a lethal blow with part of its health. */
@@ -976,6 +1005,12 @@ export interface ArchetypeDef {
   finisher: FinisherDef;
   /** Combo identity: per-hit impact effect and closing-hit flourish (see comboKits.ts). */
   comboKit?: ComboKit;
+  /** Extra combo strings: the AI picks a chain per string by range and situation (basicCombo is chain 0). */
+  comboChains?: ComboStepDef[][];
+  /** Monsters: share of a fighter slot this body takes against the live-fighter cap (swarms are cheap). */
+  capWeight?: number;
+  /** Monsters: swarm critters skip capes, trails and heavy rendering. */
+  swarm?: boolean;
   /** Procedural costume pieces drawn by the character renderer. */
   accessories: AccessoryStyle[];
   trimPattern: TrimPattern;
@@ -1327,6 +1362,14 @@ export interface Fighter {
   finisherCooldown: number;
   dragDir: 1 | -1;
   comboExtendBudget: number;
+  /** Which of the fighter's combo chains the current string is using. */
+  comboChain?: number;
+  /** Teleport-rush hop counter (alternates sides). */
+  rushHop?: number;
+  /** What a 'charge' action is doing: meditating (self-recovery) or holding a charged strike. */
+  chargeMode?: 'meditate' | 'attack' | 'aura';
+  /** Behaviour-library bookkeeping: last behaviour id and when it ran. */
+  lastBehavior?: string;
 }
 
 export interface SpeechBubble {
@@ -1536,8 +1579,15 @@ export interface HazardZone {
     | 'reed_snare'
     | 'assimilant_bloom'
     | 'shock_wave'
-    | 'bile_geyser';
+    | 'bile_geyser'
+    // The Ascended
+    | 'clash_beam';
   triggered: boolean;
+  /** Clash beams: push power, the beam it is locked with, and how long the struggle has run. */
+  power?: number;
+  clashWithId?: number;
+  clashT?: number;
+  clashPos?: number;
   endX?: number;
   endY?: number;
   status?: StatusEffectType;

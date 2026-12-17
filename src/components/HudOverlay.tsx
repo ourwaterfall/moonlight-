@@ -1,4 +1,7 @@
 import React, { useMemo, useState } from 'react';
+import { filterRoster, groupOf, ROSTER_GROUPS, rosterCounts, type RosterGroupId } from '../game/rosterGroups';
+import { getRarity, RARITY_META } from '../game/rarity';
+import { RarityBadge } from './RarityBadge';
 import {
   BookOpen,
   ChevronDown,
@@ -33,15 +36,9 @@ import {
 } from 'lucide-react';
 import { getUnitCost } from '../game/bossBattles';
 import {
-  ANIME_INSPIRED_LIST,
   ARCHETYPES,
   ARCHETYPE_LIST,
-  NEW_BLOOD_LIST,
-  MONSTER_LIST,
-  NIGHTMARE_LIST,
-  ELDRITCH_LIST,
   getFighterReferenceLabel,
-  matchesFighterSearch,
 } from '../game/archetypes';
 import {
   ArchetypeId,
@@ -145,27 +142,9 @@ const MenuButton: React.FC<{
 );
 const SPEED_OPTIONS = [0.25, 0.5, 1, 2];
 
-type CategoryFilter =
-  | 'all'
-  | 'anime_inspired'
-  | 'new_blood'
-  | 'eldritch'
-  | 'nightmare'
-  | 'monsters'
-  | FighterCategory;
+type CategoryFilter = RosterGroupId;
 
-const CATEGORY_TABS: { id: CategoryFilter; label: string; groupTitle: string }[] = [
-  { id: 'all', label: 'All', groupTitle: 'All Entities' },
-  { id: 'anime_inspired', label: 'Anime-Style Originals', groupTitle: 'Anime-Style Originals' },
-  { id: 'new_blood', label: 'New Blood', groupTitle: 'New Blood Legends' },
-  { id: 'eldritch', label: 'Eldritch', groupTitle: 'Eldritch & Horror' },
-  { id: 'nightmare', label: 'Nightmare', groupTitle: 'Nightmare Horror Entities' },
-  { id: 'monsters', label: 'Monsters', groupTitle: 'Apex Monsters & Beasts' },
-  { id: 'melee', label: 'Melee', groupTitle: 'Melee Duelists' },
-  { id: 'ranged', label: 'Ranged', groupTitle: 'Ranged & Tinkers' },
-  { id: 'magic', label: 'Magic', groupTitle: 'Mages & Mystics' },
-  { id: 'heavy', label: 'Heavy', groupTitle: 'Heavy Juggernauts' },
-];
+const CATEGORY_TABS = ROSTER_GROUPS;
 
 function formatInjuryLabel(hp: number, maxHp: number): string | null {
   const ratio = hp / Math.max(1, maxHp);
@@ -218,48 +197,11 @@ function formatActionLabel(action: FighterActionState): string {
 }
 
 function getCategoryCounts(): Record<CategoryFilter, number> {
-  const counts: Record<CategoryFilter, number> = {
-    all: ARCHETYPE_LIST.length,
-    anime_inspired: ANIME_INSPIRED_LIST.length,
-    new_blood: NEW_BLOOD_LIST.length,
-    eldritch: ELDRITCH_LIST.length,
-    nightmare: NIGHTMARE_LIST.length,
-    monsters: MONSTER_LIST.length,
-    basic: 0,
-    melee: 0,
-    ranged: 0,
-    magic: 0,
-    heavy: 0,
-  };
-  for (const a of ARCHETYPE_LIST) {
-    if (!a.isMonster && !a.isNightmare && !a.isNewBlood && !a.isEldritch && !a.isAnimeInspired) {
-      counts[a.category] += 1;
-    }
-  }
-  return counts;
+  return rosterCounts();
 }
 
 function filterArchetypes(categoryFilter: CategoryFilter, queryText: string) {
-  let base = ARCHETYPE_LIST;
-  if (categoryFilter === 'anime_inspired') base = ANIME_INSPIRED_LIST;
-  else if (categoryFilter === 'new_blood') base = NEW_BLOOD_LIST;
-  else if (categoryFilter === 'eldritch') base = ELDRITCH_LIST;
-  else if (categoryFilter === 'nightmare') base = NIGHTMARE_LIST;
-  else if (categoryFilter === 'monsters') base = MONSTER_LIST;
-  else if (categoryFilter !== 'all') {
-    base = ARCHETYPE_LIST.filter(
-      (a) =>
-        !a.isMonster &&
-        !a.isNightmare &&
-        !a.isNewBlood &&
-        !a.isEldritch &&
-        !a.isAnimeInspired &&
-        a.category === categoryFilter
-    );
-  }
-  const q = queryText.trim();
-  if (!q) return base;
-  return base.filter((a) => matchesFighterSearch(a, q));
+  return filterRoster(categoryFilter, queryText);
 }
 
 export const HudOverlay: React.FC<Props> = ({
@@ -1107,41 +1049,12 @@ export const HudOverlay: React.FC<Props> = ({
             {CATEGORY_TABS.filter(
               (tab) => tab.id !== 'all' && (categoryFilter === 'all' || categoryFilter === tab.id)
             ).map((cat) => {
-              const items =
-                cat.id === 'anime_inspired'
-                  ? filteredArchetypes.filter((a) => !!a.isAnimeInspired)
-                  : cat.id === 'new_blood'
-                    ? filteredArchetypes.filter((a) => !!a.isNewBlood)
-                    : cat.id === 'eldritch'
-                      ? filteredArchetypes.filter((a) => !!a.isEldritch)
-                      : cat.id === 'nightmare'
-                        ? filteredArchetypes.filter((a) => !!a.isNightmare)
-                        : cat.id === 'monsters'
-                          ? filteredArchetypes.filter((a) => !!a.isMonster && !a.isNightmare && !a.isEldritch)
-                          : filteredArchetypes.filter(
-                              (a) =>
-                                !a.isMonster &&
-                                !a.isNightmare &&
-                                !a.isNewBlood &&
-                                !a.isEldritch &&
-                                !a.isAnimeInspired &&
-                                a.category === cat.id
-                            );
+              const items = filteredArchetypes.filter((a) => groupOf(a) === cat.id);
               if (items.length === 0) return null;
               return (
                 <section key={cat.id} className="flex flex-col gap-1.5">
                   <div className="flex items-center justify-between border-b border-white/8 pb-1">
-                    <h3
-                      className={`font-display text-xs font-bold tracking-wider uppercase ${
-                        cat.id === 'nightmare'
-                          ? 'text-rose-400'
-                          : cat.id === 'eldritch'
-                            ? 'text-fuchsia-400'
-                            : cat.id === 'anime_inspired'
-                              ? 'text-cyan-300'
-                              : 'text-amber-400'
-                      }`}
-                    >
+                    <h3 className={`font-display text-xs font-bold tracking-wider uppercase ${cat.tone}`}>
                       {cat.groupTitle}
                     </h3>
                     <span className="font-mono-num text-[11px] text-stone-500">
@@ -1174,8 +1087,9 @@ export const HudOverlay: React.FC<Props> = ({
                           />
                           <div className="min-w-0 flex-1">
                             <div className="text-xs font-bold leading-tight line-clamp-2 break-words">{arch.shortName ?? arch.name}</div>
-                            <div className="text-[10px] text-stone-400 font-mono-num truncate">
-                              {arch.maxHp}HP · {arch.specials.length}Sp
+                            <div className="flex items-center gap-1 text-[10px] text-stone-400 font-mono-num truncate">
+                              <RarityBadge def={arch} />
+                              <span>{arch.maxHp}HP · {arch.specials.length}Sp</span>
                             </div>
                             <div
                               className={`text-[9px] truncate ${
@@ -1265,7 +1179,8 @@ export const BottomSpawnerDock: React.FC<BottomSpawnerDockProps> = React.memo(({
         {activeArchetypeDef && (
           <FighterPortrait archetypeId={activeArchetypeDef.id} size={28} className="rounded-full border border-white/15" />
         )}
-        <span className="text-xs font-bold truncate max-w-[34vw] sm:max-w-[220px]">{activeArchetypeDef?.shortName ?? activeArchetypeDef?.name}</span>
+        <span className="text-xs font-bold truncate max-w-[30vw] sm:max-w-[220px]">{activeArchetypeDef?.shortName ?? activeArchetypeDef?.name}</span>
+        {activeArchetypeDef && <RarityBadge def={activeArchetypeDef} />}
         {dockCollapsed ? <ChevronUp size={15} className="shrink-0 text-amber-300" /> : <ChevronDown size={15} className="shrink-0 text-amber-300" />}
       </button>
 
@@ -1382,7 +1297,7 @@ export const BottomSpawnerDock: React.FC<BottomSpawnerDockProps> = React.memo(({
                   if (toolMode !== 'spawn') onSelectTool('spawn');
                 }}
                 aria-label={`Select ${arch.name}, ${arch.title}`}
-                title={`${arch.name} — ${arch.title} · ${arch.maxHp} HP${inBossMode ? ` · ${cost}g` : ''}`}
+                title={`${arch.name} — ${arch.title} · ${RARITY_META[getRarity(arch)].label} · ${arch.maxHp} HP${inBossMode ? ` · ${cost}g` : ''}`}
                 className={`snap-start shrink-0 w-[84px] flex flex-col items-center gap-0.5 p-1 rounded-lg border text-center transition-colors cursor-pointer ${
                   active
                     ? 'bg-[#1f2738] border-amber-400 text-stone-100'
@@ -1393,6 +1308,7 @@ export const BottomSpawnerDock: React.FC<BottomSpawnerDockProps> = React.memo(({
               >
                 <FighterPortrait archetypeId={arch.id} size={44} className="rounded-md border border-white/15" />
                 <span className="w-full text-[10.5px] font-bold leading-[1.15] line-clamp-2 min-h-[2.3em] break-words">{arch.shortName ?? arch.name}</span>
+                <RarityBadge def={arch} />
                 {inBossMode && (
                   <span className={`text-[9px] font-mono-num font-bold ${canAfford ? 'text-amber-300' : 'text-red-400'}`}>{cost}g</span>
                 )}

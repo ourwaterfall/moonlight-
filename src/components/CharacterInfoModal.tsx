@@ -1,4 +1,6 @@
 import { maxCanvasDpr } from '../game/quality';
+import { filterRoster, groupLabel, groupOf, ROSTER_GROUPS, type RosterGroupId } from '../game/rosterGroups';
+import { RarityBadge } from './RarityBadge';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Play, Search, Shield, Sparkles, Swords, X, Zap } from 'lucide-react';
 import {
@@ -6,12 +8,9 @@ import {
   ARCHETYPES,
   ARCHETYPE_LIST,
   MONSTER_LIST,
-  NEW_BLOOD_LIST,
-  NIGHTMARE_LIST,
   ELDRITCH_LIST,
-  WARRIOR_LIST,
+  ASCENDED_LIST,
   getFighterReferenceLabel,
-  matchesFighterSearch,
 } from '../game/archetypes';
 import { getFighterAiProfile } from '../game/aiProfiles';
 import { renderFullCharacter } from '../game/characterRenderer';
@@ -198,38 +197,10 @@ export const CharacterInfoModal: React.FC<Props> = ({
   const [viewMode, setViewMode] = useState<'codex' | 'effects'>('codex');
   const [animMode, setAnimMode] = useState<PreviewAnimMode>('combo');
   const [specialIdx, setSpecialIdx] = useState(0);
-  const [tab, setTab] = useState<'all' | 'anime_inspired' | 'new_blood' | 'eldritch' | 'nightmare' | 'warriors' | 'monsters'>(
-    ARCHETYPES[initialArchetypeId]?.isAnimeInspired
-      ? 'anime_inspired'
-      : ARCHETYPES[initialArchetypeId]?.isNewBlood
-        ? 'new_blood'
-        : ARCHETYPES[initialArchetypeId]?.isEldritch
-          ? 'eldritch'
-          : ARCHETYPES[initialArchetypeId]?.isNightmare
-            ? 'nightmare'
-            : 'all'
-  );
+  const [tab, setTab] = useState<RosterGroupId>(() => groupOf(ARCHETYPES[initialArchetypeId] ?? ARCHETYPE_LIST[0]));
   const [query, setQuery] = useState('');
 
-  const list = useMemo(() => {
-    const base =
-      tab === 'anime_inspired'
-        ? ANIME_INSPIRED_LIST
-        : tab === 'new_blood'
-          ? NEW_BLOOD_LIST
-          : tab === 'eldritch'
-            ? ELDRITCH_LIST
-            : tab === 'nightmare'
-              ? NIGHTMARE_LIST
-              : tab === 'monsters'
-                ? MONSTER_LIST
-                : tab === 'warriors'
-                  ? WARRIOR_LIST
-                  : ARCHETYPE_LIST;
-    const q = query.trim();
-    if (!q) return base;
-    return base.filter((a) => matchesFighterSearch(a, q));
-  }, [tab, query]);
+  const list = useMemo(() => filterRoster(tab, query), [tab, query]);
 
   const def = ARCHETYPES[selectedId];
 
@@ -256,7 +227,7 @@ export const CharacterInfoModal: React.FC<Props> = ({
               FIGHTER &amp; MONSTER CODEX
             </h2>
             <span className="font-mono-num text-xs text-stone-400 hidden sm:inline">
-              {ANIME_INSPIRED_LIST.length} Anime · {NEW_BLOOD_LIST.length} New · {ELDRITCH_LIST.length} Eld · {WARRIOR_LIST.length} War · {MONSTER_LIST.length} Mon · {NIGHTMARE_LIST.length} NM
+              {ANIME_INSPIRED_LIST.length} Anime · {ASCENDED_LIST.length} Ascended · {ELDRITCH_LIST.length} Eldritch · {MONSTER_LIST.length} Monsters
             </span>
           </div>
 
@@ -361,77 +332,20 @@ export const CharacterInfoModal: React.FC<Props> = ({
                 </div>
 
                 <div className="flex items-center gap-1 bg-[#090b10] p-0.5 rounded border border-white/10 overflow-x-auto dock-scroll">
-                  <button
-                    type="button"
-                    onClick={() => setTab('all')}
-                    className={`px-2 py-1 text-[10px] font-semibold rounded-xs cursor-pointer whitespace-nowrap shrink-0 ${
-                      tab === 'all' ? 'bg-amber-500 text-stone-950' : 'text-stone-400 hover:text-white'
-                    }`}
-                  >
-                    All ({ARCHETYPE_LIST.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTab('anime_inspired')}
-                    className={`px-2 py-1 text-[10px] font-semibold rounded-xs cursor-pointer whitespace-nowrap shrink-0 ${
-                      tab === 'anime_inspired' ? 'bg-cyan-400 text-stone-950 font-bold' : 'text-stone-400 hover:text-white'
-                    }`}
-                    title="Anime-Style Originals"
-                  >
-                    Anime-Style ({ANIME_INSPIRED_LIST.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTab('new_blood')}
-                    className={`px-2 py-1 text-[10px] font-semibold rounded-xs cursor-pointer whitespace-nowrap shrink-0 ${
-                      tab === 'new_blood' ? 'bg-violet-500 text-white' : 'text-stone-400 hover:text-white'
-                    }`}
-                  >
-                    New ({NEW_BLOOD_LIST.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTab('eldritch')}
-                    className={`px-2 py-1 text-[10px] font-semibold rounded-xs cursor-pointer whitespace-nowrap shrink-0 ${
-                      tab === 'eldritch' ? 'bg-fuchsia-600 text-white' : 'text-stone-400 hover:text-white'
-                    }`}
-                    title="Eldritch & Horror"
-                  >
-                    Eldritch ({ELDRITCH_LIST.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTab('nightmare')}
-                    className={`px-2 py-1 text-[10px] font-semibold rounded-xs cursor-pointer whitespace-nowrap shrink-0 ${
-                      tab === 'nightmare'
-                        ? 'bg-rose-600 text-white'
-                        : 'text-stone-400 hover:text-white'
-                    }`}
-                  >
-                    NM ({NIGHTMARE_LIST.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTab('warriors')}
-                    className={`px-2 py-1 text-[10px] font-semibold rounded-xs cursor-pointer whitespace-nowrap shrink-0 ${
-                      tab === 'warriors'
-                        ? 'bg-amber-500 text-stone-950'
-                        : 'text-stone-400 hover:text-white'
-                    }`}
-                  >
-                    War ({WARRIOR_LIST.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTab('monsters')}
-                    className={`px-2 py-1 text-[10px] font-semibold rounded-xs cursor-pointer whitespace-nowrap shrink-0 ${
-                      tab === 'monsters'
-                        ? 'bg-emerald-500 text-stone-950'
-                        : 'text-stone-400 hover:text-white'
-                    }`}
-                  >
-                    Mon ({MONSTER_LIST.length})
-                  </button>
+                  {ROSTER_GROUPS.map((g) => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      data-testid={`codex-tab-${g.id}`}
+                      onClick={() => setTab(g.id)}
+                      className={`px-2 py-1 text-[10px] font-semibold rounded-xs cursor-pointer whitespace-nowrap shrink-0 ${
+                        tab === g.id ? 'bg-amber-500 text-stone-950 font-bold' : 'text-stone-400 hover:text-white'
+                      }`}
+                      title={g.groupTitle}
+                    >
+                      {g.label} ({g.list.length})
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -457,36 +371,10 @@ export const CharacterInfoModal: React.FC<Props> = ({
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-1">
                           <span className="text-xs font-bold truncate">{item.name}</span>
-                          <span
-                            className={`text-[10px] font-mono-num px-1 rounded-xs ${
-                              item.isAnimeInspired
-                                ? 'bg-cyan-500/20 text-cyan-300'
-                                : item.isNewBlood
-                                  ? 'bg-violet-500/20 text-violet-300'
-                                  : item.isEldritch
-                                    ? 'bg-fuchsia-500/20 text-fuchsia-300'
-                                    : item.isNightmare
-                                      ? 'bg-rose-500/20 text-rose-300'
-                                      : item.isMonster
-                                        ? 'bg-emerald-500/15 text-emerald-300'
-                                        : 'bg-white/8 text-stone-400'
-                            }`}
-                          >
-                            {item.isAnimeInspired
-                              ? 'ANIME'
-                              : item.isNewBlood
-                                ? 'NEW'
-                                : item.isEldritch
-                                  ? 'HORROR'
-                                  : item.isNightmare
-                                    ? 'NIGHTMARE'
-                                    : item.isMonster
-                                      ? 'MONSTER'
-                                      : item.tier.toUpperCase()}
-                          </span>
+                          <RarityBadge def={item} />
                         </div>
                         <div className="text-[10px] text-stone-400 font-mono-num truncate">
-                          {item.maxHp}HP · {item.basicCombo.length} Hit Combo · {item.specials.length} Arts
+                          {groupLabel(item)} · {item.maxHp}HP · {1 + (item.comboChains?.length ?? 0)} Chains · {item.specials.length} Arts
                         </div>
                         <div
                           className={`text-[9px] truncate ${
@@ -546,33 +434,9 @@ export const CharacterInfoModal: React.FC<Props> = ({
                         <h3 className="font-display text-3xl font-bold text-stone-100 leading-none">
                           {def.name}
                         </h3>
-                        <span
-                          className={`px-1.5 py-0.5 rounded-xs text-[10px] font-mono-num font-bold uppercase border ${
-                            def.isAnimeInspired
-                              ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/45'
-                              : def.isEldritch
-                                ? 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/45'
-                                : def.isNightmare
-                                  ? 'bg-rose-500/15 text-rose-300 border-rose-500/45'
-                                  : def.isNewBlood
-                                    ? 'bg-violet-500/15 text-violet-300 border-violet-500/40'
-                                    : def.isMonster
-                                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
-                                      : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
-                          }`}
-                        >
-                          {def.isAnimeInspired
-                            ? 'Anime-Style Originals'
-                            : def.isEldritch
-                              ? 'Eldritch & Horror'
-                              : def.isNightmare
-                                ? 'Nightmare Horror'
-                                : def.isNewBlood
-                                  ? 'New Blood Legend'
-                                  : def.isMonster
-                                    ? 'Monster'
-                                    : 'Warrior'}{' '}
-                          · {def.tier}
+                        <RarityBadge def={def} size="sm" />
+                        <span className="px-1.5 py-0.5 rounded-xs text-[10px] font-mono-num font-bold uppercase border bg-white/5 text-stone-300 border-white/15">
+                          {ROSTER_GROUPS.find((g) => g.id === groupOf(def))?.groupTitle}
                         </span>
                       </div>
                       <p className="text-sm font-semibold text-amber-300/90 mt-1 flex items-center gap-2">
@@ -689,11 +553,14 @@ export const CharacterInfoModal: React.FC<Props> = ({
                 <div className="flex items-center gap-2 border-b border-white/10 pb-1.5">
                   <Zap size={15} className="text-amber-400" />
                   <h4 className="font-display text-base font-bold tracking-wide text-stone-100">
-                    BASIC ATTACK COMBO CHAIN ({def.basicCombo.length}-HIT)
+                    BASIC ATTACKS · {[def.basicCombo, ...(def.comboChains ?? [])].length} COMBO CHAINS · {[def.basicCombo, ...(def.comboChains ?? [])].flat().length} MOVES
                   </h4>
                 </div>
+                {[def.basicCombo, ...(def.comboChains ?? [])].map((chain, chainIdx) => (
+                <div key={`chain-${chainIdx}`} className="flex flex-col gap-1">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-stone-400">Chain {chainIdx + 1} · {chain.length}-hit</div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-                  {def.basicCombo.map((step, idx) => {
+                  {chain.map((step, idx) => {
                     const estDmg = Math.max(2, Math.round(def.basicDamage * step.damageMult));
                     const st = step.status ? STATUS_META[step.status] : null;
                     return (
@@ -727,6 +594,8 @@ export const CharacterInfoModal: React.FC<Props> = ({
                     );
                   })}
                 </div>
+                </div>
+                ))}
               </div>
 
               {/* Special Attacks & Abilities */}

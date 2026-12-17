@@ -1,20 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Home, Play, Search, Shuffle, Swords, Trash2, X } from 'lucide-react';
 import {
-  ANIME_INSPIRED_LIST,
   ARCHETYPES,
   ARCHETYPE_LIST,
-  ELDRITCH_LIST,
-  MONSTER_LIST,
-  NEW_BLOOD_LIST,
-  NIGHTMARE_LIST,
   getFighterReferenceLabel,
-  matchesFighterSearch,
 } from '../game/archetypes';
 import { getFighterAiProfile } from '../game/aiProfiles';
 import { MAX_TDM_TEAM_SIZE } from '../game/teamDeathmatch';
-import { ArchetypeId, FighterCategory, TEAM_META } from '../game/types';
+import { ArchetypeId, TEAM_META } from '../game/types';
 import { FighterPortrait } from './FighterPortrait';
+import { RarityBadge } from './RarityBadge';
+import { filterRoster, ROSTER_GROUPS, rosterCounts, type RosterGroupId } from '../game/rosterGroups';
 
 interface Props {
   initialPlayerRoster?: ArchetypeId[];
@@ -24,27 +20,10 @@ interface Props {
   onStartTeamDeathmatch: (playerRoster: ArchetypeId[], enemyRoster: ArchetypeId[]) => void;
 }
 
-type RosterFilter =
-  | 'all'
-  | 'anime_inspired'
-  | 'new_blood'
-  | 'eldritch'
-  | 'nightmare'
-  | 'monsters'
-  | FighterCategory;
+type RosterFilter = RosterGroupId;
 
-const ROSTER_FILTERS: { id: RosterFilter; label: string }[] = [
-  { id: 'all', label: `All (${ARCHETYPE_LIST.length})` },
-  { id: 'anime_inspired', label: `Anime-Style (${ANIME_INSPIRED_LIST.length})` },
-  { id: 'new_blood', label: `New Blood (${NEW_BLOOD_LIST.length})` },
-  { id: 'eldritch', label: `Eldritch (${ELDRITCH_LIST.length})` },
-  { id: 'nightmare', label: `Nightmare (${NIGHTMARE_LIST.length})` },
-  { id: 'monsters', label: `Monsters (${MONSTER_LIST.length})` },
-  { id: 'melee', label: 'Melee' },
-  { id: 'ranged', label: 'Ranged' },
-  { id: 'magic', label: 'Magic' },
-  { id: 'heavy', label: 'Heavy' },
-];
+const ROSTER_COUNTS = rosterCounts();
+const ROSTER_FILTERS: { id: RosterFilter; label: string }[] = ROSTER_GROUPS.map((g) => ({ id: g.id, label: `${g.label} (${ROSTER_COUNTS[g.id]})` }));
 
 function pickRandomTeam(count = MAX_TDM_TEAM_SIZE, exclude: ArchetypeId[] = []): ArchetypeId[] {
   const pool = ARCHETYPE_LIST.filter((a) => !exclude.includes(a.id));
@@ -67,33 +46,19 @@ export const TeamDeathmatchModal: React.FC<Props> = ({
   const [playerTeam, setPlayerTeam] = useState<ArchetypeId[]>(() =>
     initialPlayerRoster && initialPlayerRoster.length > 0
       ? initialPlayerRoster.slice(0, MAX_TDM_TEAM_SIZE)
-      : ['aurel_vane', 'ronin', 'paladin']
+      : ['aurel_vane', 'ren_aldarae', 'vessa_thorne']
   );
   const [enemyTeam, setEnemyTeam] = useState<ArchetypeId[]>(() =>
     initialEnemyRoster && initialEnemyRoster.length > 0
       ? initialEnemyRoster.slice(0, MAX_TDM_TEAM_SIZE)
-      : ['veyran_korr', 'umbra', 'titan']
+      : ['veyran_korr', 'nyx_calloran', 'doran_kesh']
   );
   const [activeDraftSide, setActiveDraftSide] = useState<'crimson' | 'azure'>('crimson');
   const [rosterFilter, setRosterFilter] = useState<RosterFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
   const filteredRoster = useMemo(() => {
-    let base = ARCHETYPE_LIST;
-    if (rosterFilter === 'anime_inspired') base = ANIME_INSPIRED_LIST;
-    else if (rosterFilter === 'new_blood') base = NEW_BLOOD_LIST;
-    else if (rosterFilter === 'eldritch') base = ELDRITCH_LIST;
-    else if (rosterFilter === 'nightmare') base = NIGHTMARE_LIST;
-    else if (rosterFilter === 'monsters') {
-      base = ARCHETYPE_LIST.filter((a) => a.isMonster && !a.isNightmare && !a.isEldritch);
-    } else if (rosterFilter !== 'all') {
-      base = ARCHETYPE_LIST.filter(
-        (a) => !a.isMonster && !a.isNightmare && !a.isNewBlood && !a.isEldritch && !a.isAnimeInspired && a.category === rosterFilter
-      );
-    }
-    const q = searchQuery.trim();
-    if (!q) return base;
-    return base.filter((a) => matchesFighterSearch(a, q));
+    return filterRoster(rosterFilter, searchQuery);
   }, [rosterFilter, searchQuery]);
 
   const handleAddFighter = (id: ArchetypeId) => {
@@ -508,8 +473,9 @@ export const TeamDeathmatchModal: React.FC<Props> = ({
                           </span>
                         )}
                       </div>
-                      <div className="text-[10px] font-mono-num text-stone-400 truncate mt-0.5">
-                        {arch.maxHp}HP · {arch.basicDamage}ATK · IQ {Math.round(ai.intelligence * 100)}
+                      <div className="flex items-center gap-1 text-[10px] font-mono-num text-stone-400 truncate mt-0.5">
+                        <RarityBadge def={arch} />
+                        <span>{arch.maxHp}HP · {arch.basicDamage}ATK · IQ {Math.round(ai.intelligence * 100)}</span>
                       </div>
                       <div className={`text-[9px] truncate mt-0.5 ${arch.inspiredBy ? 'text-amber-300/85' : 'text-stone-500'}`}>
                         {getFighterReferenceLabel(arch)}

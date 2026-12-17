@@ -1,5 +1,8 @@
 import { HazardZone, Particle, Projectile, SlashEffect, SpecialAttackDef, SpecialVisualStyle, StatusEffectType } from './types';
 import { ANIME_ORIGINALS_CHOREOGRAPHY } from './specialChoreographyAnimeOriginals';
+import { ASCENDED_MOVES } from './archetypesAscended';
+import { MONSTER_MOVES } from './archetypesMonsters';
+import { EXTRA_MOVES } from './rosterExtras';
 
 /**
  * Beat choreography for specials and ultimates.
@@ -41,7 +44,10 @@ export type BeatKind =
   | 'detonate' // burst every marked foe for bonus damage
   | 'channel' // sustained effect during the active phase (breath, whirl, sweeping beam, gaze...)
   | 'reflect' // send projectiles back at their owners for `window` seconds
-  | 'gust'; // horizontal wind push in front of the caster
+  | 'gust' // horizontal wind push in front of the caster
+  | 'rush' // teleport-rush hop: blink to alternating sides of the target with a streak, strike on arrival
+  | 'clash_beam' // sustained energy beam that locks into a beam clash with an opposing clash beam
+  | 'aura_burst'; // power-up aura flare: radial shockwave, debris lift and a heavy screen shake
 
 export type BeatVfx =
   | 'ring'
@@ -1370,6 +1376,8 @@ ult_goetic_host: ult('valak_ult_goetic_host', 'dragon_fire', [
     ],
   },
   ...ANIME_ORIGINALS_CHOREOGRAPHY,
+  // Roster v2: the Ascended, monsters and the extra specials of the fighters who stayed
+  ...Object.fromEntries([...ASCENDED_MOVES, ...MONSTER_MOVES, ...EXTRA_MOVES].map((m) => [m.special.style, m.choreo])),
 };
 
 // Beats are authored for readability; the runner needs them in time order.

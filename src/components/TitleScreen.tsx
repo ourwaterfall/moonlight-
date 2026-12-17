@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { BookOpen, Flame, Play, Skull, Swords, Trophy } from 'lucide-react';
-import { ANIME_INSPIRED_LIST, ARCHETYPE_LIST, ELDRITCH_LIST, NEW_BLOOD_LIST } from '../game/archetypes';
+import { ANIME_INSPIRED_LIST, ARCHETYPE_LIST, ASCENDED_LIST, ELDRITCH_LIST, MONSTER_LIST } from '../game/archetypes';
+import { RarityBadge } from './RarityBadge';
 import { BOSS_BATTLES, loadBossProgress } from '../game/bossBattles';
 import { loadMissionProgress, MISSIONS } from '../game/missions';
 import { ArchetypeId, STATUS_EFFECT_LIST } from '../game/types';
@@ -34,9 +35,9 @@ export const TitleScreen: React.FC<Props> = ({
     [bossProgress]
   );
 
-  // Showcase the New Blood legends and the Eldritch & Horror arrivals, all with procedural portraits
+  // Showcase the Ascended and the strongest monsters, all with procedural portraits
   const featuredLegends = useMemo(() => {
-    return [...NEW_BLOOD_LIST.slice(0, 6), ...ELDRITCH_LIST.slice(0, 6)].slice(0, 12);
+    return [...ASCENDED_LIST.slice(0, 6), ...MONSTER_LIST.slice(-6)].slice(0, 12);
   }, []);
 
   return (
@@ -56,11 +57,13 @@ export const TitleScreen: React.FC<Props> = ({
           </span>
         </div>
         <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 text-stone-300">
-          <span>{ARCHETYPE_LIST.length} Fighters &amp; Beasts</span>
+          <span>{ARCHETYPE_LIST.length - MONSTER_LIST.length} Fighters</span>
+          <span className="text-stone-600">·</span>
+          <span className="text-lime-300 font-bold">{MONSTER_LIST.length} Monsters</span>
           <span className="text-stone-600">·</span>
           <span className="text-cyan-300 font-bold">{ANIME_INSPIRED_LIST.length} Anime-Style Originals</span>
           <span className="text-stone-600">·</span>
-          <span className="text-amber-300 font-bold">{NEW_BLOOD_LIST.length} New Blood</span>
+          <span className="text-yellow-300 font-bold">{ASCENDED_LIST.length} Ascended</span>
           <span className="text-stone-600">·</span>
           <span className="text-fuchsia-300 font-bold">{ELDRITCH_LIST.length} Eldritch &amp; Horror</span>
           <span className="text-stone-600">·</span>
@@ -182,7 +185,7 @@ export const TitleScreen: React.FC<Props> = ({
           <button
             type="button"
             data-testid="title-codex-btn"
-            onClick={() => onOpenCodex('umbra')}
+            onClick={() => onOpenCodex('ren_aldarae')}
             className="flex items-center gap-1.5 px-3.5 sm:px-4 py-2 sm:py-2.5 bg-[#141822] hover:bg-[#1d2332] text-stone-200 border border-white/15 font-semibold text-xs sm:text-sm rounded transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <BookOpen size={14} className="text-sky-400" />
@@ -195,14 +198,14 @@ export const TitleScreen: React.FC<Props> = ({
           <div className="flex flex-wrap items-center justify-between gap-1 text-xs mb-1.5 px-0.5">
             <span className="font-display text-xs sm:text-sm font-bold tracking-wider uppercase text-amber-400 flex items-center gap-1.5">
               <Swords size={13} />
-              New Blood &amp; Eldritch Horrors
+              The Ascended &amp; Mythic Monsters
             </span>
             <button
               type="button"
-              onClick={() => onOpenCodex('vharos')}
+              onClick={() => onOpenCodex('vael_oruun')}
               className="text-stone-300 hover:text-amber-300 text-[11px] font-semibold cursor-pointer"
             >
-              Inspect all {ARCHETYPE_LIST.length} fighters in Codex →
+              Inspect all {ARCHETYPE_LIST.length} fighters &amp; monsters in Codex →
             </button>
           </div>
 
@@ -226,8 +229,9 @@ export const TitleScreen: React.FC<Props> = ({
                   <div className="font-display text-xs font-bold text-stone-100 leading-tight truncate group-hover:text-amber-300 transition-colors">
                     {fighter.name}
                   </div>
-                  <div className="text-[10px] text-stone-400 truncate leading-tight">
-                    {fighter.title}
+                  <div className="flex items-center gap-1 text-[10px] text-stone-400 truncate leading-tight">
+                    <RarityBadge def={fighter} />
+                    <span className="truncate">{fighter.title}</span>
                   </div>
                 </div>
               </button>

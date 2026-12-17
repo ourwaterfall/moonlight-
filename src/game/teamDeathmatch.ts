@@ -9,8 +9,8 @@ export function createTeamDeathmatchState(
   playerRoster: ArchetypeId[],
   enemyRoster: ArchetypeId[]
 ): TeamDeathmatchHudState {
-  const defaultPlayer: ArchetypeId[] = ['aurel_vane', 'ronin', 'paladin'];
-  const defaultEnemy: ArchetypeId[] = ['veyran_korr', 'umbra', 'titan'];
+  const defaultPlayer: ArchetypeId[] = ['aurel_vane', 'ren_aldarae', 'vessa_thorne'];
+  const defaultEnemy: ArchetypeId[] = ['veyran_korr', 'nyx_calloran', 'doran_kesh'];
   const safePlayer = (playerRoster.length > 0 ? playerRoster : defaultPlayer).slice(
     0,
     MAX_TDM_TEAM_SIZE

@@ -108,7 +108,7 @@ export default function App() {
   const [phase, setPhase] = useState<GamePhase>('title');
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [selectedTeam, setSelectedTeam] = useState<TeamId>('crimson');
-  const [selectedArchetype, setSelectedArchetype] = useState<ArchetypeId>('ronin');
+  const [selectedArchetype, setSelectedArchetype] = useState<ArchetypeId>('ren_aldarae');
   const [toolMode, setToolMode] = useState<ToolMode>('spawn');
   const [muted, setMuted] = useState(false);
   const [codexArchetype, setCodexArchetype] = useState<ArchetypeId | null>(null);
@@ -607,7 +607,7 @@ export default function App() {
               onOpenMissions={() => setMissionsOpen(true)}
               onOpenBossBattles={() => setBossesOpen(true)}
               onOpenTeamDeathmatch={() => setTdmOpen(true)}
-              onOpenCodex={(id) => setCodexArchetype(id ?? 'umbra')}
+              onOpenCodex={(id) => setCodexArchetype(id ?? 'ren_aldarae')}
               onOpenCrashLog={() => setCrashLogOpen(true)}
             />
           )}

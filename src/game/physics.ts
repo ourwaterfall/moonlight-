@@ -331,38 +331,25 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
 
   type LocomotionStyle = 'quadruped' | 'hover' | 'shinobi' | 'martial' | 'heavy' | 'marksman' | 'feral' | 'twitch_stalk' | 'crawler' | 'standard';
   const getLocomotionStyle = (): LocomotionStyle => {
+    if (def.locomotion) return def.locomotion;
     if (def.monsterBody === 'nm_crawler') return 'crawler';
     if (def.monsterBody === 'quadruped' || def.monsterBody === 'arachnid') return 'quadruped';
     const id = fighter.archetypeId;
     if (
       def.monsterBody === 'winged_fiend' ||
       def.monsterBody === 'nm_wraith' ||
-      id === 'nm_weeping_bride' || id === 'azathoth' || id === 'valak'
+      id === 'azathoth' || id === 'valak'
     ) return 'hover';
     if (
-      id === 'nm_flesh_weaver' || id === 'assimilant' || id === 'grinmaw'
+      id === 'assimilant' || id === 'grinmaw'
     ) return 'twitch_stalk';
+    if (id === 'shiori_kagenui' || id === 'rillo_venn') return 'shinobi';
+    if (id === 'ilya_marsh' || id === 'aurel_vane' || id === 'calen_vey') return 'martial';
+    if (id === 'yuna_hollowell' || id === 'serakai') return 'marksman';
     if (
-      id === 'umbra' || id === 'zephyra'
-    ) return 'shinobi';
-    if (
-      id === 'monk' || id === 'rime' || id === 'harrow' ||
-      id === 'ronin' || id === 'valkyrie'
-    ) return 'martial';
-    if (
-      id === 'titan' || id === 'executioner' ||
-      id === 'warden' || id === 'paladin' ||
-      id === 'magma_elemental' || id === 'minotaur' ||
-      id === 'barbarian' || id === 'nm_clockwork_fiend' || id === 'nm_hungry_maw' ||
       id === 'cthulhu' || id === 'marsh_butcher' || id === 'hook_abbot'
     ) return 'heavy';
-    if (
-      id === 'sniper' ||
-      id === 'engineer'
-    ) return 'marksman';
-    if (
-      id === 'werewolf' || id === 'vampire'
-    ) return 'feral';
+    if (def.monsterBody === 'werewolf' || def.monsterBody === 'minotaur') return 'feral';
     return 'standard';
   };
   const loco = getLocomotionStyle();
