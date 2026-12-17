@@ -17,6 +17,17 @@ import {
 } from './physics';
 import { Fighter, SpeechBubble, SurfaceTextureKind, TEAM_META } from './types';
 import { drawCreature } from './creatureRenderer';
+import { isLowQuality } from './quality';
+
+/** Scene light comes from the upper left: highlights face it, core shadows face away. */
+const LIGHT_X = -0.45;
+const LIGHT_Y = -0.89;
+/** v3 proportions: fuller limbs and torso so fighters read as bodies rather than sticks. */
+const LEG_K = 1.24;
+const ARM_K = 1.22;
+const TORSO_K = 1.14;
+/** Back limbs sit in shadow, which separates them from the front pair. */
+const BACK_DEPTH = 0.86;
 
 function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '');
@@ -138,8 +149,28 @@ function drawContinuousLimbChain(
       ctx.fill();
     }
 
+    // Volume: a soft gradient across the limb, lit from the scene light, with a core shadow on the far side
+    if (!isLowQuality()) {
+      const lit = n1x * LIGHT_X + n1y * LIGHT_Y > 0 ? 1 : -1;
+      const r = Math.max(rA, rB) * 1.1;
+      const vg = ctx.createLinearGradient(mid1x + n1x * r * lit, mid1y + n1y * r * lit, mid1x - n1x * r * lit, mid1y - n1y * r * lit);
+      vg.addColorStop(0, 'rgba(255,255,255,0.26)');
+      vg.addColorStop(0.38, 'rgba(255,255,255,0)');
+      vg.addColorStop(0.62, 'rgba(0,0,0,0)');
+      vg.addColorStop(1, 'rgba(0,0,0,0.34)');
+      ctx.fillStyle = vg;
+      ctx.fillRect(Math.min(ax, bx, cx) - r * 2, Math.min(ay, by, cy) - r * 2, Math.abs(Math.max(ax, bx, cx) - Math.min(ax, bx, cx)) + r * 4, Math.abs(Math.max(ay, by, cy) - Math.min(ay, by, cy)) + r * 4);
+      // Ambient occlusion where the limb meets the body
+      const ao = ctx.createRadialGradient(ax, ay, 0, ax, ay, rA * 2.2);
+      ao.addColorStop(0, 'rgba(0,0,0,0.3)');
+      ao.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = ao;
+      ctx.beginPath();
+      ctx.arc(ax, ay, rA * 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
     // Hard-edged anime shadow band along underside contour
-    ctx.strokeStyle = shadeHex(lowerColor, 0.54, 0.72);
+    ctx.strokeStyle = shadeHex(lowerColor, 0.54, 0.5);
     ctx.lineWidth = Math.max(1.8, rB * 0.72);
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -564,7 +595,7 @@ export function renderFullCharacter(
       def.category === 'heavy';
     const hasPlateJoints = isArmoredPlate;
     const backLimbBase =
-      shadeHex(secondary, 0.88);
+      shadeHex(secondary, 0.88 * BACK_DEPTH);
     const backLegR = isNightmare ? 0.82 : false ? 0.86 : 0.9;
     const legUpperBack =
       backLimbBase;
@@ -578,9 +609,9 @@ export function renderFullCharacter(
       n[NODE_KNEE_L].y,
       n[NODE_FOOT_L].x,
       n[NODE_FOOT_L].y,
-      5.1 * s * backLegR,
-      3.8 * s * backLegR,
-      2.65 * s * backLegR,
+      5.1 * s * backLegR * LEG_K,
+      3.8 * s * backLegR * LEG_K,
+      2.65 * s * backLegR * LEG_K,
       legUpperBack,
       legLowerBack,
       shadeHex(primary, 1.05),
@@ -618,9 +649,9 @@ export function renderFullCharacter(
       n[NODE_ELBOW_L].y,
       n[NODE_HAND_L].x,
       n[NODE_HAND_L].y,
-      4.1 * s * backLegR,
-      3.1 * s * backLegR,
-      2.35 * s * backLegR,
+      4.1 * s * backLegR * ARM_K,
+      3.1 * s * backLegR * ARM_K,
+      2.35 * s * backLegR * ARM_K,
       backArmBase,
       backArmLow,
       backArmHi,
@@ -651,9 +682,9 @@ export function renderFullCharacter(
     const tLen = Math.hypot(tDx, tDy) || 1;
     const tNx = -tDy / tLen;
     const tNy = tDx / tLen;
-    const shoulderW = (isNightmare ? 9.2 : def.tier === 'basic' ? 8.3 : def.category === 'heavy' ? 11.8 : 9.8) * s;
-    const chestW = shoulderW * 0.9;
-    const waistW = (isNightmare ? 5.2 : def.tier === 'basic' ? 5.6 : def.category === 'heavy' ? 7.8 : 6.2) * s;
+    const shoulderW = (isNightmare ? 9.2 : def.tier === 'basic' ? 8.3 : def.category === 'heavy' ? 11.8 : 9.8) * s * TORSO_K;
+    const chestW = shoulderW * 0.92;
+    const waistW = (isNightmare ? 5.2 : def.tier === 'basic' ? 5.6 : def.category === 'heavy' ? 7.8 : 6.2) * s * TORSO_K;
     const midX = (neck.x + pelvis.x) * 0.5;
     const midY = (neck.y + pelvis.y) * 0.5;
     const upperMidX = neck.x + tDx * 0.34;
@@ -718,6 +749,22 @@ export function renderFullCharacter(
         ctx.stroke();
       }
 
+      // Torso volume: lit chest, shadowed flank, occlusion at the waist
+      if (!isLowQuality()) {
+        const lit = tNx * LIGHT_X + tNy * LIGHT_Y > 0 ? 1 : -1;
+        const tg = ctx.createLinearGradient(midX + tNx * shoulderW * lit, midY + tNy * shoulderW * lit, midX - tNx * shoulderW * lit, midY - tNy * shoulderW * lit);
+        tg.addColorStop(0, 'rgba(255,255,255,0.24)');
+        tg.addColorStop(0.4, 'rgba(255,255,255,0)');
+        tg.addColorStop(0.65, 'rgba(0,0,0,0)');
+        tg.addColorStop(1, 'rgba(0,0,0,0.3)');
+        ctx.fillStyle = tg;
+        ctx.fillRect(Math.min(neck.x, pelvis.x) - shoulderW * 2, Math.min(neck.y, pelvis.y) - shoulderW, Math.abs(neck.x - pelvis.x) + shoulderW * 4, Math.abs(neck.y - pelvis.y) + shoulderW * 2);
+        const wg = ctx.createLinearGradient(pelvis.x, pelvis.y - 8 * s, pelvis.x, pelvis.y + 3 * s);
+        wg.addColorStop(0, 'rgba(0,0,0,0)');
+        wg.addColorStop(1, 'rgba(0,0,0,0.28)');
+        ctx.fillStyle = wg;
+        ctx.fillRect(pelvis.x - shoulderW * 1.5, pelvis.y - 8 * s, shoulderW * 3, 12 * s);
+      }
       // Crisp chin shadow under collar
       ctx.fillStyle = 'rgba(0,0,0,0.22)';
       ctx.beginPath();
@@ -859,9 +906,9 @@ export function renderFullCharacter(
       n[NODE_KNEE_R].y,
       n[NODE_FOOT_R].x,
       n[NODE_FOOT_R].y,
-      5.3 * s * backLegR,
-      3.95 * s * backLegR,
-      2.75 * s * backLegR,
+      5.3 * s * LEG_K,
+      3.95 * s * LEG_K,
+      2.75 * s * LEG_K,
       legUpperFront,
       legLowerFront,
       shadeHex(primary, 1.2),
@@ -911,9 +958,9 @@ export function renderFullCharacter(
       n[NODE_ELBOW_R].y,
       n[NODE_HAND_R].x,
       n[NODE_HAND_R].y,
-      4.2 * s * backLegR,
-      3.25 * s * backLegR,
-      2.45 * s * backLegR,
+      4.2 * s * ARM_K,
+      3.25 * s * ARM_K,
+      2.45 * s * ARM_K,
       frontArmBase,
       frontArmLow,
       frontArmHi,
@@ -1532,6 +1579,103 @@ export function renderSpeechBubble(
   ctx.restore();
 }
 
+
+/** Head styles that cover the whole skull (helmets, hoods, masks, eldritch heads): no hair drawn. */
+const HAIRLESS_HEADS = new Set<string>([
+  'chaos_nucleus', 'faceless_pharaoh', 'octopus_head', 'iron_halo_hood', 'porcelain_mask', 'sack_hood', 'parasite_bloom',
+  'puffy_hood', 'aura_visor_helm', 'ninja_hood_mask', 'fox_ear_hood', 'winged_helm', 'flame_cowl', 'horned_helm', 'void_cowl',
+  'antler_hood', 'cyber_visor', 'chimera_carapace', 'jade_turban', 'drowned_hair', 'jester_grin', 'imp_horns',
+]);
+const HAIR_PALETTE = ['#1c1917', '#2f241d', '#4a2f1d', '#7c4a24', '#b9874f', '#e7d7ae', '#9ca3af', '#6b1f1f', '#1e293b', '#3b1d4a'];
+const HAIR_STYLE_CACHE = new Map<string, { color: string; kind: number }>();
+function hairOf(id: string, skin: string): { color: string; kind: number } {
+  let v = HAIR_STYLE_CACHE.get(id);
+  if (!v) {
+    let h = 2166136261;
+    for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+    const dark = hexToRgb(skin).reduce((a, b) => a + b, 0) < 330;
+    const color = HAIR_PALETTE[(h >>> 3) % (dark ? 3 : HAIR_PALETTE.length)];
+    v = { color, kind: (h >>> 9) % 3 };
+    HAIR_STYLE_CACHE.set(id, v);
+  }
+  return v;
+}
+
+/** Head-local hair (origin at the head centre, -y up, +x toward the face when dir = 1). */
+function drawHairMass(ctx: CanvasRenderingContext2D, id: string, s: number, dir: number, isFlash: boolean, skin: string) {
+  const { color, kind } = hairOf(id, skin);
+  const X = (x: number) => x * s * dir;
+  const Y = (y: number) => y * s;
+  // Ear first (the hair frames it)
+  ctx.fillStyle = isFlash ? '#fff' : shadeHex(skin, 0.92);
+  ctx.strokeStyle = '#070a12';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.ellipse(X(-4.6), Y(1.4), 1.6 * s, 2.4 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  if (!isFlash) {
+    ctx.fillStyle = shadeHex(skin, 0.7);
+    ctx.beginPath();
+    ctx.ellipse(X(-4.4), Y(1.6), 0.7 * s, 1.3 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.beginPath();
+  const nape = kind === 1 ? 15 : 6.5;
+  ctx.moveTo(X(-9.6), Y(nape));
+  ctx.quadraticCurveTo(X(-13), Y(-3), X(-7.2), Y(-12.2));
+  if (kind === 2) {
+    // Spiky crown
+    ctx.lineTo(X(-6.5), Y(-17));
+    ctx.lineTo(X(-3.2), Y(-13.2));
+    ctx.lineTo(X(-0.6), Y(-18));
+    ctx.lineTo(X(1.8), Y(-13.6));
+    ctx.lineTo(X(5.6), Y(-16));
+    ctx.lineTo(X(6.6), Y(-11));
+  } else {
+    ctx.quadraticCurveTo(X(0), Y(-16.8), X(7.2), Y(-10.4));
+  }
+  // Fringe falling toward the brow
+  ctx.lineTo(X(9.8), Y(-5.6));
+  ctx.lineTo(X(6.3), Y(-6.8));
+  ctx.lineTo(X(7.8), Y(-3.2));
+  ctx.lineTo(X(3.6), Y(-6.2));
+  ctx.lineTo(X(2.4), Y(-2.9));
+  ctx.lineTo(X(0.2), Y(-6.4));
+  ctx.quadraticCurveTo(X(-3.4), Y(-5.6), X(-4.4), Y(-1.4));
+  ctx.quadraticCurveTo(X(-4.8), Y(3.5), X(-6.2), Y(nape - 1));
+  ctx.closePath();
+  if (isFlash) {
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+  } else {
+    ctx.fillStyle = color;
+    ctx.fill();
+    if (!isLowQuality()) {
+      const g = ctx.createLinearGradient(X(4), Y(-15), X(-8), Y(nape));
+      g.addColorStop(0, 'rgba(255,255,255,0.28)');
+      g.addColorStop(0.45, 'rgba(255,255,255,0)');
+      g.addColorStop(1, 'rgba(0,0,0,0.35)');
+      ctx.fillStyle = g;
+      ctx.fill();
+    }
+  }
+  ctx.strokeStyle = isFlash ? '#f8fafc' : '#070a12';
+  ctx.lineWidth = 1.7;
+  ctx.stroke();
+  if (!isFlash) {
+    // Sheen strands
+    ctx.strokeStyle = shadeHex(color, 1.9, 0.55);
+    ctx.lineWidth = 0.9 * s;
+    ctx.beginPath();
+    ctx.moveTo(X(-5.5), Y(-10));
+    ctx.quadraticCurveTo(X(-1), Y(-13.5), X(4), Y(-10.5));
+    ctx.moveTo(X(-8.5), Y(-4));
+    ctx.quadraticCurveTo(X(-9.5), Y(1), X(-8.2), Y(nape - 3));
+    ctx.stroke();
+  }
+}
+
 function renderCharacterHead(
   ctx: CanvasRenderingContext2D,
   f: Fighter,
@@ -1585,13 +1729,32 @@ function renderCharacterHead(
   ctx.fill();
 
   if (!isFlash) {
-    // Hard-edged 2-tone cel cheek & back-of-head shadow crescent
+    // Soft head volume: lit from the front-top, falling off toward the back of the skull and the jaw
     ctx.save();
     ctx.clip();
-    ctx.fillStyle = shadeHex(skinTone, 0.78);
-    ctx.beginPath();
-    ctx.ellipse(-6.8 * s * dir, 2.2 * s, 5.2 * s, 8.8 * s, -0.18 * dir, 0, Math.PI * 2);
-    ctx.fill();
+    if (!isLowQuality()) {
+      const hg = ctx.createRadialGradient(3.5 * s * dir, -5.5 * s, 1 * s, 0.5 * s * dir, -1 * s, 13.5 * s);
+      hg.addColorStop(0, shadeHex(skinTone, 1.16));
+      hg.addColorStop(0.45, skinTone);
+      hg.addColorStop(1, shadeHex(skinTone, 0.66));
+      ctx.fillStyle = hg;
+      ctx.fillRect(-12 * s, -14 * s, 24 * s, 26 * s);
+      // Cheek warmth and a soft jaw occlusion
+      ctx.fillStyle = 'rgba(244,114,128,0.16)';
+      ctx.beginPath();
+      ctx.ellipse(4.4 * s * dir, 3 * s, 2.6 * s, 1.6 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const jg = ctx.createLinearGradient(0, 4 * s, 0, 10.5 * s);
+      jg.addColorStop(0, 'rgba(0,0,0,0)');
+      jg.addColorStop(1, 'rgba(0,0,0,0.22)');
+      ctx.fillStyle = jg;
+      ctx.fillRect(-12 * s, 4 * s, 24 * s, 7 * s);
+    } else {
+      ctx.fillStyle = shadeHex(skinTone, 0.82);
+      ctx.beginPath();
+      ctx.ellipse(-7.4 * s * dir, 2.2 * s, 4.2 * s, 8.8 * s, -0.18 * dir, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
   ctx.stroke();
@@ -1669,6 +1832,9 @@ function renderCharacterHead(
       ctx.stroke();
     }
   }
+
+  // Hair: a sculpted mass under the headgear for everyone whose head isn't fully covered
+  if (!HAIRLESS_HEADS.has(def.headStyle) && !def.isEldritch) drawHairMass(ctx, f.archetypeId, s, dir, isFlash, skinTone);
 
   // Headgear & Signature Facial Styling (all curved/organic, no block rects)
   switch (def.headStyle) {
