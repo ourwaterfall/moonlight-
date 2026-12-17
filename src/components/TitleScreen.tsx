@@ -179,7 +179,7 @@ export const TitleScreen: React.FC<Props> = ({
             className="flex items-center gap-1.5 px-3.5 sm:px-4 py-2 sm:py-2.5 bg-[#1c1318] hover:bg-[#2a1920] text-red-100 border border-red-500/45 font-semibold text-xs sm:text-sm rounded transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <Flame size={14} className="text-red-400" />
-            <span>Legends 5v5</span>
+            <span>Ascended 5v5</span>
           </button>
 
           <button

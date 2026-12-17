@@ -1,3 +1,4 @@
+import { activeCombo, pickComboChain } from './comboChains';
 import { AiCommand, checkFfaVictory, checkTeamVictory, decideFighterAi, findNearestEnemy, isAiLocked, isHostile } from './ai';
 import { getFighterAiProfile } from './aiProfiles';
 import { ARCHETYPES } from './archetypes';
@@ -55,6 +56,7 @@ import { playFinaleFx, playImpactFx } from './comboKits';
 import { KitHost, moveKitProjectile, runKitBeat, spawnSkyfall, tickChannel, tickKitFighter, tryReflect } from './attackKit';
 import { drawKitZone, drawStyledBeam, tickKitZone, triggerKitZone } from './kitZones';
 import { runtimeCounters } from './runtimeCounters';
+import { AscHost, drawAscendedAura, drawClashBeam, runAscendedBeat, teleportFighter, tickClashBeam } from './ascendedKit';
 import { drawKitParticle, drawKitProjectile, KIT_GROUND_PROJECTILES, KIT_TETHERED_PROJECTILES, skyfallImpact, tickKitProjectile } from './kitProjectiles';
 import {
   Afterimage,
@@ -141,6 +143,8 @@ export class SandboxEngine {
   public ffaMode = false;
   public goreEnabled = true;
   public speechEnabled = true;
+  /** Mid-fight evolutions (XP fills, a pillar of light comes down and the fighter evolves). Off by default. */
+  public autoEvolve = false;
   public arenaTheme: 'colosseum' | 'studio' = 'studio';
   public winnerTeam: TeamId | null = null;
   public winnerName: string | null = null;
@@ -1229,11 +1233,18 @@ export class SandboxEngine {
   public onNotice: ((text: string) => void) | null = null;
 
   /** Sandbox spawn from the player's tap, respecting the per-device cap on live fighters. */
+  /** Live bodies counted against the cap: monsters count, swarm critters take half a slot. */
+  public liveCapLoad(): number {
+    let load = 0;
+    for (const f of this.fighters) if (f.action !== 'dead') load += ARCHETYPES[f.archetypeId].capWeight ?? 1;
+    return load;
+  }
+
   public userSpawnAt(x: number, y: number): boolean {
     const cap = maxLiveFighters();
-    let alive = 0;
-    for (const f of this.fighters) if (f.action !== 'dead') alive++;
-    if (alive >= cap) {
+    const alive = this.liveCapLoad();
+    const weight = ARCHETYPES[this.selectedArchetype]?.capWeight ?? 1;
+    if (alive + weight > cap + 1e-6) {
       this.spawnFloater(x, y - 24, `MAX ${cap} FIGHTERS`, '#f87171', 0.95);
       try {
         this.onNotice?.(
@@ -1264,8 +1275,12 @@ export class SandboxEngine {
     this.enterArena('empty');
     const b = this.getBounds();
     const cap = maxLiveFighters();
-    snap.fighters.slice(0, cap).forEach((f) => {
+    let load = 0;
+    snap.fighters.forEach((f) => {
       if (!ARCHETYPES[f.a]) return;
+      const w = ARCHETYPES[f.a].capWeight ?? 1;
+      if (load + w > cap + 1e-6) return;
+      load += w;
       const x = Number.isFinite(f.x) ? f.x : (b.left + b.right) / 2;
       this.spawnFighter(f.a, f.team, x, b.floorY - 90);
     });
@@ -1345,7 +1360,7 @@ export class SandboxEngine {
     const nextEvo = getNextEvolutionDef(f.archetypeId, f.evolutionStage);
     if (!nextEvo) return;
     f.evolutionXp = Math.min(100, f.evolutionXp + amount);
-    if (f.evolutionXp >= 100) {
+    if (f.evolutionXp >= 100 && this.autoEvolve && !ARCHETYPES[f.archetypeId].isAscended) {
       this.evolveFighter(f);
     }
   }
@@ -1367,8 +1382,10 @@ export class SandboxEngine {
     }
 
     const baseMax = f.maxHp / prevHpMult;
+    // Evolving keeps the fighter's health ratio: the new form is tougher, but the light is not a free heal
+    const hpRatio = Math.max(0, Math.min(1, f.hp / Math.max(1, f.maxHp)));
     f.maxHp = Math.max(20, Math.round(baseMax * nextHpMult));
-    f.hp = Math.min(f.maxHp, f.hp + Math.round(f.maxHp * 0.32));
+    f.hp = Math.max(1, Math.round(f.maxHp * hpRatio));
     f.displayHp = Math.max(f.displayHp, f.hp);
     f.invulnTimer = Math.max(f.invulnTimer, 0.42);
     f.squashX = 1.2;
@@ -1879,13 +1896,7 @@ export class SandboxEngine {
             this.winnerName = null;
             this.setPhase('gameover');
           } else if (spawnedPlayer || spawnedEnemy) {
-            // Grant surviving contender a modest 12% second-wind adrenaline heal
-            const survivor = spawnedPlayer && !spawnedEnemy ? eActive : spawnedEnemy && !spawnedPlayer ? pActive : null;
-            if (survivor && survivor.action !== 'dead') {
-              const heal = Math.round(survivor.maxHp * 0.12);
-              survivor.hp = Math.min(survivor.maxHp, survivor.hp + heal);
-              this.spawnFloater(survivor.x, survivor.y - 62, `+${heal} RELAY`, '#4ade80', 1.0);
-            }
+            // (No relay heal: the entrance pillar used to heal the surviving opponent, which read as a stray healing light.)
             const entrant = spawnedPlayer ?? spawnedEnemy!;
             sound.playBreakerBlow();
             this.finisherBanner = {
@@ -2085,7 +2096,7 @@ export class SandboxEngine {
       }
     }
 
-    // Counter stance, breathing cycle and rewind history (Seren's Rewind reads the oldest snapshot)
+    // Counter stance, breathing cycle and rewind history (rewind specials read the oldest snapshot)
     f.breathPhase += dt * (f.action === 'idle' ? 2.4 : 4.2);
     if (f.counterTimer > 0) {
       f.counterTimer = Math.max(0, f.counterTimer - dt);
@@ -2378,8 +2389,10 @@ export class SandboxEngine {
           : f.activeSpecialIndex >= 0
             ? effectiveSpecials[f.activeSpecialIndex]?.accentColor ?? baseTrail
             : baseTrail;
-      f.weaponTrail.push({ x: hand.x + f.facing * 10 * effScale, y: hand.y - 6 * effScale, color: spColor });
-      if (f.weaponTrail.length > 13) f.weaponTrail.shift();
+      if (!def.swarm) {
+        f.weaponTrail.push({ x: hand.x + f.facing * 10 * effScale, y: hand.y - 6 * effScale, color: spColor });
+        if (f.weaponTrail.length > 13) f.weaponTrail.shift();
+      }
     } else if (f.weaponTrail.length > 0) {
       f.weaponTrail.shift();
       if (f.weaponTrail.length > 0) f.weaponTrail.shift();
@@ -2475,8 +2488,8 @@ export class SandboxEngine {
     if (f.action === 'basic_windup') {
       f.actionTimer += dt;
       if (f.actionTimer >= f.actionDuration) {
-        const comboIdx = f.comboStep % def.basicCombo.length;
-        const stepDef = def.basicCombo[comboIdx];
+        const comboIdx = f.comboStep % activeCombo(def, f).length;
+        const stepDef = activeCombo(def, f)[comboIdx];
         f.action = 'basic_active';
         f.actionTimer = 0;
         f.actionDuration = def.basicActive;
@@ -2856,6 +2869,11 @@ export class SandboxEngine {
       return;
     }
 
+    if (f.action === 'charge') {
+      this.tickChargeAction(f, dt, bounds);
+      return;
+    }
+
     // Grabbed victim is pinned by grappler
     if (f.grabbedById !== null) {
       return;
@@ -2898,7 +2916,46 @@ export class SandboxEngine {
     cmd.wantJump = false;
     cmd.triggerBasic = false;
     cmd.triggerSpecialIndex = -1;
+    cmd.wantParry = false;
+    cmd.wantMeditate = false;
+    cmd.wantChargeAttack = false;
+    cmd.wantAuraCharge = false;
+    cmd.wantTransform = false;
+    cmd.wantDash = false;
+    cmd.wantRage = false;
+    cmd.leadAim = false;
     cmd = oneShot;
+
+    if (cmd.wantTransform && this.transformAscended(f)) return;
+    if ((cmd.wantMeditate || cmd.wantChargeAttack || cmd.wantAuraCharge) && f.grounded && f.rootTimer <= 0) {
+      this.startChargeAction(f, cmd.wantMeditate ? 'meditate' : cmd.wantChargeAttack ? 'attack' : 'aura');
+      return;
+    }
+    if (cmd.wantRage) {
+      this.applyStatusEffect(f, 'rage', 4.5);
+      f.tauntCooldown = Math.max(f.tauntCooldown, 4);
+      this.spawnRing(f.x, f.y - 20, 90, '#dc2626', 0.35, 5);
+      this.spawnBurst(f.x, f.y - 24, '#ef4444', 12, 220, 'ember');
+      this.spawnFloater(f.x, f.y - 76 * def.scale, 'RAGE!', '#ef4444', 1.05);
+      this.trauma = Math.min(1, this.trauma + 0.2);
+      sound.playMonsterRoar(true);
+    }
+    if (cmd.leadAim) f.aimLead = true;
+    if (cmd.wantParry && f.action !== 'block') f.blockTimer = 0;
+    if (cmd.wantDash && f.grounded && f.rootTimer <= 0 && f.evadeCooldown <= 0) {
+      // Burst dash: a fast committed step in, leaving an afterimage (no invulnerability)
+      f.action = 'evade';
+      f.actionTimer = 0;
+      f.actionDuration = 0.2;
+      f.evadeCooldown = Math.max(f.evadeCooldown, 0.7);
+      f.facing = cmd.evadeDir;
+      f.vx = cmd.evadeDir * Math.max(520, def.moveSpeed * 2.4 * profile.speedProfile);
+      f.vy = -60;
+      this.spawnAfterimage(f, def.auraColor);
+      this.spawnGroundDust(f.x, bounds.floorY, -cmd.evadeDir, 6, '#cbd5e1');
+      sound.playDash();
+      return;
+    }
 
     if (cmd.wantBackdash && f.grounded && f.rootTimer <= 0) {
       // Short hop back out of reach: fast, readable, no invulnerability
@@ -3082,10 +3139,6 @@ export class SandboxEngine {
       f.isFlying = false;
     }
 
-    if (f.action === 'charge') {
-      f.action = 'idle';
-    }
-
     if (cmd.triggerSpecialIndex >= 0) {
       if (f.comboWindowTimer > 0 && f.comboCount >= 1) {
         f.comboCount += 1;
@@ -3097,12 +3150,14 @@ export class SandboxEngine {
     }
 
     if (cmd.triggerBasic) {
+      // A new string picks one of the fighter's combo chains for the situation
+      if (f.comboStep === 0) f.comboChain = pickComboChain(def, f, findNearestEnemy(f, this.fighters, this.ffaMode));
       f.action = 'basic_windup';
       f.actionTimer = 0;
       const hasteWindup = (f.statusEffects?.haste ?? 0) > 0 ? 0.78 : (f.statusEffects?.frostbite ?? 0) > 0 ? 1.32 : 1.0;
       const tempoMult = 1 / Math.max(0.72, profile.attackTempo);
       // Per-hit tempo from the fighter's combo kit (comboKits.ts) layered on the AI profile tempo
-      const stepTempo = def.basicCombo.length ? def.basicCombo[f.comboStep % def.basicCombo.length].pose?.t ?? 1 : 1;
+      const stepTempo = activeCombo(def, f).length ? activeCombo(def, f)[f.comboStep % activeCombo(def, f).length].pose?.t ?? 1 : 1;
       f.actionDuration = def.basicWindup * (f.comboCount > 0 ? 0.72 : 1) * hasteWindup * tempoMult * Math.max(0.6, Math.min(1.5, stepTempo));
       f.squashX = 1.1;
       f.squashY = 0.9;
@@ -3153,6 +3208,63 @@ export class SandboxEngine {
       f.squashY = 1.18;
       sound.playJump();
       this.spawnBurst(f.x, bounds.floorY - 4, '#94a3b8', 5, 80, 'smoke');
+    }
+  }
+
+  /** Meditation (self-recovery), a held charged strike, or an aura charge that builds super meter. */
+  private startChargeAction(f: Fighter, mode: 'meditate' | 'attack' | 'aura') {
+    const def = ARCHETYPES[f.archetypeId];
+    f.action = 'charge';
+    f.chargeMode = mode;
+    f.actionTimer = 0;
+    f.actionDuration = mode === 'meditate' ? 1.6 : mode === 'attack' ? 0.5 + Math.random() * 0.3 : 0.9;
+    f.vx = 0;
+    if (mode === 'meditate') this.spawnFloater(f.x, f.y - 70 * def.scale, 'MEDITATING', '#86efac', 0.8);
+    if (mode === 'aura') sound.playPowerCharge();
+  }
+
+  private tickChargeAction(f: Fighter, dt: number, bounds: ArenaBounds) {
+    const def = ARCHETYPES[f.archetypeId];
+    const evo = getActiveEvolutionDef(f.archetypeId, f.evolutionStage);
+    const color = evo?.auraColor ?? def.auraColor;
+    f.actionTimer += dt;
+    f.vx *= 0.8;
+    const s = def.scale;
+    // Any enemy closing in cuts a meditation short
+    const threat = this.fighters.some((o) => isHostile(f, o, this.ffaMode) && o.action !== 'dead' && Math.abs(o.x - f.x) < 150);
+    if (f.chargeMode === 'meditate') {
+      // Only the meditating fighter heals: a slow, visible recovery that any hit interrupts
+      const heal = f.maxHp * 0.03 * dt;
+      f.hp = Math.min(f.maxHp, f.hp + heal);
+      if (Math.random() < dt * 9) this.spawnParticle(f.x + (Math.random() - 0.5) * 34 * s, f.y + 20, 0, -60, Math.random() < 0.5 ? '#86efac' : color, 3, 0.8, 'ember', -40);
+      if (Math.random() < dt * 2.2) this.spawnRing(f.x, f.y + 24 * s, 34 * s, '#86efac', 0.5, 1.5);
+      if (threat) f.actionTimer = f.actionDuration;
+    } else if (f.chargeMode === 'attack') {
+      // A visible wind-up: sparks gather at the hands, then the next basic strike lands harder
+      if (Math.random() < dt * 22) {
+        const a = Math.random() * Math.PI * 2;
+        this.spawnParticle(f.x + f.facing * 14 + Math.cos(a) * 26, f.y - 22 + Math.sin(a) * 26, -Math.cos(a) * 90, -Math.sin(a) * 90, color, 2.6, 0.3, 'spark');
+      }
+      if (Math.random() < dt * 4) this.spawnRing(f.x + f.facing * 14, f.y - 22, 22 + f.actionTimer * 30, color, 0.2, 2);
+    } else {
+      // Aura charge: flame aura, rumbling screen, super meter fills
+      f.superMeter = Math.min(100, f.superMeter + 34 * dt);
+      this.trauma = Math.min(0.45, this.trauma + dt * 0.5);
+      if (Math.random() < dt * 18) this.spawnParticle(f.x + (Math.random() - 0.5) * 40 * s, bounds.floorY - 4, (Math.random() - 0.5) * 40, -240 - Math.random() * 180, color, 3, 0.6, 'ember', -60);
+      if (Math.random() < dt * 5) this.spawnRing(f.x, f.y - 10, 40 + Math.random() * 40, color, 0.3, 2.5);
+      if (threat && f.actionTimer > 0.3) f.actionTimer = f.actionDuration;
+    }
+    if (f.actionTimer >= f.actionDuration) {
+      const mode = f.chargeMode;
+      f.chargeMode = undefined;
+      if (mode === 'attack') {
+        f.chargedStrike = 0.6;
+        f.action = 'basic_windup';
+        f.actionTimer = 0;
+        f.actionDuration = def.basicWindup * 0.6;
+      } else {
+        f.action = 'idle';
+      }
     }
   }
 
@@ -3496,9 +3608,15 @@ export class SandboxEngine {
     const def = ARCHETYPES[f.archetypeId];
     const profile = getFighterAiProfile(f.archetypeId);
     const target = findNearestEnemy(f, this.fighters, this.ffaMode);
-    const comboIdx = f.comboStep % def.basicCombo.length;
-    const stepDef = def.basicCombo[comboIdx];
-    const strikeDamage = Math.max(2, Math.round(def.basicDamage * stepDef.damageMult));
+    const comboIdx = f.comboStep % activeCombo(def, f).length;
+    const stepDef = activeCombo(def, f)[comboIdx];
+    const charged = f.chargedStrike ?? 0;
+    f.chargedStrike = 0;
+    const strikeDamage = Math.max(2, Math.round(def.basicDamage * stepDef.damageMult * (1 + charged)));
+    if (charged > 0) {
+      this.spawnStarburst(f.x + f.facing * 30, f.y - 22, 70, def.auraColor, 10, 0.25);
+      this.trauma = Math.min(1, this.trauma + 0.25);
+    }
 
     // Blind miss chance (45%)
     if ((f.statusEffects?.blind ?? 0) > 0 && Math.random() < 0.45) {
@@ -3513,7 +3631,7 @@ export class SandboxEngine {
       if (stepDef.lungeVy < -60) f.grounded = false;
     }
     const stepColor = getActiveEvolutionDef(f.archetypeId, f.evolutionStage)?.auraColor ?? def.auraColor;
-    const isLastStep = comboIdx === def.basicCombo.length - 1;
+    const isLastStep = comboIdx === activeCombo(def, f).length - 1;
 
     // Ranged basic attacks: casters fire on shot/burst steps, or whenever the foe is out of melee reach
     const isShotStep = stepDef.animStyle === 'shot' || stepDef.animStyle === 'burst';
@@ -3553,7 +3671,8 @@ export class SandboxEngine {
       const spd = speedMap[def.rangedBasicKind] ?? 540;
       if (target) {
         const dist = Math.hypot(tx - f.x, ty - (f.y - 20));
-        const leadScale = Math.max(0.1, (profile.intelligence - 0.15) * 0.92);
+        const leadScale = f.aimLead ? 1 : Math.max(0.1, (profile.intelligence - 0.15) * 0.92);
+        f.aimLead = false;
         const leadT = Math.min(0.42, dist / Math.max(320, spd)) * leadScale;
         tx += target.vx * leadT;
         ty += target.vy * leadT * 0.45;
@@ -3604,7 +3723,7 @@ export class SandboxEngine {
           statusDuration: stepDef.statusDuration,
         }
       );
-      f.comboStep = (f.comboStep + 1) % def.basicCombo.length;
+      f.comboStep = (f.comboStep + 1) % activeCombo(def, f).length;
       f.comboWindowTimer = 1.45;
       return;
     }
@@ -3773,7 +3892,7 @@ export class SandboxEngine {
     }
 
     // Always cycle to next combo variation so basic attacks stay varied across every swing!
-    f.comboStep = (f.comboStep + 1) % def.basicCombo.length;
+    f.comboStep = (f.comboStep + 1) % activeCombo(def, f).length;
     f.comboWindowTimer = !f.grounded ? 2.15 : 1.85;
     if (hitLanded) {
       f.comboCount += 1;
@@ -4309,7 +4428,7 @@ export class SandboxEngine {
           const a = (dir === 1 ? -0.35 : Math.PI + 0.35) + offset;
           this.spawnProjectile(f, f.x + dir * 16, f.y - 22, Math.cos(a) * 370, Math.sin(a) * 370, 8, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, sp.accentColor, 'bat', true, false, { status: sp.status, statusDuration: sp.statusDuration });
         });
-        // A cloud of smaller bats screens the vampire as the swarm leaves
+        // A cloud of smaller bats screens the caster as the swarm leaves
         for (let i = 0; i < 8; i++) this.spawnParticle(f.x + (Math.random() - 0.5) * 50, f.y - 30 - Math.random() * 30, dir * (60 + Math.random() * 120), -40 - Math.random() * 80, '#1c1917', 4, 0.6, 'feather', -60);
         break;
       }
@@ -4703,6 +4822,39 @@ export class SandboxEngine {
     return this as unknown as KitHost;
   }
 
+  private get asc(): AscHost {
+    return this as unknown as AscHost;
+  }
+
+  /** Beam clash shout (used by the Ascended kit). */
+  public speakClash(f: Fighter) {
+    if (Math.random() < 0.6) this.speakLine(f, 'clash', true);
+  }
+
+  /**
+   * Ascended power-up: spends super meter to step into the next form. An aura flare shakes the arena and
+   * throws nearby foes back; the form keeps the fighter's health ratio (no heal).
+   */
+  public transformAscended(f: Fighter): boolean {
+    const def = ARCHETYPES[f.archetypeId];
+    if (!def.isAscended || f.action === 'dead' || !getNextEvolutionDef(f.archetypeId, f.evolutionStage)) return false;
+    if (!this.evolveFighter(f, true)) return false;
+    f.superMeter = Math.max(0, f.superMeter - 45);
+    const evo = getActiveEvolutionDef(f.archetypeId, f.evolutionStage);
+    const color = evo?.auraColor ?? def.auraColor;
+    const b = this.getBounds();
+    this.trauma = Math.min(1, this.trauma + 0.55);
+    this.addHitstop(0.1);
+    this.spawnRing(f.x, f.y - 20, 240, color, 0.55, 8);
+    this.addGroundDecal(f.x, b.floorY - 2, 90, color);
+    for (let i = 0; i < 14; i++) this.spawnParticle(f.x + (Math.random() - 0.5) * 120, b.floorY - 4, (Math.random() - 0.5) * 120, -260 - Math.random() * 320, i % 2 ? '#a8a29e' : color, 3 + Math.random() * 3, 1, i % 2 ? 'shard' : 'ember', 650);
+    f.action = 'taunt';
+    f.actionTimer = 0;
+    f.actionDuration = 0.5;
+    f.invulnTimer = Math.max(f.invulnTimer, 0.5);
+    return true;
+  }
+
   private startChoreography(f: Fighter, sp: SpecialAttackDef) {
     f.choreoBeatIndex = 0;
     f.choreoOriginX = f.x;
@@ -4883,6 +5035,11 @@ export class SandboxEngine {
     this.beatSfx(beat.sfx);
     if (beat.shake) this.trauma = Math.min(1, this.trauma + beat.shake);
     if (beat.hitstop) this.addHitstop(beat.hitstop);
+    if (runAscendedBeat(this.asc, f, sp, beat, color)) {
+      runtimeCounters.kitBeat[beat.kind] = (runtimeCounters.kitBeat[beat.kind] ?? 0) + 1;
+      this.beatVfx(beat.vfx, f.x, f.y - 20, color, beat.radius ?? 90);
+      return;
+    }
     if (runKitBeat(this.kit, f, sp, beat, color)) {
       runtimeCounters.kitBeat[beat.kind] = (runtimeCounters.kitBeat[beat.kind] ?? 0) + 1;
       this.beatVfx(beat.vfx, f.x, f.y - 20, color, beat.radius ?? 90);
@@ -5776,6 +5933,9 @@ export class SandboxEngine {
       this.fighters.filter((f) => isHostile(hazardOwner, f, this.ffaMode) && f.action !== 'dead' && Math.abs(f.x - h.x) <= r && f.y >= bounds.floorY - 220);
     const pulse = (rate: number) => Math.random() < dt * rate;
     switch (h.kind) {
+      case 'clash_beam':
+        tickClashBeam(this.asc, h, dt);
+        break;
       case 'void_portal':
       case 'gravity_well':
       case 'whirlpool': {
@@ -6149,6 +6309,14 @@ export class SandboxEngine {
     }
 
     const hitDir = defender.x >= originX ? 1 : -1;
+    // A landed hit breaks meditation, a held charge or an aura charge
+    if (defender.action === 'charge' && res.finalDamage > 0) {
+      defender.chargeMode = undefined;
+      defender.chargedStrike = 0;
+      defender.action = 'recovery';
+      defender.actionTimer = 0;
+      defender.actionDuration = 0.25;
+    }
 
     if (res.parried) {
       sound.playBlock(true);
@@ -6933,6 +7101,7 @@ export class SandboxEngine {
       ffaMode: this.ffaMode,
       goreEnabled: this.goreEnabled,
       speechEnabled: this.speechEnabled,
+      autoEvolve: this.autoEvolve,
       arenaTheme: this.arenaTheme,
       winnerTeam: this.winnerTeam,
       winnerName: this.winnerName,
@@ -7965,6 +8134,9 @@ export class SandboxEngine {
         }
         return true;
       }
+      case 'clash_beam':
+        drawClashBeam(ctx, h, now, isLowQuality());
+        return true;
       default:
         return drawHorrorZone(ctx, h, b, now, fade) || drawKitZone(ctx, h, b, now);
     }
@@ -8335,6 +8507,11 @@ export class SandboxEngine {
   private renderFighter(ctx: CanvasRenderingContext2D, f: Fighter) {
     const b = this.getBounds();
     const isInspected = f.id === this.inspectedFighterId && this.phase === 'playing';
+    // Powered-up Ascended fighters burn with their form's aura
+    if (f.evolutionStage > 0 && f.action !== 'dead' && ARCHETYPES[f.archetypeId].isAscended) {
+      const evo = getActiveEvolutionDef(f.archetypeId, f.evolutionStage);
+      drawAscendedAura(ctx, f, evo?.auraColor ?? ARCHETYPES[f.archetypeId].auraColor, ARCHETYPES[f.archetypeId].scale * getFighterScaleMultiplier(f), this.simClock, isLowQuality());
+    }
     renderFullCharacter(ctx, f, b.floorY, isInspected, this.goreEnabled);
   }
 

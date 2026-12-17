@@ -1368,8 +1368,12 @@ export interface Fighter {
   rushHop?: number;
   /** What a 'charge' action is doing: meditating (self-recovery) or holding a charged strike. */
   chargeMode?: 'meditate' | 'attack' | 'aura';
-  /** Behaviour-library bookkeeping: last behaviour id and when it ran. */
+  /** Behaviour-library bookkeeping: last behaviour id. */
   lastBehavior?: string;
+  /** Next ranged basic aims fully ahead of the target. */
+  aimLead?: boolean;
+  /** Damage bonus banked by a charged strike, spent on the next basic hit. */
+  chargedStrike?: number;
 }
 
 export interface SpeechBubble {
@@ -1588,6 +1592,10 @@ export interface HazardZone {
   clashWithId?: number;
   clashT?: number;
   clashPos?: number;
+  /** Clash beams: fixed firing angle, damage tick timer and lifesteal share. */
+  angle?: number;
+  tickT?: number;
+  lifesteal?: number;
   endX?: number;
   endY?: number;
   status?: StatusEffectType;
@@ -1782,6 +1790,8 @@ export interface HudSnapshot {
   ffaMode: boolean;
   goreEnabled: boolean;
   speechEnabled: boolean;
+  /** Mid-fight evolutions (off by default). */
+  autoEvolve: boolean;
   arenaTheme?: 'colosseum' | 'studio';
   winnerTeam: TeamId | null;
   winnerName: string | null;

@@ -1,8 +1,10 @@
+import { activeCombo } from './comboChains';
 import { ARCHETYPES } from './archetypes';
 import { getFighterAiProfile } from './aiProfiles';
 import { getFighterEffectiveSpecials } from './evolutions';
 import { getChoreography } from './specialChoreography';
 import { Fighter, HazardZone, Projectile, SpecialAttackDef, TeamId } from './types';
+import { BehaviorCtx, BehaviorMemory, BehaviorProfile, chooseBehavior, getBehaviorProfile } from './behaviors';
 
 export type ShoveKind = 'shove' | 'trip' | 'body_check';
 
@@ -35,6 +37,27 @@ export interface AiCommand {
   triggerBasic: boolean;
   triggerSpecialIndex: number; // -1 if none
   newFacing: 1 | -1;
+  // Behaviour-library intents (see behaviors.ts)
+  /** Guard timed to parry the incoming strike. */
+  wantParry?: boolean;
+  /** Sit and meditate to recover health (interrupted by any hit). */
+  wantMeditate?: boolean;
+  /** Hold a charged strike (glowing wind-up) before the next basic attack. */
+  wantChargeAttack?: boolean;
+  /** Burn aura to build super meter (screen-shaking power-up). */
+  wantAuraCharge?: boolean;
+  /** Ascended: step into the next form. */
+  wantTransform?: boolean;
+  /** Burst dash toward evadeDir. */
+  wantDash?: boolean;
+  /** Feint: step in now, hop back on the next think. */
+  wantBackdashAfter?: boolean;
+  /** Fly into a rage (bloodlust status). */
+  wantRage?: boolean;
+  /** Ranged basic aims ahead of a moving target. */
+  leadAim?: boolean;
+  /** Behaviour-library id that produced this command (debug / metrics). */
+  behavior?: string;
 }
 
 export function isHostile(a: Pick<Fighter, 'id' | 'team'>, b: Pick<Fighter, 'id' | 'team'>, ffaMode = false): boolean {
@@ -111,9 +134,21 @@ interface AiMemory {
   runupUntil: number;
   retreatUntil: number;
   ultReadySince: number;
+  behaviors: BehaviorMemory;
+  feintBackAt: number;
 }
 
 const MEMORY = new WeakMap<Fighter, AiMemory>();
+const BEHAVIOR_PROFILES = new Map<string, BehaviorProfile>();
+/** Behaviour profile (cached per archetype). */
+export function behaviorProfileOf(id: Fighter['archetypeId']): BehaviorProfile {
+  let p = BEHAVIOR_PROFILES.get(id);
+  if (!p) {
+    p = getBehaviorProfile(ARCHETYPES[id], getFighterAiProfile(id));
+    BEHAVIOR_PROFILES.set(id, p);
+  }
+  return p;
+}
 
 function memoryOf(f: Fighter): AiMemory {
   let m = MEMORY.get(f);
@@ -131,6 +166,8 @@ function memoryOf(f: Fighter): AiMemory {
       runupUntil: 0,
       retreatUntil: 0,
       ultReadySince: -1,
+      behaviors: { until: new Map() },
+      feintBackAt: -1,
     };
     MEMORY.set(f, m);
   }
@@ -221,7 +258,7 @@ function readThreats(fighter: Fighter, fighters: Fighter[], projectiles: Project
   const out: Threat[] = [];
   for (let i = 0; i < hazards.length; i++) {
     const h = hazards[i];
-    if (h.kind === 'beam_line' || h.kind === 'arc_mine') continue;
+    if (h.kind === 'beam_line' || h.kind === 'arc_mine' || h.kind === 'clash_beam') continue;
     if (!isHostile({ id: h.ownerId, team: h.team }, fighter, ffa)) continue;
     if (Math.abs(fighter.x - h.x) <= h.radius + 18 && Math.abs(fighter.y - h.y) < 120) {
       out.push({ key: `h${h.id}`, kind: 'hazard', awayDir: fighter.x >= h.x ? 1 : -1, reach: h.radius, lowProjectile: false, source: null, proj: null });
@@ -491,6 +528,29 @@ export function decideFighterAi(
     return cmd;
   }
 
+  // 1b. Behaviour library: personality- and situation-driven tactics on top of the core loop
+  if (mem.feintBackAt > 0 && t >= mem.feintBackAt) {
+    mem.feintBackAt = -1;
+    if (fighter.grounded && canMove && !cornered) {
+      cmd.wantBackdash = true;
+      cmd.evadeDir = away;
+      return cmd;
+    }
+  }
+  if (timed && rng() < 0.42) {
+    const ctx = buildBehaviorCtx(fighter, def, profile, target, fighters, projectiles, hazards, ffaMode, t, rng, arenaWidth, {
+      dx, dy, absDx, dist, dirToTarget, hpRatio: fighter.hp / Math.max(1, fighter.maxHp), cornered, canHop, evadeReady, canBlock,
+    });
+    const pick = chooseBehavior(ctx, behaviorProfileOf(fighter.archetypeId), mem.behaviors);
+    if (pick) {
+      pick.act(ctx, cmd);
+      cmd.behavior = pick.id;
+      fighter.lastBehavior = pick.id;
+      if (cmd.wantBackdashAfter) mem.feintBackAt = t + 0.35;
+      return cmd;
+    }
+  }
+
   // 2. Flight (winged fighters only)
   if (def.canFly && !isRooted && !isCrippled) {
     if (fighter.isFlying) cmd.wantFly = fighter.flightEnergy > 8 && !(hpRatio < 0.22 && fighter.flightEnergy < 22);
@@ -677,7 +737,7 @@ export function decideFighterAi(
   }
 
   // 6. Basic strike when in reach
-  const curStepDef = def.basicCombo[fighter.comboStep % Math.max(1, def.basicCombo.length)];
+  const curStepDef = activeCombo(def, fighter)[fighter.comboStep % Math.max(1, activeCombo(def, fighter).length)];
   const stepReach = def.basicRange + (curStepDef?.rangeBonus ?? 0) + (!fighter.grounded ? 16 : 0);
   const retreatingNow = t < mem.retreatUntil;
   const safeToFireRanged = !isRangedPolicy || absDx > 72 || rng() < 0.5;
@@ -791,6 +851,83 @@ export function decideFighterAi(
     }
   }
   return cmd;
+}
+
+function buildBehaviorCtx(
+  f: Fighter,
+  def: (typeof ARCHETYPES)[keyof typeof ARCHETYPES],
+  profile: ReturnType<typeof getFighterAiProfile>,
+  target: Fighter,
+  fighters: Fighter[],
+  projectiles: Projectile[],
+  hazards: HazardZone[],
+  ffa: boolean,
+  t: number,
+  rng: () => number,
+  arenaWidth: number,
+  k: { dx: number; dy: number; absDx: number; dist: number; dirToTarget: 1 | -1; hpRatio: number; cornered: boolean; canHop: boolean; evadeReady: boolean; canBlock: boolean }
+): BehaviorCtx {
+  const allies: Fighter[] = [];
+  const enemies: Fighter[] = [];
+  let nearestEnemyDist = Infinity;
+  for (const o of fighters) {
+    if (o.id === f.id || o.action === 'dead') continue;
+    if (isHostile(f, o, ffa)) {
+      enemies.push(o);
+      nearestEnemyDist = Math.min(nearestEnemyDist, Math.abs(o.x - f.x));
+    } else allies.push(o);
+  }
+  let incomingProjectile: Projectile | null = null;
+  for (const p of projectiles) {
+    if (!isHostile({ id: p.ownerId, team: p.team }, f, ffa)) continue;
+    const ddx = f.x - p.x;
+    if (Math.sign(p.vx || ddx) === Math.sign(ddx) && Math.abs(ddx) < 260 && Math.abs(f.y - 18 - p.y) < 70) {
+      incomingProjectile = p;
+      break;
+    }
+  }
+  let incomingBeam: HazardZone | null = null;
+  let standingInHazard = false;
+  for (const h of hazards) {
+    if (!isHostile({ id: h.ownerId, team: h.team }, f, ffa)) continue;
+    if (h.kind === 'clash_beam') {
+      if (h.clashWithId === undefined && Math.sign(Math.cos(h.angle ?? 0)) === Math.sign(f.x - h.x) && Math.abs(f.x - h.x) < 760) incomingBeam = h;
+    } else if (h.kind !== 'beam_line' && Math.abs(f.x - h.x) <= h.radius && f.y > h.y - 160) standingInHazard = true;
+  }
+  const specials = getFighterEffectiveSpecials(f);
+  const silenced = (f.statusEffects?.silence ?? 0) > 0;
+  const readySpecial = (pred: (sp: SpecialAttackDef) => boolean) => {
+    if (silenced || f.specialGlobalCooldown > 0) return -1;
+    for (let i = 0; i < specials.length; i++) {
+      const sp = specials[i];
+      if (sp.isUltimate || (f.specialCooldowns[i] ?? 0) > 0) continue;
+      if (k.dist < sp.rangeMin - 20 || k.dist > sp.rangeMax + 20) continue;
+      if (pred(sp)) return i;
+    }
+    return -1;
+  };
+  const tw = target.action;
+  return {
+    f, def, profile, target, fighters, projectiles, hazards, ffa, t, rng, arenaWidth,
+    dx: k.dx, dy: k.dy, absDx: k.absDx, dist: k.dist, dirToTarget: k.dirToTarget, hpRatio: k.hpRatio,
+    tHpRatio: target.hp / Math.max(1, target.maxHp),
+    allies, enemies, nearestEnemyDist: Number.isFinite(nearestEnemyDist) ? nearestEnemyDist : 9999,
+    cornered: k.cornered, nearWall: f.x < 140 || arenaWidth - f.x < 140,
+    targetVulnerable: tw === 'recovery' || tw === 'getup' || tw === 'ragdoll' || target.stunTimer > 0 || target.freezeTimer > 0,
+    targetBlocking: tw === 'block' || tw === 'parry_flash',
+    targetDowned: target.grounded && (tw === 'ragdoll' || tw === 'beg' || tw === 'getup'),
+    targetAirborne: !target.grounded,
+    targetRecovering: tw === 'recovery' || (tw === 'basic_active' && target.actionTimer > target.actionDuration * 0.7),
+    targetWindingUp: (tw === 'basic_windup' || tw === 'special_windup') && Math.sign(f.x - target.x || 1) === target.facing,
+    incomingProjectile, incomingBeam, standingInHazard,
+    comboExtending: f.comboWindowTimer > 0,
+    canHop: k.canHop, evadeReady: k.evadeReady, canBlock: k.canBlock,
+    basicReady: f.basicCooldownTimer <= 0,
+    specials, readySpecial,
+    hasDot: f.burnTimer > 0 || f.poisonTimer > 0 || f.bleedTimer > 0 || (f.statusEffects?.hellfire ?? 0) > 0 || (f.statusEffects?.acid ?? 0) > 0,
+    rooted: f.rootTimer > 0,
+    lastAttackerId: f.lastAttackerId,
+  };
 }
 
 export function checkTeamVictory(fighters: Fighter[]): TeamId | null {

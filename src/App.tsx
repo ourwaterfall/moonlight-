@@ -73,6 +73,7 @@ const INITIAL_HUD: HudSnapshot = {
   ffaMode: false,
   goreEnabled: true,
   speechEnabled: true,
+  autoEvolve: false,
   arenaTheme: 'studio',
   winnerTeam: null,
   winnerName: null,
@@ -155,6 +156,7 @@ export default function App() {
     }
     if (typeof saved.gore === 'boolean') engine.goreEnabled = saved.gore;
     if (typeof saved.speech === 'boolean') engine.speechEnabled = saved.speech;
+    if (typeof saved.autoEvolve === 'boolean') engine.autoEvolve = saved.autoEvolve;
     if (typeof saved.timeScale === 'number' && Number.isFinite(saved.timeScale) && saved.timeScale > 0 && saved.timeScale <= 3) engine.timeScale = saved.timeScale;
     if (saved.arenaTheme === 'studio' || saved.arenaTheme === 'colosseum') engine.setArenaTheme(saved.arenaTheme);
     if (saved.team) {
@@ -212,8 +214,8 @@ export default function App() {
   const settingsPassRef = useRef(0);
   useEffect(() => {
     if (settingsPassRef.current++ === 0) return;
-    saveSettings({ muted, gore: hud.goreEnabled, speech: hud.speechEnabled, timeScale: hud.timeScale, arenaTheme: hud.arenaTheme, team: selectedTeam, archetype: selectedArchetype });
-  }, [muted, hud.goreEnabled, hud.speechEnabled, hud.timeScale, hud.arenaTheme, selectedTeam, selectedArchetype]);
+    saveSettings({ muted, gore: hud.goreEnabled, speech: hud.speechEnabled, autoEvolve: hud.autoEvolve, timeScale: hud.timeScale, arenaTheme: hud.arenaTheme, team: selectedTeam, archetype: selectedArchetype });
+  }, [muted, hud.goreEnabled, hud.speechEnabled, hud.autoEvolve, hud.timeScale, hud.arenaTheme, selectedTeam, selectedArchetype]);
 
   const handleStart = useCallback(
     (preset: 'skirmish' | 'duel' | 'empty' | 'legends_5v5' = 'skirmish') => {
@@ -398,6 +400,13 @@ export default function App() {
     if (!eng) return;
     eng.speechEnabled = !eng.speechEnabled;
     setHud((prev) => ({ ...prev, speechEnabled: eng.speechEnabled }));
+  }, []);
+
+  const handleToggleAutoEvolve = useCallback(() => {
+    const eng = engineRef.current;
+    if (!eng) return;
+    eng.autoEvolve = !eng.autoEvolve;
+    setHud((prev) => ({ ...prev, autoEvolve: eng.autoEvolve }));
   }, []);
 
   const handleToggleArenaTheme = useCallback(() => {
@@ -629,6 +638,7 @@ export default function App() {
               onToggleFfaMode={handleToggleFfaMode}
               onToggleGore={handleToggleGore}
               onToggleSpeech={handleToggleSpeech}
+              onToggleAutoEvolve={handleToggleAutoEvolve}
               onToggleArenaTheme={handleToggleArenaTheme}
               onClearArena={handleClearArena}
               onToggleMute={handleToggleMute}

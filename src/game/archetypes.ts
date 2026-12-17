@@ -27,7 +27,7 @@ export const ARCHETYPES: Record<ArchetypeId, ArchetypeDef> = {
 
 /**
  * Proper names for fighters that used to go by their class. The class stays as the start of the title
- * ("Kaede Ashwind" — "The Ronin · Wandering Blade"); internal ids never change. shortName is the compact
+ * (the class stays as the start of the title); internal ids never change. shortName is the compact
  * label for roster cards.
  */
 const DISPLAY_NAMES: Partial<Record<ArchetypeId, { name?: string; shortName?: string; classTitle?: string }>> = {
@@ -39,7 +39,7 @@ const DISPLAY_NAMES: Partial<Record<ArchetypeId, { name?: string; shortName?: st
 for (const a of Object.values(ARCHETYPES)) {
   // Roster v2: three more specials and two more combo strings for every fighter who stayed
   const extra = (EXTRA_SPECIALS as Partial<Record<ArchetypeId, ArchetypeDef['specials']>>)[a.id];
-  if (extra && a.specials.length < 6) a.specials = [...a.specials, ...extra];
+  if (extra && a.specials.length < 6) a.specials = [...a.specials, ...extra].slice(0, 6);
   const chains = (EXTRA_CHAINS as Partial<Record<ArchetypeId, ArchetypeDef['basicCombo'][]>>)[a.id];
   if (chains && !a.comboChains) a.comboChains = chains;
   a.ultimate = { ...a.ultimate, isUltimate: true, cooldown: 4 };

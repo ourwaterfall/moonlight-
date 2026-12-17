@@ -41,7 +41,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
   };
   const lift = (vy: number, vx = 0) => applyImpulseToFighter(d, vx, vy, 0.4);
   switch (step.kind) {
-    // ---- Ronin
     case 'petal_storm':
       for (let i = 0; i < 18; i++) P(x + (Math.random() - 0.5) * 120, y - 60 - Math.random() * 60, face * (80 + Math.random() * 120), 40 + Math.random() * 60, i % 3 ? c : '#fbcfe8', 4, 1.2, 'petal', 30);
       break;
@@ -54,7 +53,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       host.spawnBloom(x, y, 140, c, 0.5, 0.9);
       for (let i = 0; i < 10; i++) P(x, y - 40 + i * 9, face * 40, 0, '#ffffff', 2.5, 0.6, 'spark', 0);
       break;
-    // ---- Valkyrie
     case 'wing_lift':
       lift(-520);
       for (let i = 0; i < 12; i++) P(x + (Math.random() - 0.5) * 60, y, (Math.random() - 0.5) * 140, -120 - Math.random() * 120, '#fef9c3', 4, 1.1, 'feather', -20);
@@ -64,7 +62,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       host.spawnBloom(x, y - 80, 200, '#fef08a', 0.6, 0.9);
       sound.playHeal();
       break;
-    // ---- Titan
     case 'crater':
       host.spawnRing(x, fy - 6, 220, c, 0.5, 9);
       host.addGroundDecal(x, fy - 2, 100, '#1c1917');
@@ -74,7 +71,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
     case 'debris_rain':
       for (let i = 0; i < 14; i++) P(x + (Math.random() - 0.5) * 220, b.top + 10, (Math.random() - 0.5) * 60, 200 + Math.random() * 200, '#78716c', 5, 1.3, 'shard', 700);
       break;
-    // ---- Sniper
     case 'scope_lock':
       host.spawnRing(x, y, 46, c, 0.6, 2);
       host.spawnRing(x, y, 22, '#ffffff', 0.6, 1.5);
@@ -83,7 +79,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
     case 'pixel_erase':
       for (let i = 0; i < 24; i++) P(x + (Math.random() - 0.5) * 40, y + (Math.random() - 0.5) * 70, 80 + Math.random() * 160, (Math.random() - 0.5) * 40, i % 2 ? c : '#e0f2fe', 3, 0.9, 'dust', 0);
       break;
-    // ---- Monk
     case 'storm_cage':
       for (let i = 0; i < 5; i++) {
         const ang = (i / 5) * TAU;
@@ -95,7 +90,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       for (let i = 0; i < 3; i++) host.spawnLightning(x + (i - 1) * 40, b.top, x, y, '#eff6ff', 4);
       host.spawnStarburst(x, y, 120, c, 14, 0.4);
       break;
-    // ---- Reaper
     case 'scythe_moon':
       host.spawnSlashArc(x, y - 10, 140, c, face, 'spin');
       host.spawnSlashArc(x, y - 10, 120, '#e5e7eb', (-face) as 1 | -1, 'spin');
@@ -104,7 +98,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       for (let i = 0; i < 14; i++) P(x, y, a ? (a.x - x) * (0.6 + Math.random() * 0.6) : 0, -80 - Math.random() * 80, i % 2 ? c : '#e9d5ff', 4, 1.0, 'ember', -60);
       if (a) host.spawnRing(a.x, a.y - 20, 80, c, 0.5, 3);
       break;
-    // ---- Barbarian
     case 'trophy_spin':
       lift(-360, face * 120);
       host.spawnSlashArc(x, y, 120, c, face, 'backhand');
@@ -117,7 +110,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
         for (let i = 0; i < 8; i++) P(a.x, a.y - 40, (Math.random() - 0.5) * 120, -100, c, 3.5, 0.8, 'note', -20);
       }
       break;
-    // ---- Paladin
     case 'bell_halo':
       host.spawnRing(x, y - 50, 40, '#fde68a', 0.7, 3);
       sound.playHeal();
@@ -127,7 +119,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       host.spawnStarburst(x, y, 90, '#ffffff', 4, 0.6);
       host.spawnRing(x, y, 120, c, 0.6, 4);
       break;
-    // ---- Executioner
     case 'block_drop':
       host.spawnSlashArc(x, y - 40, 140, c, face, 'overhead');
       host.trauma = Math.min(1, host.trauma + 0.5);
@@ -137,7 +128,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       P(x, y - 30, face * 160, -220, '#e7e5e4', 7, 1.4, 'gore', 700);
       host.spawnBloodSpray(x, y - 24, face, 16, true, true);
       break;
-    // ---- Warden
     case 'shield_bash':
       lift(-200, face * 520);
       host.spawnImpactFlash(x, y, c, 1.5);
@@ -147,7 +137,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       for (let i = 0; i < 5; i++) P(x - 60 + i * 30, fy - 4, 0, -260 - i * 20, '#a8a29e', 6, 0.7, 'shard', 900);
       host.spawnGroundDust(x, fy, 0, 14, '#a8a29e');
       break;
-    // ---- Pyromancer
     case 'ash_spiral':
       for (let i = 0; i < 20; i++) {
         const ang = (i / 20) * TAU * 2;
@@ -158,7 +147,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       for (let i = 0; i < 18; i++) P(x + (Math.random() - 0.5) * 40, y + 20, (Math.random() - 0.5) * 40, -60 - Math.random() * 80, '#44403c', 4, 1.6, 'dust', -30);
       host.spawnBloom(x, y, 160, c, 0.5, 0.8);
       break;
-    // ---- Frost Mage
     case 'ice_encase':
       host.spawnRing(x, y, 60, '#e0f2fe', 0.8, 6);
       sound.playFreeze(false);
@@ -169,14 +157,12 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       host.spawnBurst(x, y, '#e0f2fe', 30, 420, 'shard');
       host.spawnBurst(x, y, c, 12, 260, 'star');
       break;
-    // ---- Druid
     case 'seed_burst':
       for (let i = 0; i < 14; i++) P(x, y, (Math.random() - 0.5) * 300, -100 - Math.random() * 160, '#a16207', 3, 0.8, 'leaf', 500);
       break;
     case 'flower_grave':
       for (let i = 0; i < 16; i++) P(x + (i - 8) * 8, fy - 4, 0, -60 - Math.random() * 40, i % 2 ? c : '#f9a8d4', 4, 1.6, 'petal', -10);
       break;
-    // ---- Engineer
     case 'circuit_web':
       for (let i = 0; i < 6; i++) host.spawnLightning(x, y, x + (Math.random() - 0.5) * 160, y + (Math.random() - 0.5) * 100, c, 1.6);
       break;
@@ -185,7 +171,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       P(x, y, (Math.random() - 0.5) * 200, -240, '#94a3b8', 4, 1.0, 'cog', 700);
       sound.playZap();
       break;
-    // ---- Shaman
     case 'drum_beat':
       host.spawnRing(x, fy - 6, 110, c, 0.4, 4);
       sound.playHit(false);
@@ -194,14 +179,12 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       for (let i = 0; i < 10; i++) P(x + i * 6 * face, y - i * 6, face * 40, -60, '#bbf7d0', 4, 1.3, 'leaf', -40);
       host.spawnBloom(x, y - 40, 120, c, 0.6, 0.7);
       break;
-    // ---- Vampire
     case 'blood_siphon':
       for (let i = 0; i < 16; i++) P(x, y, a ? (a.x - x) * 1.2 : 0, a ? (a.y - y) * 1.2 - 40 : -80, '#b91c1c', 3, 0.8, 'droplet', 0);
       break;
     case 'bat_cloud':
       for (let i = 0; i < 14; i++) P(x + (Math.random() - 0.5) * 40, y, (Math.random() - 0.5) * 260, -120 - Math.random() * 160, '#1c1917', 5, 1.0, 'feather', -60);
       break;
-    // ---- Werewolf
     case 'rend':
       for (let k = 0; k < 3; k++) host.spawnSlashArc(x + (k - 1) * 8, y + (k - 1) * 10, 70, c, face, 'claw');
       host.spawnBloodSpray(x, y, face, 14, true, true);
@@ -210,7 +193,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       host.spawnBloom(x, b.top + 70, 120, '#fef2f2', 0.9, 0.7);
       sound.playMonsterRoar(true);
       break;
-    // ---- Gargoyle
     case 'stone_set':
       for (let i = 0; i < 12; i++) P(x + (Math.random() - 0.5) * 30, y + (Math.random() - 0.5) * 60, 0, 0, '#a8a29e', 5, 0.7, 'dust', 0);
       host.spawnRing(x, y, 50, '#d6d3d1', 0.6, 4);
@@ -219,7 +201,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       host.spawnBurst(x, y, '#a8a29e', 26, 300, 'shard');
       host.spawnGroundDust(x, fy, 0, 16, '#78716c');
       break;
-    // ---- Minotaur
     case 'horn_gore':
       lift(-640, face * 160);
       host.spawnSlashArc(x, y + 10, 90, c, face, 'uppercut');
@@ -229,7 +210,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       host.trauma = Math.min(1, host.trauma + 0.5);
       sound.playExplosion();
       break;
-    // ---- Magma
     case 'lava_burst':
       for (let i = 0; i < 16; i++) P(x, fy - 6, (Math.random() - 0.5) * 220, -300 - Math.random() * 200, i % 2 ? '#f97316' : '#fde047', 4, 1.0, 'ember', 700);
       break;
@@ -237,7 +217,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       host.addGroundDecal(x, fy - 2, 60, '#7c2d12');
       for (let i = 0; i < 12; i++) P(x + (Math.random() - 0.5) * 30, y, (Math.random() - 0.5) * 40, 60, '#ea580c', 5, 1.2, 'droplet', 400);
       break;
-    // ---- Hydra
     case 'three_bites':
       for (let k = 0; k < 3; k++) host.spawnSlashArc(x, y - 30 + k * 22, 60, k === 0 ? '#fb923c' : k === 1 ? '#a3e635' : '#7dd3fc', face, 'claw');
       sound.playMonsterRoar(false);
@@ -245,7 +224,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
     case 'acid_melt':
       for (let i = 0; i < 16; i++) P(x + (Math.random() - 0.5) * 30, y, (Math.random() - 0.5) * 30, -30, '#a3e635', 4, 1.3, 'bubble', -20);
       break;
-    // ---- Beholder
     case 'eye_open':
       host.spawnRing(x, y - 70, 50, c, 0.8, 3);
       host.spawnBloom(x, y - 70, 90, c, 0.8, 0.8);
@@ -256,7 +234,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
         P(x + Math.cos(ang) * 6, y + Math.sin(ang) * 30, Math.cos(ang) * 120, Math.sin(ang) * 120, i % 2 ? c : '#0b0614', 3, 1.0, 'ink', 0);
       }
       break;
-    // ---- Lich
     case 'frost_breath':
       if (a) for (let i = 0; i < 16; i++) P(a.x + a.facing * 20, a.y - 30, (x - a.x) * 1.4, (y - a.y) * 1.2 + (Math.random() - 0.5) * 60, '#e0f2fe', 9, 0.7, 'smoke', 0);
       break;
@@ -264,7 +241,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       for (let i = 0; i < 6; i++) P(x + (i - 2.5) * 10, fy - 4, 0, -420, '#e7e5e4', 4, 0.6, 'bone', 900);
       host.spawnBurst(x, y, '#bae6fd', 16, 300, 'shard');
       break;
-    // ---- Kraken
     case 'tentacle_wrap':
       for (let i = 0; i < 3; i++) host.spawnRing(x, y - 30 + i * 22, 30, '#0f766e', 0.8, 4);
       break;
@@ -272,7 +248,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       lift(500, 0);
       for (let i = 0; i < 14; i++) P(x + (Math.random() - 0.5) * 50, fy - 4, 0, -80 - Math.random() * 80, '#ccfbf1', 3, 1.0, 'bubble', -40);
       break;
-    // ---- Arch-Fiend
     case 'brand_mark':
       host.spawnStarburst(x, y, 70, '#dc2626', 5, 0.6);
       sound.playBurn();
@@ -282,7 +257,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       for (let i = 0; i < 20; i++) P(x + (Math.random() - 0.5) * 120, fy - 4, 0, -200 - Math.random() * 200, i % 2 ? '#dc2626' : '#1c1917', 5, 0.9, 'ember', -80);
       lift(300, 0);
       break;
-    // ---- Weeping Bride
     case 'tear_rain':
       for (let i = 0; i < 16; i++) P(x + (Math.random() - 0.5) * 120, b.top + 20, 0, 320, '#94a3b8', 2.4, 1.2, 'droplet', 500);
       break;
@@ -290,7 +264,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       for (let i = 0; i < 12; i++) P(x + (Math.random() - 0.5) * 50, y - 40, (Math.random() - 0.5) * 30, 30, '#e2e8f0', 10, 1.4, 'smoke', 0);
       sound.playHorrorScreech();
       break;
-    // ---- Flesh-Weaver
     case 'needle_rain':
       for (let i = 0; i < 10; i++) P(x + (Math.random() - 0.5) * 80, y - 120, 0, 420, '#e5e7eb', 2.5, 0.5, 'shard', 0);
       break;
@@ -298,7 +271,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       for (let i = 0; i < 6; i++) host.spawnSlashArc(x, y - 30 + i * 10, 26, '#991b1b', (i % 2 ? 1 : -1) as 1 | -1, 'thrust');
       sound.playBoneCrunch();
       break;
-    // ---- Clockwork
     case 'steam_vent':
       for (let i = 0; i < 14; i++) P(x + (Math.random() - 0.5) * 40, fy - 6, (Math.random() - 0.5) * 60, -220, '#e5e7eb', 9, 0.9, 'smoke', -20);
       break;
@@ -307,7 +279,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       host.trauma = Math.min(1, host.trauma + 0.45);
       sound.playBoneCrunch();
       break;
-    // ---- Hungry Maw
     case 'maw_close':
       host.spawnSlashArc(x, y - 30, 80, c, 1, 'claw');
       host.spawnSlashArc(x, y + 10, 80, c, -1, 'claw');
@@ -316,7 +287,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       if (a) for (let i = 0; i < 12; i++) P(x, y, (a.x - x) * 2, (a.y - 30 - y) * 2, '#65a30d', 4, 0.5, 'ink', 0);
       sound.playMonsterRoar(true);
       break;
-    // ---- Umbra
     case 'echo_fade':
       for (let i = 0; i < 4; i++) host.spawnRing(x + (i - 1.5) * 30, y, 30, '#4c1d95', 0.7, 2);
       break;
@@ -325,7 +295,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       lift(400, 0);
       for (let i = 0; i < 12; i++) P(x + (Math.random() - 0.5) * 60, fy - 4, 0, -40, '#0b0a1f', 8, 0.8, 'smoke', 0);
       break;
-    // ---- Harrow
     case 'spear_pin':
       host.spawnLightning(a ? a.x : x - face * 200, a ? a.y - 20 : y, x, fy - 4, '#e7e5e4', 2);
       host.spawnBurst(x, fy - 6, c, 12, 260, 'spark');
@@ -334,7 +303,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       lift(-480, 0);
       for (let i = 0; i < 8; i++) P(x, y - i * 14, 0, -40, '#a8a29e', 3.5, 0.8, 'link', 0);
       break;
-    // ---- Rime
     case 'shard_waltz':
       ring(10, 70, '#e0f2fe', 'shard', -60);
       break;
@@ -342,7 +310,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       host.spawnRing(x, y, 46, '#f0f9ff', 0.9, 5);
       host.spawnBurst(x, y, '#f0f9ff', 20, 160, 'star');
       break;
-    // ---- Zephyra
     case 'gale_lift':
       lift(-460, face * 260);
       for (let i = 0; i < 12; i++) P(x, fy - 6, face * (100 + Math.random() * 200), -200 - Math.random() * 100, '#ecfeff', 3, 0.8, 'feather', 0);
@@ -350,7 +317,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
     case 'petal_scatter':
       for (let i = 0; i < 22; i++) P(x, y, (Math.random() - 0.3) * 300, -80 - Math.random() * 200, i % 3 ? c : '#fda4af', 4, 1.4, 'petal', 80);
       break;
-    // ---- Seren
     case 'clock_stop':
       host.slowmoTimer = Math.max(host.slowmoTimer, 1.2);
       host.spawnRing(x, y, 90, c, 0.8, 2);
@@ -359,7 +325,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
     case 'sand_fall':
       for (let i = 0; i < 24; i++) P(x + (Math.random() - 0.5) * 30, y - 40, (Math.random() - 0.5) * 20, 60, '#fde68a', 2.5, 1.2, 'dust', 300);
       break;
-    // ---- Vharos
     case 'crown_sigil':
       host.spawnRing(x, fy - 6, 120, '#fde68a', 0.7, 3);
       host.spawnRing(x, fy - 6, 80, c, 0.7, 2);
@@ -369,7 +334,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       host.trauma = Math.min(1, host.trauma + 0.4);
       host.spawnStarburst(x, fy - 20, 100, c, 12, 0.3);
       break;
-    // ---- Azathoth
     case 'chaos_bloom':
       for (let i = 0; i < 20; i++) P(x, y, (Math.random() - 0.5) * 300, (Math.random() - 0.5) * 300, ['#a855f7', '#22d3ee', '#f472b6', '#facc15'][i % 4], 4, 1.0, 'glyph', 0);
       break;
@@ -377,7 +341,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       ring(16, 120, c, 'star', -160);
       host.spawnImpactFlash(x, y, '#000000', 2);
       break;
-    // ---- Nyarlathotep
     case 'mask_peel':
       for (let i = 0; i < 5; i++) P(x, y - 40, (i - 2) * 60, -160, '#fde68a', 6, 1.2, 'scale', 600);
       break;
@@ -385,7 +348,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       host.spawnBloom(x, y - 40, 90, '#000000', 0.8, 0.9);
       for (let i = 0; i < 12; i++) P(x, y - 40, (Math.random() - 0.5) * 100, (Math.random() - 0.5) * 100, '#05030a', 6, 0.9, 'ink', 0);
       break;
-    // ---- Cthulhu
     case 'tide_crash':
       for (let i = 0; i < 20; i++) P(x - face * 120 + i * face * 10, fy - 10, face * 200, -260 - Math.random() * 100, '#5eead4', 3, 0.9, 'droplet', 900);
       break;
@@ -393,7 +355,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       lift(260, 0);
       for (let i = 0; i < 10; i++) P(x + (Math.random() - 0.5) * 60, y, 0, -50, '#c4b5fd', 4, 1.4, 'glyph', -20);
       break;
-    // ---- Valak
     case 'serpent_coil':
       for (let i = 0; i < 14; i++) {
         const ang = (i / 14) * TAU * 1.5;
@@ -403,7 +364,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
     case 'coin_curse':
       for (let i = 0; i < 18; i++) P(x, y, (Math.random() - 0.5) * 260, -200 - Math.random() * 200, '#facc15', 3.5, 1.3, 'coin', 700);
       break;
-    // ---- Grinmaw
     case 'jack_pop':
       lift(-560, 0);
       host.spawnStarburst(x, fy - 30, 80, '#f472b6', 8, 0.3);
@@ -412,7 +372,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
     case 'confetti_storm':
       for (let i = 0; i < 26; i++) P(x + (Math.random() - 0.5) * 60, y - 30, (Math.random() - 0.5) * 320, -160 - Math.random() * 220, ['#facc15', '#a855f7', '#f472b6', '#22d3ee', '#4ade80'][i % 5], 3, 1.4, 'confetti', 220);
       break;
-    // ---- Hook Abbot
     case 'toll':
       sound.playBlock(true);
       host.spawnRing(x, y, 160, '#a16207', 0.6, 5);
@@ -422,7 +381,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       lift(-520, 0);
       for (let i = 0; i < 4; i++) host.spawnLightning(x + (i - 1.5) * 30, b.top, x, y, '#a8a29e', 1.6);
       break;
-    // ---- Somnus
     case 'lullaby':
       for (let i = 0; i < 8; i++) P(x + (Math.random() - 0.5) * 60, y - 40, (Math.random() - 0.5) * 40, -40, '#ddd6fe', 4, 1.6, 'note', -10);
       break;
@@ -432,7 +390,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
         P(x + Math.cos(ang) * 50, y + Math.sin(ang) * 40, -Math.cos(ang) * 50, -Math.sin(ang) * 40, i % 3 ? '#c4b5fd' : '#fde68a', 4, 1.3, 'moth', 0);
       }
       break;
-    // ---- Mirelle
     case 'ripple_fade':
       for (let i = 0; i < 3; i++) host.spawnRing(x, fy - 4, 50 + i * 40, c, 0.6 + i * 0.2, 2);
       break;
@@ -440,7 +397,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       lift(420, 0);
       for (let i = 0; i < 12; i++) P(x + (Math.random() - 0.5) * 40, fy - 4, (Math.random() - 0.5) * 80, -300, '#ccfbf1', 3, 0.7, 'droplet', 900);
       break;
-    // ---- Marsh Butcher
     case 'lantern_out':
       host.spawnBloom(x, y, 120, '#fbbf24', 0.3, 0.8);
       for (let i = 0; i < 10; i++) P(x + (Math.random() - 0.5) * 80, y, 0, -20, '#020617', 12, 1.2, 'smoke', -10);
@@ -449,7 +405,6 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       lift(380, 0);
       for (let i = 0; i < 14; i++) P(x + (Math.random() - 0.5) * 60, fy - 4, 0, -60, '#3f6212', 4, 1.2, 'bubble', -10);
       break;
-    // ---- Assimilant
     case 'absorb':
       if (a) for (let i = 0; i < 16; i++) P(x + (Math.random() - 0.5) * 40, y + (Math.random() - 0.5) * 50, (a.x - x) * 1.5, (a.y - 20 - y) * 1.5, i % 2 ? '#22d3ee' : '#be123c', 4, 0.7, 'ink', 0);
       break;

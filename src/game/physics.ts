@@ -1,3 +1,4 @@
+import { activeCombo } from './comboChains';
 import { ARCHETYPES } from './archetypes';
 import { getFighterEffectiveSpecials, getFighterScaleMultiplier } from './evolutions';
 import { getPoseStyle } from './specialChoreography';
@@ -88,7 +89,8 @@ export function createFighter(
 ): Fighter {
   const def = ARCHETYPES[archetypeId];
   const { nodes, constraints } = createSkeleton(x, y, def.scale);
-  const capeNodes = Array.from({ length: 4 }, (_, i) => ({
+  // Monsters and swarm critters have no cape to simulate
+  const capeNodes = Array.from({ length: def.isMonster ? 0 : 4 }, (_, i) => ({
     x: x - facing * i * 6,
     y: y - 24 * def.scale + i * 7,
     oldX: x - facing * i * 6,
@@ -460,6 +462,43 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
     kneeRY = 16;
     footRX = 17 * f;
     footRY = 34;
+    if (fighter.chargeMode === 'meditate') {
+      // Seated meditation: low pelvis, crossed legs, palms together, slow breathing
+      const br = Math.sin(t * 2.4) * 1.2;
+      headX = 1 * f;
+      headY = -24 + br;
+      neckX = 0;
+      neckY = -8 + br * 0.6;
+      pelvisY = 22;
+      elbowLX = -10 * f;
+      elbowLY = 2;
+      handLX = 2 * f;
+      handLY = -6 + br * 0.4;
+      elbowRX = 11 * f;
+      elbowRY = 2;
+      handRX = 3 * f;
+      handRY = -6 + br * 0.4;
+      kneeLX = -16 * f;
+      kneeLY = 28;
+      footLX = 8 * f;
+      footLY = 34;
+      kneeRX = 16 * f;
+      kneeRY = 28;
+      footRX = -8 * f;
+      footRY = 34;
+    } else if (fighter.chargeMode === 'attack') {
+      // Coiled charged strike: weight back, striking hand drawn behind the hip
+      headX = -3 * f;
+      pelvisX = -5 * f;
+      elbowRX = -6 * f;
+      elbowRY = -4;
+      handRX = (-16 + tremor) * f;
+      handRY = 2;
+      kneeLX = -14 * f;
+      kneeLY = 18;
+      kneeRX = 14 * f;
+      kneeRY = 18;
+    }
   }
 
   if (
@@ -842,10 +881,10 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
     const easeP = 1 - Math.pow(1 - p, 2.2);
     const coil = Math.sin(p * Math.PI * 0.5);
     pelvisX = -2.5 * f * coil;
-    const comboIdx = def.basicCombo.length > 0 ? fighter.comboStep % def.basicCombo.length : 0;
+    const comboIdx = activeCombo(def, fighter).length > 0 ? fighter.comboStep % activeCombo(def, fighter).length : 0;
     const comboDef =
-      fighter.action === 'basic_windup' && def.basicCombo.length > 0
-        ? def.basicCombo[comboIdx]
+      fighter.action === 'basic_windup' && activeCombo(def, fighter).length > 0
+        ? activeCombo(def, fighter)[comboIdx]
         : null;
     const effectiveSpecials = getFighterEffectiveSpecials(fighter);
     const spStyle =
@@ -1162,10 +1201,10 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
     // Kinetic strike snap with organic follow-through arc
     const snap = Math.min(1.08, 1 - Math.pow(1 - p, 2.6) + Math.sin(p * Math.PI) * 0.08);
     pelvisX = 3.5 * f * Math.min(1, snap);
-    const comboIdx = def.basicCombo.length > 0 ? fighter.comboStep % def.basicCombo.length : 0;
+    const comboIdx = activeCombo(def, fighter).length > 0 ? fighter.comboStep % activeCombo(def, fighter).length : 0;
     const comboDef =
-      fighter.action === 'basic_active' && def.basicCombo.length > 0
-        ? def.basicCombo[comboIdx]
+      fighter.action === 'basic_active' && activeCombo(def, fighter).length > 0
+        ? activeCombo(def, fighter)[comboIdx]
         : null;
     const effectiveSpecials = getFighterEffectiveSpecials(fighter);
     const spStyle =
@@ -1976,7 +2015,7 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
 
   // Per-hit pose shaping (comboKits.ts): strike height, reach, lean, crouch, strike-path arc
   if (fighter.action === 'basic_windup' || fighter.action === 'basic_active') {
-    const cd = def.basicCombo.length ? def.basicCombo[fighter.comboStep % def.basicCombo.length] : null;
+    const cd = activeCombo(def, fighter).length ? activeCombo(def, fighter)[fighter.comboStep % activeCombo(def, fighter).length] : null;
     const pose = cd?.pose;
     if (pose) {
       const p = fighter.actionDuration > 0 ? Math.min(1, fighter.actionTimer / fighter.actionDuration) : 0.5;

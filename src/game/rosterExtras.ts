@@ -2,7 +2,7 @@ import { ab, bf, bl, bm, ch, cl, cn, co, da, de, gr, gu, hz, lf, lp, move, MoveD
 import type { ArchetypeId, ComboStepDef, SpecialAttackDef } from './types';
 
 /**
- * Roster v2 additions for the fighters who stayed: three more specials each (six in total) and two more
+ * Roster v2 additions for the fighters who stayed: more specials for six in total (the Eldritch fighters already had four) and two more
  * combo strings (three chains, 10+ distinct basic attacks). Reused choreographies from retired fighters
  * are re-themed here with new names and owners; everything else is new.
  */
@@ -24,52 +24,42 @@ export const EXTRA_SPECIALS: Record<KeptId, SpecialAttackDef[]> = {
   azathoth: [
     re('void_portal', 'Rift of the Nucleus', 'A tear opens toward the centre of all things, dragging foes in and spitting them out', { cd: 9, dmg: 40, range: [80, 420], color: '#e879f9', status: 'silence', sdur: 1.4 }),
     re('throne_gravity', 'Gravity of the Blind God', 'The space around the target folds under the weight of something vast', { cd: 9.5, dmg: 42, range: [80, 460], color: '#a21caf', status: 'cripple', sdur: 1.6 }),
-    re('soul_orb_volley', 'Spawn of Stars', 'Sheds a ring of gibbering star-spawn that home in on the living', { cd: 7, dmg: 34, range: [90, 560], color: '#f0abfc', status: 'daze', sdur: 1.4 }),
   ],
   nyarlathotep: [
     re('mist_step', 'Thousand-Form Drift', 'Dissolves into black sand and reforms behind the target', { cd: 6.4, dmg: 30, range: [90, 400], color: '#7c3aed', status: 'fear', sdur: 1.2 }),
     re('void_clone_tag', 'Faceless Double', 'Sends a faceless copy of itself sprinting at the target; on contact it binds', { cd: 7.2, dmg: 32, range: [80, 460], color: '#a855f7', status: 'shadow_bind', sdur: 1.4 }),
-    re('dominion_beam', "Pharaoh's Decree", 'A ray of black-pharaoh will that silences and burns', { cd: 8.2, dmg: 42, range: [120, 680], color: '#fbbf24', status: 'silence', sdur: 1.6 }),
   ],
   cthulhu: [
     re('summon_wraiths', 'Deep Ones Rise', 'Three drowned servants climb out of the floor and hunt its enemies', { cd: 11, dmg: 26, range: [0, 600], color: '#22c55e', status: 'fear', sdur: 1.4 }),
     re('ult_monsoon', 'Storm Over the Sunken City', 'A drowned sky opens: gales and stinging brine tear across the arena', { cd: 12, dmg: 46, range: [0, 900], color: '#4ade80', status: 'wind_shear', sdur: 1.4, timing: [0.5, 1.4, 0.5] }),
-    reg(move('x_cthulhu_abyssal_grasp', 'Abyssal Grasp', 'Face-tentacles lash out, seize the nearest foe and squeeze it against the sea floor', { cd: 8, dmg: 44, range: [0, 160], color: '#16a34a', status: 'nightmare', sdur: 1.4 }, 'kraken_crush', [te(0.05, 0.3, { radius: 200, window: 0.9, pullStrength: 360, vfx: 'ink' }), gr(0.45, 0.5), sm(0.75, 0.2, 110, { vfx: 'splash' })])),
   ],
   valak: [
     re('seed_barrage', 'Viper Eggs', 'Lobs five serpent eggs that hatch on impact in a spray of venom', { cd: 7.4, dmg: 44, range: [90, 480], color: '#f59e0b', status: 'poison', sdur: 1.6 }),
     reg(move('x_valak_gilded_wing', 'Gilded Wingbeat', 'His small angel wings flare gold and throw a storm of coins and feathers', { cd: 6.8, dmg: 42, range: [0, 300], color: '#facc15', status: 'curse', sdur: 1.2 }, 'wing_gust', [gu(0.1, 0.5, { radius: 260, vfx: 'confetti' }), pj(0.4, 0.5, 'crown_shard', 5, { projSpread: 0.5, projSpeed: 520 })])),
-    reg(move('x_valak_dragon_mount_charge', 'Dragon Mount Charge', 'Spurs the two-headed dragon forward in a fire-trailing charge', { cd: 7.6, dmg: 50, range: [60, 360], color: '#f97316', status: 'burn', sdur: 1.4 }, 'bull_stampede', [da(0.04, 640), cn(0.35, 0.4, 'twin_breath', 0.5)], { dash: { vx: 640, particle: 'ember', afterimageRate: 0.05, hitRadius: 60, damageShare: 0.5, carry: true } })),
   ],
   grinmaw: [
     re('trap_line', 'Tack Spill', 'Throws a bag of carnival tacks across the floor', { cd: 7.2, dmg: 34, range: [40, 300], color: '#c084fc', status: 'bleed', sdur: 1.6 }),
-    re('deploy_turret', 'Clown Cannon', 'Wheels out a little cannon that fires pies at anything near', { cd: 11, dmg: 10, range: [0, 520], color: '#facc15' }),
     reg(move('x_grinmaw_balloon_animals', 'Balloon Animals', 'Twists three balloon animals that waddle at the target and pop like firecrackers', { cd: 8.2, dmg: 46, range: [0, 520], color: '#f472b6', status: 'daze', sdur: 1 }, 'soul_wisps', [su(0.15, 0.7, 'confetti_blade', 3, { homing: true, vfx: 'confetti' }), ro(0.75, 0.3, 'daze', 150, { vfx: 'confetti', sfx: 'explosion' })])),
   ],
   hook_abbot: [
     re('dread_pull', 'Condemned Hook', 'A barbed chain that drags the condemned to the bell', { cd: 7, dmg: 38, range: [120, 460], color: '#ea580c', status: 'cripple', sdur: 1.4 }),
     re('bola_snare', 'Weighted Rosary', 'Whirls and throws a rosary of iron beads that wraps legs', { cd: 7.4, dmg: 36, range: [100, 480], color: '#a8a29e', status: 'root', sdur: 1.4 }),
-    reg(move('x_abbot_iron_procession', 'Iron Procession', 'Walks forward ringing the bell; each toll pulls hooks up out of the floor in front of him', { cd: 8.6, dmg: 54, range: [0, 400], color: '#f97316', status: 'bleed', sdur: 1.4 }, 'nm_tendril_impale', [ro(0.05, 0.15, 'daze', 160, { vfx: 'chains', sfx: 'roar' }), rn(0.3, 0.45, 'hook_pit', 3, { atTarget: false, offsetX: 80, spacing: 90, stagger: 0.12 }), ro(0.75, 0.4, 'cripple', 200, { vfx: 'chains' })])),
   ],
   somnus: [
     re('time_stop_field', 'Lucid Stillness', 'A dome where the dream stops moving and everyone inside hangs in the air', { cd: 9.4, dmg: 30, range: [80, 420], color: '#c4b5fd', status: 'tele_hold', sdur: 1.2 }),
     re('temporal_echo', 'Recurring Dream', 'A drowsy orb strikes now, and again a moment later as if it never happened', { cd: 7.4, dmg: 40, range: [100, 520], color: '#f0abfc', status: 'sleep', sdur: 1 }),
-    reg(move('x_somnus_night_terror', 'Night Terror', 'Steps through the target\'s shadow and screams in its ear', { cd: 7.8, dmg: 42, range: [60, 380], color: '#e11d48', status: 'nightmare', sdur: 1.6 }, 'shadow_step', [bl(0.1, 0.3, 'behind', { slashKind: 'claw', vfx: 'moths' }), ro(0.4, 0.4, 'fear', 160, { vfx: 'madness', sfx: 'roar' }), pj(0.7, 0.3, 'moth', 4, { radial: true, projSpeed: 380 })])),
   ],
   mirelle: [
     re('ice_mirror', 'Still-Water Mirror', 'Leaves a reflection on the water that bursts when struck while she slips away', { cd: 8.2, dmg: 38, range: [0, 200], color: '#99f6e4', status: 'frostbite', sdur: 1.4 }),
     re('frost_riposte', 'Well-Cold Riposte', 'Waits still as well-water; a parried blow is answered with a freezing thrust', { cd: 8, dmg: 46, range: [0, 120], color: '#5eead4', status: 'freeze', sdur: 1 }),
-    reg(move('x_mirelle_bucket_drop', 'Bucket Drop', 'A rotten well-bucket on a chain swings down from nowhere and drags its catch up', { cd: 7.4, dmg: 44, range: [80, 420], color: '#2dd4bf', status: 'cripple', sdur: 1.2 }, 'chain_hook', [pj(0.1, 0.3, 'harpoon', 1, { fromSky: true }), lf(0.45, 0.4, 140, { vy: -460, vfx: 'splash' }), hz(0.7, 0.3, 'well_portal', { radius: 70, hazardDelay: 0.05, hazardDuration: 1 })])),
   ],
   marsh_butcher: [
     re('blood_frenzy', 'Swamp Frenzy', 'A roaring charge through the reeds that hacks everything in the line', { cd: 7.6, dmg: 40, range: [60, 300], color: '#84cc16', status: 'bleed', sdur: 1.4 }),
     re('axe_boomerang', 'Cleaver Boomerang', 'Throws a meat cleaver that cuts out and back', { cd: 6.8, dmg: 36, range: [100, 460], color: '#fbbf24', status: 'bleed', sdur: 1.4 }),
-    reg(move('x_butcher_hog_tie', 'Hog-Tie', 'Snags a foe with a rope hook, drags it into the mud and stomps', { cd: 8.4, dmg: 46, range: [80, 360], color: '#65a30d', status: 'root', sdur: 1.2 }, 'nm_flesh_hook', [te(0.05, 0.3, { radius: 340, window: 0.8, pullStrength: 480 }), hz(0.45, 0.3, 'reed_snare', { radius: 70, hazardDelay: 0.05, hazardDuration: 1 }), sm(0.7, 0.4, 100, { atTarget: true, shake: 0.4, vfx: 'splash' })])),
   ],
   assimilant: [
     reg(move('x_assim_spore_vent', 'Spore Vent', 'Its nodes vent a cyan spore cloud that infects anyone inside', { cd: 7.6, dmg: 38, range: [0, 260], color: '#22d3ee', status: 'poison', sdur: 1.6 }, 'nm_blood_rain', [ro(0.05, 0, 'daze', 120, { vfx: 'ink' }), hz(0.2, 1.0, 'spore_cloud', { atTarget: false, offsetX: 40, radius: 120, hazardDelay: 0.1, hazardDuration: 1.6 })])),
     reg(move('x_assim_absorb_lunge', 'Absorbing Lunge', 'Lunges and wraps around a foe, drinking it in before it is torn loose', { cd: 7.2, dmg: 44, range: [0, 220], color: '#67e8f9', status: 'weakness', sdur: 1.4 }, 'pounce_maul', [da(0.03, 560), gr(0.3, 0.5, { lifesteal: 0.4 }), ro(0.7, 0.5, 'weakness', 130, { lifesteal: 0.3, vfx: 'ink' })])),
-    reg(move('x_assim_tendril_web', 'Tendril Web', 'Shoots tendrils to every foe in reach and pulls them together', { cd: 8.6, dmg: 46, range: [0, 360], color: '#0891b2', status: 'root', sdur: 1 }, 'nm_flesh_hook', [ch(0.1, 0.4, 4, 'whisper', { vfx: 'ink' }), pl(0.45, 0.3, 360, { pullStrength: 600 }), sl(0.7, 0.3, 'spin', 120)])),
   ],
   // ======================== Anime-style originals
   aurel_vane: [

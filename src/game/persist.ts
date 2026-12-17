@@ -5,6 +5,7 @@ export interface SavedSettings {
   muted?: boolean;
   gore?: boolean;
   speech?: boolean;
+  autoEvolve?: boolean;
   timeScale?: number;
   arenaTheme?: 'studio' | 'colosseum';
   team?: TeamId;

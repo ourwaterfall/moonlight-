@@ -82,6 +82,7 @@ interface Props {
   onToggleFfaMode: () => void;
   onToggleGore: () => void;
   onToggleSpeech: () => void;
+  onToggleAutoEvolve: () => void;
   onOpenCrashLog?: () => void;
   onToggleArenaTheme: () => void;
   onClearArena: () => void;
@@ -220,6 +221,7 @@ export const HudOverlay: React.FC<Props> = ({
   onToggleFfaMode,
   onToggleGore,
   onToggleSpeech,
+  onToggleAutoEvolve,
   onOpenCrashLog,
   onToggleArenaTheme,
   onClearArena,
@@ -423,13 +425,13 @@ export const HudOverlay: React.FC<Props> = ({
                     </option>
                     <option value="duel">1v1 Duel</option>
                     <option value="clash">3v3 Faction Clash</option>
-                    <option value="shadow_court">New Blood 3v3</option>
-                    <option value="legends_5v5">Legends 5v5</option>
-                    <option value="nightmare_legion">Nightmare Legion 4v4</option>
+                    <option value="shadow_court">Shadow Court 3v3</option>
+                    <option value="legends_5v5">Ascended 5v5</option>
+                    <option value="nightmare_legion">Horror Monsters 4v4</option>
                     <option value="monster_horde">Monster Horde vs Champions</option>
                     <option value="boss_monsters">Apex Boss Monsters Clash</option>
-                    <option value="champion_uprising">Champions vs Emperor Vharos</option>
-                    <option value="titan_raid">Titan Boss Raid</option>
+                    <option value="champion_uprising">Champions vs the Worldbreaker</option>
+                    <option value="titan_raid">Starfall Titan Raid</option>
                     <option value="chaos">4-Team Chaos Brawl</option>
                     <option value="ffa_brawl">8-Fighter Free-For-All</option>
                   </select>
@@ -446,6 +448,7 @@ export const HudOverlay: React.FC<Props> = ({
                 <MenuButton icon={muted ? <VolumeX size={15} /> : <Volume2 size={15} />} label={muted ? 'Sound: off' : 'Sound: on'} active={!muted} onClick={onToggleMute} />
                 <MenuButton icon={<Droplet size={15} />} label={hud.goreEnabled ? 'Blood: on' : 'Blood: off'} active={hud.goreEnabled} onClick={onToggleGore} />
                 <MenuButton icon={<MessageSquare size={15} />} label={hud.speechEnabled ? 'Chat bubbles: on' : 'Chat bubbles: off'} active={hud.speechEnabled} onClick={onToggleSpeech} />
+                <MenuButton icon={<Sparkles size={15} />} label={hud.autoEvolve ? 'Mid-fight evolutions: on' : 'Mid-fight evolutions: off'} active={hud.autoEvolve} testId="auto-evolve-btn" onClick={onToggleAutoEvolve} />
                 <label className="flex items-center justify-between gap-2 h-10 px-2.5 rounded bg-white/5 text-sm text-stone-200">
                   <span className="flex items-center gap-2"><Gauge size={15} /> Quality</span>
                   <select

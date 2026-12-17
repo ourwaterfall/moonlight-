@@ -158,7 +158,9 @@ export function tickKitZone(host: KitHost, h: HazardZone, dt: number, b: ArenaBo
   const pulse = (rate: number) => Math.random() < dt * rate;
   switch (h.kind) {
     case 'sun_column':
-      for (const a of alliesNear(host, h, h.radius)) a.hp = Math.min(a.maxHp, a.hp + a.maxHp * 0.04 * dt);
+      // An offensive smite only: the lingering column keeps blinding foes standing in it and never heals
+      // anyone (it used to mend every non-hostile body inside it, including whoever it was dropped on in FFA).
+      for (const f of enemiesNear(host, h, h.radius, b, 400)) f.statusEffects.blind = Math.max(f.statusEffects.blind ?? 0, 0.3);
       if (pulse(16)) host.spawnParticle(h.x + (Math.random() - 0.5) * h.radius, fy - 10, 0, -160, '#fef9c3', 2.6, 0.9, 'star', -40);
       break;
     case 'pike_wall':

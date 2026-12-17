@@ -689,42 +689,13 @@ export function inferSurfaceTexture(
   isClothBody?: boolean,
   monsterBody?: string
 ): SurfaceTextureKind {
-  switch (archetypeId) {
-    case 'reaper':
-    case 'umbra':
-      return 'shadow_mist';
-    case 'frost_mage':
-    case 'rime':
-      return 'cryo_crystal';
-    case 'ronin':
-    case 'zephyra':
-      return 'ninja_weave';
-    case 'paladin':
-    case 'valkyrie':
-    case 'vharos':
-      return 'gold_filigree';
-    case 'harrow':
-    case 'barbarian':
-      return 'weathered_leather';
-    case 'executioner':
-    case 'warden':
-      return 'rusted_iron';
-    case 'seren':
-    case 'pyromancer':
-      return 'royal_brocade';
-    default:
-      break;
-  }
   if (monsterBody === 'dragon' || monsterBody === 'hydra') return 'dragon_scales';
   if (monsterBody === 'magma') return 'magma_crust';
   if (monsterBody === 'golem') return 'chiseled_stone';
   if (monsterBody === 'werewolf' || monsterBody === 'minotaur') return 'weathered_leather';
   if (monsterBody === 'winged_fiend') return 'chiseled_stone';
-  if (archetypeId.startsWith('nm_')) {
-    if (archetypeId === 'nm_clockwork_fiend') return 'rusted_iron';
-    if (archetypeId === 'nm_hungry_maw' || archetypeId === 'nm_flesh_weaver') return 'flayed_flesh';
-    return 'shadow_mist';
-  }
+  if (monsterBody === 'nm_maw_horror' || monsterBody === 'nm_crawler') return 'flayed_flesh';
+  if (monsterBody === 'nm_wraith' || monsterBody === 'nm_stalker') return 'shadow_mist';
   if (category === 'heavy') return 'obsidian_plate';
   if (isClothBody) return 'ninja_weave';
   return 'damascus_steel';
