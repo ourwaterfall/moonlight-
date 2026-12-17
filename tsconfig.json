@@ -24,5 +24,11 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "exclude": ["dist"]
+  "exclude": [
+    "dist",
+    "src/game/archetypesAnime.ts",
+    "src/game/archetypesDbz.ts",
+    "src/game/archetypesKombat.ts",
+    "src/game/archetypesNightmare.ts"
+  ]
 }

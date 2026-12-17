@@ -48,6 +48,18 @@ export const FINISHER_SEQUENCES: Record<ArchetypeId, FinisherStep[]> = {
   somnus: S([0, 'lullaby'], [0.4, 'moth_cocoon']),
   mirelle: S([0, 'ripple_fade'], [0.4, 'well_pull']),
   marsh_butcher: S([0, 'lantern_out'], [0.45, 'bog_sink']),
+  aurel_vane: S([0, 'gale_lift'], [0.4, 'dawn_column'], [0.65, 'light_split']),
+  veyran_korr: S([0, 'kneel_force'], [0.45, 'crown_sigil'], [0.7, 'crater']),
+  calen_vey: S([0, 'shard_waltz'], [0.35, 'echo_fade']),
+  zuri_en: S([0, 'serpent_coil'], [0.5, 'spear_pin']),
+  serakai: S([0, 'star_collapse'], [0.5, 'pixel_erase']),
+  myx_4: S([0, 'absorb'], [0.3, 'acid_melt'], [0.6, 'gulp']),
+  gumori: S([0, 'jack_pop'], [0.35, 'confetti_storm']),
+  tala_voss: S([0, 'clock_stop'], [0.5, 'sheath_click'], [0.7, 'sand_fall']),
+  axi_9: S([0, 'circuit_web'], [0.3, 'gear_press'], [0.55, 'steam_vent']),
+  brakka_orr: S([0, 'stomp'], [0.3, 'debris_rain'], [0.55, 'crater']),
+  rillo_venn: S([0, 'mask_peel'], [0.4, 'petal_scatter']),
+  oryx_ten: S([0, 'chaos_bloom'], [0.5, 'unravel'], [0.75, 'faceless_void']),
   assimilant: S([0, 'absorb'], [0.5, 'cell_split']),
 };
 

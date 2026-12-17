@@ -33,7 +33,15 @@ export type BeatKind =
   | 'rewind' // return to an earlier position and restore recent HP
   | 'mimic' // copy the target's most recent special as a weaker version
   | 'infest' // plant a parasite: damage over time on the target that heals the caster
-  | 'mirror_curse'; // curse enemies in radius: damage they deal is reflected back onto them
+  | 'mirror_curse' // curse enemies in radius: damage they deal is reflected back onto them
+  | 'tether' // link the nearest foe: drags and drains it for `window` seconds
+  | 'orbit' // projectiles circle the caster and strike on contact
+  | 'wave' // travelling ground shockwave that grows outward and hits each foe once
+  | 'chain' // a strike that hops between up to `count` foes
+  | 'detonate' // burst every marked foe for bonus damage
+  | 'channel' // sustained effect during the active phase (breath, whirl, sweeping beam, gaze...)
+  | 'reflect' // send projectiles back at their owners for `window` seconds
+  | 'gust'; // horizontal wind push in front of the caster
 
 export type BeatVfx =
   | 'ring'
@@ -102,7 +110,31 @@ export interface SpecialBeatSpec {
   sfx?: 'slash' | 'zap' | 'explosion' | 'hit' | 'roar' | 'magic' | 'ice' | 'heal' | 'warp';
   slashKind?: SlashEffect['kind'];
   vfx?: BeatVfx;
+  /** Channel behaviour for kind 'channel'. */
+  channel?: ChannelKind;
+  /** Rain/hazard: extra delay added per point so eruptions roll outward. */
+  stagger?: number;
+  /** Projectiles drop from the top of the arena onto the target(s). */
+  fromSky?: boolean;
+  /** Fraction of damage dealt that heals the caster. */
+  lifesteal?: number;
+  /** Visual style for beams and shockwaves. */
+  style?: string;
+  /** Wave: travel speed in px/s. */
+  speed?: number;
 }
+
+export type ChannelKind =
+  | 'whirl'
+  | 'aerial_spin'
+  | 'flurry'
+  | 'flame_sweep'
+  | 'frost_mist'
+  | 'hellfire_breath'
+  | 'tri_stream'
+  | 'sweep_beam'
+  | 'gaze'
+  | 'twin_breath';
 
 export interface SpecialChoreoEntry {
   signature: string;
