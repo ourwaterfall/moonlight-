@@ -8,6 +8,9 @@ import { TeamDeathmatchModal } from './components/TeamDeathmatchModal';
 import { TitleScreen } from './components/TitleScreen';
 import { ARCHETYPE_LIST } from './game/archetypes';
 import { SandboxEngine } from './game/engine';
+import { CrashLogModal } from './components/CrashLogModal';
+import { consumeCrashToast, recordCrash } from './game/crashLog';
+import { loadArena, loadSettings, SavedArena, saveArena, saveSettings } from './game/persist';
 import { sound } from './game/sound';
 import { ArchetypeId, GamePhase, HudSnapshot, TeamId, ToolMode } from './game/types';
 
@@ -23,8 +26,9 @@ class ArenaErrorBoundary extends Component<{ children: ReactNode; onRecover?: ()
     return { hasError: true, errorMessage: error?.message || 'Unexpected rendering error' };
   }
 
-  componentDidCatch(_error: Error, _info: ErrorInfo) {
-    // Error captured cleanly by UI boundary so simulation does not loop-crash
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    // Error captured cleanly by UI boundary so simulation does not loop-crash; kept in the persistent crash log
+    recordCrash('boundary', error, `${error?.stack ?? ''}\n${info?.componentStack ?? ''}`);
   }
 
   render() {
@@ -115,6 +119,14 @@ export default function App() {
   const [rosterOpen, setRosterOpen] = useState(false);
   const [dockCollapsed, setDockCollapsed] = useState(true);
   const [arenaFault, setArenaFault] = useState(false);
+  const [crashLogOpen, setCrashLogOpen] = useState(false);
+  const [toast, setToast] = useState<{ text: string; restore?: SavedArena } | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showToast = useCallback((text: string, restore?: SavedArena, ms = 6000) => {
+    setToast({ text, restore });
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), ms);
+  }, []);
 
   useEffect(() => {
     engineRef.current?.setModalSuspended(missionsOpen || bossesOpen || tdmOpen || codexArchetype !== null);
@@ -132,8 +144,51 @@ export default function App() {
     );
     engineRef.current = engine;
     engine.onFault = () => setArenaFault(true);
+    engine.onNotice = (text) => showToast(text, undefined, 3500);
     engine.setDockCollapsed(true);
+
+    // Restore saved settings (survive a killed tab)
+    const saved = loadSettings();
+    if (typeof saved.muted === 'boolean') {
+      sound.muted = saved.muted;
+      setMuted(saved.muted);
+    }
+    if (typeof saved.gore === 'boolean') engine.goreEnabled = saved.gore;
+    if (typeof saved.speech === 'boolean') engine.speechEnabled = saved.speech;
+    if (typeof saved.timeScale === 'number' && Number.isFinite(saved.timeScale) && saved.timeScale > 0 && saved.timeScale <= 3) engine.timeScale = saved.timeScale;
+    if (saved.arenaTheme === 'studio' || saved.arenaTheme === 'colosseum') engine.setArenaTheme(saved.arenaTheme);
+    if (saved.team) {
+      engine.selectedTeam = saved.team;
+      setSelectedTeam(saved.team);
+    }
+    if (saved.archetype && ARCHETYPE_LIST.some((a) => a.id === saved.archetype)) {
+      engine.selectedArchetype = saved.archetype;
+      setSelectedArchetype(saved.archetype);
+    }
     engine.startLoop();
+
+    // One-time notice after a reload that followed a crash, offering the last arena back
+    const crashMsg = consumeCrashToast();
+    if (crashMsg) {
+      const last = loadArena();
+      showToast(crashMsg, last ?? undefined, 12000);
+    }
+
+    // Keep the sandbox lineup saved so a tab kill can restore it (cheap: every 5s and when the tab hides)
+    const saveNow = () => {
+      try {
+        const snap = engine.getArenaSnapshot();
+        if (snap) saveArena(snap);
+      } catch {
+        /* never let saving break the game */
+      }
+    };
+    const saveTimer = window.setInterval(saveNow, 5000);
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') saveNow();
+    };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', saveNow);
 
     // Check ?autostart=1
     const params = new URLSearchParams(window.location.search);
@@ -144,10 +199,21 @@ export default function App() {
     }
 
     return () => {
+      window.clearInterval(saveTimer);
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', saveNow);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
       engine.destroy();
       engineRef.current = null;
     };
-  }, []);
+  }, [showToast]);
+
+  // Persist settings whenever they change (skip the first pass, which still holds pre-load defaults)
+  const settingsPassRef = useRef(0);
+  useEffect(() => {
+    if (settingsPassRef.current++ === 0) return;
+    saveSettings({ muted, gore: hud.goreEnabled, speech: hud.speechEnabled, timeScale: hud.timeScale, arenaTheme: hud.arenaTheme, team: selectedTeam, archetype: selectedArchetype });
+  }, [muted, hud.goreEnabled, hud.speechEnabled, hud.timeScale, hud.arenaTheme, selectedTeam, selectedArchetype]);
 
   const handleStart = useCallback(
     (preset: 'skirmish' | 'duel' | 'empty' | 'legends_5v5' = 'skirmish') => {
@@ -513,6 +579,28 @@ export default function App() {
             </div>
           )}
 
+          {toast && (
+            <div role="status" data-testid="app-toast" className="absolute left-1/2 -translate-x-1/2 bottom-3 z-50 max-w-[92vw] w-[26rem] bg-[#121621]/95 border border-amber-500/40 rounded-lg px-3 py-2 text-xs text-stone-100 shadow-xl flex items-center gap-2">
+              <span className="flex-1">{toast.text}</span>
+              {toast.restore && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const snap = toast.restore!;
+                    setToast(null);
+                    engineRef.current?.restoreArenaSnapshot(snap);
+                  }}
+                  className="shrink-0 px-2 py-1 bg-amber-500 text-stone-950 font-bold rounded cursor-pointer"
+                >
+                  Restore arena
+                </button>
+              )}
+              <button type="button" aria-label="Dismiss" onClick={() => setToast(null)} className="shrink-0 px-1.5 text-stone-400 hover:text-white cursor-pointer">
+                ✕
+              </button>
+            </div>
+          )}
+
           {phase === 'title' && (
             <TitleScreen
               onStart={handleStart}
@@ -520,6 +608,7 @@ export default function App() {
               onOpenBossBattles={() => setBossesOpen(true)}
               onOpenTeamDeathmatch={() => setTdmOpen(true)}
               onOpenCodex={(id) => setCodexArchetype(id ?? 'umbra')}
+              onOpenCrashLog={() => setCrashLogOpen(true)}
             />
           )}
 
@@ -560,6 +649,7 @@ export default function App() {
               onCloseInspector={handleCloseInspector}
               rosterOpen={rosterOpen}
               onSetRosterOpen={setRosterOpen}
+              onOpenCrashLog={() => setCrashLogOpen(true)}
             />
           )}
         </div>
@@ -628,6 +718,8 @@ export default function App() {
           }}
         />
       )}
+
+      {crashLogOpen && <CrashLogModal onClose={() => setCrashLogOpen(false)} />}
 
       {phase === 'paused' && (
         <PauseModal

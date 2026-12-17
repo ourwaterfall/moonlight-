@@ -7,6 +7,7 @@ import {
   Droplet,
   Eye,
   EyeOff,
+  FileWarning,
   Hand,
   Home,
   Maximize2,
@@ -53,7 +54,7 @@ import {
   ToolMode,
 } from '../game/types';
 import { FighterPortrait } from './FighterPortrait';
-import { getQualitySetting, setQualitySetting, QualitySetting } from '../game/quality';
+import { getQualitySetting, isPhoneDevice, setQualitySetting, QualitySetting } from '../game/quality';
 
 export type PresetId =
   | 'duel'
@@ -84,6 +85,7 @@ interface Props {
   onToggleFfaMode: () => void;
   onToggleGore: () => void;
   onToggleSpeech: () => void;
+  onOpenCrashLog?: () => void;
   onToggleArenaTheme: () => void;
   onClearArena: () => void;
   onToggleMute: () => void;
@@ -276,6 +278,7 @@ export const HudOverlay: React.FC<Props> = ({
   onToggleFfaMode,
   onToggleGore,
   onToggleSpeech,
+  onOpenCrashLog,
   onToggleArenaTheme,
   onClearArena,
   onToggleMute,
@@ -513,13 +516,14 @@ export const HudOverlay: React.FC<Props> = ({
                     }}
                     className="h-8 px-1.5 bg-[#171b24] text-stone-100 border border-white/15 rounded text-xs font-semibold cursor-pointer"
                   >
-                    <option value="auto">Auto</option>
+                    <option value="auto">{isPhoneDevice() ? 'Auto (low on phones)' : 'Auto'}</option>
                     <option value="low">Low (battery saver)</option>
                     <option value="high">High</option>
                   </select>
                 </label>
                 <MenuButton icon={isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />} label={isFullscreen ? 'Exit full screen' : 'Full screen'} onClick={toggleFullscreen} />
                 <MenuButton icon={<EyeOff size={15} />} label="Hide HUD" onClick={closeMenuThen(() => setHudHidden(true))} />
+                {onOpenCrashLog && <MenuButton icon={<FileWarning size={15} />} label="Crash log" testId="crash-log-btn" onClick={closeMenuThen(onOpenCrashLog)} />}
               </MenuSection>
 
               <MenuSection title="Game">

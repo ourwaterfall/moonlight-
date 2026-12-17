@@ -3,6 +3,7 @@ import { ARCHETYPES } from '../game/archetypes';
 import { renderFullCharacter } from '../game/characterRenderer';
 import { ArenaBounds, createFighter, NODE_HEAD, NODE_NECK, stepFighterPhysics } from '../game/physics';
 import { ArchetypeId, TrimPattern } from '../game/types';
+import { portraitPixels } from '../game/quality';
 
 interface Props {
   archetypeId: ArchetypeId;
@@ -15,7 +16,7 @@ interface Props {
  * renderer, colours, accessories and weapon), framed on a backdrop built from the fighter's aura colour
  * and trim pattern. Rendered once per fighter into an offscreen canvas and cached as a data URL.
  */
-const PORTRAIT_PX = 192;
+const PORTRAIT_PX = portraitPixels();
 const portraitCache = new Map<ArchetypeId, string>();
 let scratchCanvas: HTMLCanvasElement | null = null;
 
@@ -147,7 +148,7 @@ function buildPortrait(archetypeId: ArchetypeId): string {
   const head = fighter.nodes[NODE_HEAD];
   const neck = fighter.nodes[NODE_NECK];
   const isBig = def.isMonster || def.scale >= 1.2;
-  const zoom = (isBig ? 1.55 : 2.25) / Math.max(0.85, def.scale);
+  const zoom = ((isBig ? 1.55 : 2.25) / Math.max(0.85, def.scale)) * (W / 192);
   const focusX = (head.x + neck.x) * 0.5 + 4;
   const focusY = isBig ? neck.y + 8 : (head.y + neck.y) * 0.5 + 6;
   ctx.save();

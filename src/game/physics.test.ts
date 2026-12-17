@@ -1213,3 +1213,27 @@ test('body separation keeps grounded fighters apart without jitter, but lets rol
   assert.equal(e.x, 600, 'a fighter jumping over passes above');
   assert.ok(Number.isFinite(a.x) && Number.isFinite(b.x));
 });
+
+test('crash log persists the last 20 entries, collapses bursts and never throws without storage', async () => {
+  const g = globalThis as any;
+  const prevWindow = g.window;
+  const mem = new Map<string, string>();
+  g.window = { localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => mem.set(k, v), removeItem: (k: string) => mem.delete(k) } };
+  try {
+    const { recordCrash, getCrashLog, clearCrashLog, formatCrashLog } = await import('./crashLog');
+    clearCrashLog();
+    recordCrash('error', 'same');
+    recordCrash('error', 'same');
+    assert.equal(getCrashLog().length, 1, 'identical errors within 3s collapse into one entry');
+    for (let i = 0; i < 30; i++) recordCrash('frame-error', new Error(`boom ${i}`));
+    const log = getCrashLog();
+    assert.equal(log.length, 20);
+    assert.equal(log[19].message, 'boom 29');
+    assert.ok(log[19].stack && Number.isFinite(log[19].t));
+    assert.ok(formatCrashLog().includes('boom 29'));
+    g.window = undefined;
+    recordCrash('error', 'no storage');
+  } finally {
+    g.window = prevWindow;
+  }
+});

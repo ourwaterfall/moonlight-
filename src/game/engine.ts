@@ -45,7 +45,8 @@ import {
   stepFighterPhysics,
 } from './physics';
 import { sound } from './sound';
-import { isLowQuality, maxCanvasDpr, maxCanvasPixels, onQualityChange } from './quality';
+import { isLowQuality, isPhoneDevice, particleKeepEvery, maxCanvasDpr, maxCanvasPixels, maxCorpses, maxHazards, maxLiveFighters, maxProjectiles, onQualityChange } from './quality';
+import { recordCrash } from './crashLog';
 import { advanceTeamDeathmatchOnKo, cloneTeamDeathmatchSnapshot, createTeamDeathmatchState, TeamDeathmatchState } from './teamDeathmatch';
 import { drawHorrorParticle, drawHorrorProjectile, drawHorrorZone, drawMadnessOverlay } from './horrorVfx';
 import { BeatVfx, getChoreography, getChoreographyForSpecial, SpecialBeatSpec } from './specialChoreography';
@@ -266,6 +267,8 @@ export class SandboxEngine {
   public faulted = false;
   private lowQuality = false;
   private particleSkip = 0;
+  /** Keep one cosmetic particle in N (quality tier; 4 on budget phones). */
+  private particleKeep = 1;
   private resizeTimer: ReturnType<typeof setTimeout> | null = null;
   private lastResizeAt = 0;
   private detachListeners: (() => void)[] = [];
@@ -304,6 +307,7 @@ export class SandboxEngine {
   /** Apply the device quality tier: canvas density, blur shadows, particle density, photo backdrop. */
   private applyQuality() {
     this.lowQuality = isLowQuality();
+    this.particleKeep = particleKeepEvery();
     this.installShadowGuard();
     if (!this.lowQuality && !this.bgImage) this.loadBackgroundArt();
     if (this.lowQuality && this.bgImage) {
@@ -336,6 +340,19 @@ export class SandboxEngine {
           desc.set!.call(this, engine.lowQuality || !Number.isFinite(v) ? 0 : v);
         },
       });
+      // CSS filters (blur, drop-shadow) are as costly as blur shadows on weak mobile GPUs: no-op them on low too
+      const fdesc = proto ? Object.getOwnPropertyDescriptor(proto, 'filter') : undefined;
+      if (fdesc && typeof fdesc.set === 'function' && typeof fdesc.get === 'function') {
+        Object.defineProperty(ctx, 'filter', {
+          configurable: true,
+          get() {
+            return fdesc.get!.call(this);
+          },
+          set(v: string) {
+            fdesc.set!.call(this, engine.lowQuality ? 'none' : v);
+          },
+        });
+      }
       this.shadowGuardInstalled = true;
     } catch {
       /* some contexts are non-extensible; shadows then stay as drawn */
@@ -384,7 +401,7 @@ export class SandboxEngine {
       this.backdropCacheKey = '';
       this.wakeLoop();
     };
-    img.src = '/src/assets/images/grand_battleground_arena_1797120338052.jpg';
+    img.src = `${(import.meta as ImportMeta & { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/'}src/assets/images/grand_battleground_arena_1797120338052.jpg`;
     this.bgImage = img;
   }
 
@@ -558,7 +575,7 @@ export class SandboxEngine {
     const newH = Math.max(240, Math.floor(rect.height));
     let newDpr = Math.min(window.devicePixelRatio || 1, maxCanvasDpr());
     const pxCap = maxCanvasPixels();
-    if (newW * newH * newDpr * newDpr > pxCap) newDpr = Math.max(0.75, Math.sqrt(pxCap / (newW * newH)));
+    if (newW * newH * newDpr * newDpr > pxCap) newDpr = Math.max(0.6, Math.sqrt(pxCap / (newW * newH)));
     newDpr = Math.round(newDpr * 100) / 100;
     if (newW === this.width && newH === this.height && newDpr === this.dpr) return;
 
@@ -624,10 +641,12 @@ export class SandboxEngine {
       } catch (err) {
         this.frameErrorCount++;
         if (this.frameErrorCount <= 5) console.error('Arena frame error:', err);
+        if (this.frameErrorCount === 1) recordCrash('frame-error', err);
         if (this.frameErrorCount > 90) {
           // Persistent failure: stop the loop and let the UI offer a recover button (never auto-reload the page)
           this.faulted = true;
           this.rafId = null;
+          recordCrash('arena-fault', `Arena loop stopped after repeated frame errors: ${(err as Error)?.message ?? err}`, (err as Error)?.stack);
           try {
             this.onFault?.();
           } catch {
@@ -669,19 +688,37 @@ export class SandboxEngine {
   private sanitizeWorld() {
     const ok = (n: number) => Number.isFinite(n);
     const before = this.fighters.length;
-    this.fighters = this.fighters.filter((f) => {
-      if (!ok(f.x) || !ok(f.y) || !ok(f.vx) || !ok(f.vy) || !ok(f.hp)) return false;
-      for (const n of f.nodes) {
-        if (!ok(n.x) || !ok(n.y) || !ok(n.oldX) || !ok(n.oldY)) return false;
+    // In-place compaction: this runs every frame, so it must not allocate a new array or closures
+    let w = 0;
+    for (let i = 0; i < before; i++) {
+      const f = this.fighters[i];
+      let good = ok(f.x) && ok(f.y) && ok(f.vx) && ok(f.vy) && ok(f.hp);
+      if (good) {
+        for (let k = 0; k < f.nodes.length; k++) {
+          const n = f.nodes[k];
+          if (!ok(n.x) || !ok(n.y) || !ok(n.oldX) || !ok(n.oldY)) {
+            good = false;
+            break;
+          }
+        }
       }
-      for (const c of f.capeNodes) {
+      if (!good) continue;
+      for (let k = 0; k < f.capeNodes.length; k++) {
+        const c = f.capeNodes[k];
         if (!ok(c.x) || !ok(c.y)) {
           c.x = f.x; c.y = f.y; c.oldX = f.x; c.oldY = f.y;
         }
       }
-      if (f.weaponTrail.some((p) => !ok(p.x) || !ok(p.y))) f.weaponTrail.length = 0;
-      return true;
-    });
+      for (let k = 0; k < f.weaponTrail.length; k++) {
+        const p = f.weaponTrail[k];
+        if (!ok(p.x) || !ok(p.y)) {
+          f.weaponTrail.length = 0;
+          break;
+        }
+      }
+      this.fighters[w++] = f;
+    }
+    this.fighters.length = w;
     if (this.fighters.length !== before) {
       console.warn(`Removed ${before - this.fighters.length} fighter(s) with corrupted physics`);
       this.pausedFrameRendered = false;
@@ -701,6 +738,7 @@ export class SandboxEngine {
     if (typeof this.canvas.addEventListener !== 'function') return;
     const onLost = (e: Event) => {
       e.preventDefault();
+      recordCrash('context-lost', 'Canvas context lost (GPU memory pressure or driver reset)');
       if (this.rafId !== null) {
         cancelAnimationFrame(this.rafId);
         this.rafId = null;
@@ -1179,6 +1217,55 @@ export class SandboxEngine {
     this.emitHud();
   }
 
+  /** Shown by the UI as a short toast (spawn cap reached and similar notices). */
+  public onNotice: ((text: string) => void) | null = null;
+
+  /** Sandbox spawn from the player's tap, respecting the per-device cap on live fighters. */
+  public userSpawnAt(x: number, y: number): boolean {
+    const cap = maxLiveFighters();
+    let alive = 0;
+    for (const f of this.fighters) if (f.action !== 'dead') alive++;
+    if (alive >= cap) {
+      this.spawnFloater(x, y - 24, `MAX ${cap} FIGHTERS`, '#f87171', 0.95);
+      try {
+        this.onNotice?.(
+          isPhoneDevice()
+            ? `Phones are limited to ${cap} fighters at once so the game doesn't run out of memory.`
+            : `The arena holds up to ${cap} fighters at once.`
+        );
+      } catch {
+        /* UI callback must not throw into the engine */
+      }
+      this.wakeLoop();
+      return false;
+    }
+    this.spawnFighter(this.selectedArchetype, this.selectedTeam, x, y);
+    return true;
+  }
+
+  /** A compact copy of the sandbox lineup (who, team, where), saved so a killed tab can restore its arena. */
+  public getArenaSnapshot(): { fighters: { a: ArchetypeId; team: TeamId; x: number }[]; ffa: boolean; match: boolean } | null {
+    if (this.phase !== 'playing' && this.phase !== 'paused') return null;
+    if (this.activeMissionId !== null || this.activeBossBattleId !== null || this.teamDeathmatchState !== null) return null;
+    const fighters = this.fighters.filter((f) => f.action !== 'dead').slice(0, 40).map((f) => ({ a: f.archetypeId, team: f.team, x: Math.round(f.x) }));
+    if (!fighters.length) return null;
+    return { fighters, ffa: this.ffaMode, match: this.matchMode };
+  }
+
+  public restoreArenaSnapshot(snap: { fighters: { a: ArchetypeId; team: TeamId; x: number }[]; ffa?: boolean; match?: boolean }) {
+    this.enterArena('empty');
+    const b = this.getBounds();
+    const cap = maxLiveFighters();
+    snap.fighters.slice(0, cap).forEach((f) => {
+      if (!ARCHETYPES[f.a]) return;
+      const x = Number.isFinite(f.x) ? f.x : (b.left + b.right) / 2;
+      this.spawnFighter(f.a, f.team, x, b.floorY - 90);
+    });
+    this.ffaMode = !!snap.ffa;
+    this.matchMode = !!snap.match;
+    this.emitHud();
+  }
+
   public spawnFighter(
     archetypeId: ArchetypeId,
     team: TeamId,
@@ -1420,7 +1507,7 @@ export class SandboxEngine {
     }
 
     // Spawn mode: spawn selected fighter cleanly without opening the inspector drawer
-    this.spawnFighter(this.selectedArchetype, this.selectedTeam, pt.x, pt.y);
+    if (!this.userSpawnAt(pt.x, pt.y)) return;
     this.wakeLoop();
     const spawnDef = ARCHETYPES[this.selectedArchetype];
     if (spawnDef.isMonster) {
@@ -1658,16 +1745,34 @@ export class SandboxEngine {
     resolveFighterBodyCollisions(this.fighters, bounds);
 
     // Remove fully faded dead ragdolls
-    this.fighters = this.fighters.filter((f) => !(f.action === 'dead' && f.deathFadeTimer <= 0));
+    // (in place, no per-frame array allocation); phones also keep only a few bodies on the floor
+    {
+      const corpseCap = maxCorpses();
+      let dead = 0;
+      for (let i = this.fighters.length - 1; i >= 0; i--) {
+        const f = this.fighters[i];
+        if (f.action !== 'dead') continue;
+        if (++dead > corpseCap && f.deathFadeTimer > 0.6) f.deathFadeTimer = 0.6;
+      }
+      let w = 0;
+      for (let i = 0; i < this.fighters.length; i++) {
+        const f = this.fighters[i];
+        if (f.action === 'dead' && f.deathFadeTimer <= 0) continue;
+        this.fighters[w++] = f;
+      }
+      this.fighters.length = w;
+    }
 
     // Step Projectiles, Hazard Zones, VFX, & Speech Bubbles
     this.updateProjectiles(simDt, bounds);
-    if (this.projectiles.length > 90) {
-      this.projectiles.splice(0, this.projectiles.length - 90);
+    const projCap = maxProjectiles();
+    if (this.projectiles.length > projCap) {
+      this.projectiles.splice(0, this.projectiles.length - projCap);
     }
     this.updateHazards(simDt, bounds);
-    if (this.hazards.length > 45) {
-      this.hazards.splice(0, this.hazards.length - 45);
+    const hazCap = maxHazards();
+    if (this.hazards.length > hazCap) {
+      this.hazards.splice(0, this.hazards.length - hazCap);
     }
     this.updateVfx(simDt);
     this.updateSpeechBubbles(simDt);
@@ -6486,7 +6591,7 @@ export class SandboxEngine {
     gravityOverride?: number
   ) {
     // Low tier: drop every other cosmetic particle
-    if (this.lowQuality && (this.particleSkip++ & 1) === 1) return;
+    if (this.particleKeep > 1 && this.particleSkip++ % this.particleKeep !== 0) return;
     const p = this.particles[this.particleCursor];
     this.particleCursor = (this.particleCursor + 1) % this.particles.length;
     p.active = true;

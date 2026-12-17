@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
+import { installCrashHandlers, recordCrash } from './game/crashLog';
 import './index.css';
 
 /** Top-level safety net: any crash outside the arena shows a recover screen instead of a blank white page. */
@@ -13,6 +14,7 @@ class RootErrorBoundary extends Component<{ children: ReactNode }, { error: stri
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('Brawlforge crashed:', error, info.componentStack);
+    recordCrash('boundary', error, `${error?.stack ?? ''}\n${info.componentStack ?? ''}`);
   }
 
   render() {
@@ -39,6 +41,7 @@ class RootErrorBoundary extends Component<{ children: ReactNode }, { error: stri
   }
 }
 
+installCrashHandlers();
 window.addEventListener('unhandledrejection', (e) => console.error('Unhandled promise rejection:', e.reason));
 
 createRoot(document.getElementById('root')!).render(

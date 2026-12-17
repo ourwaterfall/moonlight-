@@ -12,6 +12,7 @@ interface Props {
   onOpenBossBattles: () => void;
   onOpenTeamDeathmatch: () => void;
   onOpenCodex: (archetypeId?: ArchetypeId) => void;
+  onOpenCrashLog?: () => void;
 }
 
 export const TitleScreen: React.FC<Props> = ({
@@ -20,6 +21,7 @@ export const TitleScreen: React.FC<Props> = ({
   onOpenBossBattles,
   onOpenTeamDeathmatch,
   onOpenCodex,
+  onOpenCrashLog,
 }) => {
   const progress = useMemo(() => loadMissionProgress(), []);
   const completedMissions = useMemo(
@@ -240,6 +242,11 @@ export const TitleScreen: React.FC<Props> = ({
         style={{ textShadow: '0 2px 6px rgba(0,0,0,0.95)' }}
       >
         Click Arena to Spawn · Right-Click or Grab to Fling · Space Pause · Enter to Start
+        {onOpenCrashLog && (
+          <button type="button" onClick={onOpenCrashLog} className="ml-2 underline text-stone-400 hover:text-amber-300 cursor-pointer">
+            Crash log
+          </button>
+        )}
       </div>
     </div>
   );
