@@ -512,6 +512,119 @@ export interface ComboStepDef {
   piercing?: boolean;
   homing?: boolean;
   returning?: boolean;
+  /** Per-hit motion shaping applied on top of the animStyle pose (see physics.applyComboPose). */
+  pose?: ComboPose;
+  /** Impact effect for this hit (defaults to the fighter's combo kit impact). */
+  fx?: ImpactFx;
+}
+
+/** h: strike height (-1 low .. 1 high), r: reach scale, l: body lean, c: crouch, a: hand arc during the strike, t: tempo (windup scale). */
+export interface ComboPose {
+  h: number;
+  r: number;
+  l: number;
+  c: number;
+  a: number;
+  t: number;
+}
+
+export type ImpactFx =
+  | 'petal_cut'
+  | 'sun_flare'
+  | 'rock_burst'
+  | 'tracer_pop'
+  | 'static_fork'
+  | 'soul_tear'
+  | 'axe_chips'
+  | 'halo_ring'
+  | 'blood_line'
+  | 'pike_jolt'
+  | 'cinder_puff'
+  | 'frost_crack'
+  | 'leaf_whirl'
+  | 'cog_spark'
+  | 'spirit_drum'
+  | 'bat_flit'
+  | 'claw_rake'
+  | 'stone_chip'
+  | 'horn_dust'
+  | 'magma_splat'
+  | 'venom_spit'
+  | 'void_ripple'
+  | 'grave_mist'
+  | 'brine_splash'
+  | 'hell_brand'
+  | 'veil_wisp'
+  | 'stitch_snap'
+  | 'gear_clang'
+  | 'bile_burst'
+  | 'shadow_cut'
+  | 'chain_rattle'
+  | 'glass_shard'
+  | 'gust_feather'
+  | 'sand_tick'
+  | 'royal_sigil'
+  | 'chaos_flare'
+  | 'mask_flicker'
+  | 'tide_slap'
+  | 'serpent_coil'
+  | 'confetti_pop'
+  | 'bell_ring'
+  | 'moth_dust'
+  | 'reed_whip'
+  | 'mud_thud'
+  | 'tendril_lash';
+
+export type FinaleFx =
+  | 'crescent_bloom'
+  | 'aegis_nova'
+  | 'quake_dome'
+  | 'overcharge_pop'
+  | 'thunder_crown'
+  | 'scythe_eclipse'
+  | 'war_cry_burst'
+  | 'holy_cross'
+  | 'guillotine_line'
+  | 'gate_slam'
+  | 'flame_spiral'
+  | 'ice_bloom'
+  | 'thorn_ring'
+  | 'gear_fountain'
+  | 'totem_pulse'
+  | 'blood_crescent'
+  | 'moon_slash'
+  | 'statue_crack'
+  | 'gore_toss'
+  | 'lava_geyser'
+  | 'triple_snap'
+  | 'singularity_pop'
+  | 'rime_burst'
+  | 'ink_wave'
+  | 'infernal_x'
+  | 'wail_ring'
+  | 'suture_burst'
+  | 'piston_strike'
+  | 'devour_snap'
+  | 'shadow_split'
+  | 'harpoon_twist'
+  | 'shatter_lace'
+  | 'cyclone_pop'
+  | 'hourglass_flip'
+  | 'crown_burst'
+  | 'cosmic_rend'
+  | 'pharaoh_eye'
+  | 'abyss_tide'
+  | 'dragon_coil'
+  | 'jack_spring'
+  | 'penance_toll'
+  | 'dream_shatter'
+  | 'well_ripple'
+  | 'hook_reap'
+  | 'hive_burst';
+
+export interface ComboKit {
+  impact: ImpactFx;
+  finale: FinaleFx;
 }
 
 export interface SpecialAttackDef {
@@ -595,6 +708,8 @@ export interface ArchetypeDef {
   ultimate: SpecialAttackDef;
   /** Signature KO flourish played when this fighter lands a killing special/ultimate. */
   finisher: FinisherDef;
+  /** Combo identity: per-hit impact effect and closing-hit flourish (see comboKits.ts). */
+  comboKit?: ComboKit;
   /** Procedural costume pieces drawn by the character renderer. */
   accessories: AccessoryStyle[];
   trimPattern: TrimPattern;
@@ -624,6 +739,27 @@ export interface FinisherDef {
   style: FinisherStyle;
   color: string;
   description: string;
+  /** Timed step sequence played over ~1.5s (see finishers.ts); unique per fighter. */
+  sequence?: FinisherStep[];
+}
+
+export type FinisherStepKind =
+  | 'petal_storm' | 'sheath_click' | 'light_split' | 'wing_lift' | 'dawn_column' | 'crater' | 'debris_rain' | 'scope_lock'
+  | 'pixel_erase' | 'storm_cage' | 'bolt_crown' | 'soul_rip' | 'scythe_moon' | 'trophy_spin' | 'war_horn' | 'holy_seal'
+  | 'bell_halo' | 'block_drop' | 'head_roll' | 'wall_rise' | 'shield_bash' | 'ash_spiral' | 'cinder_rise' | 'ice_encase'
+  | 'frost_shatter' | 'seed_burst' | 'flower_grave' | 'circuit_web' | 'spark_pop' | 'spirit_walk' | 'drum_beat'
+  | 'blood_siphon' | 'bat_cloud' | 'moon_rise' | 'rend' | 'stone_set' | 'crumble' | 'horn_gore' | 'stomp'
+  | 'slag_melt' | 'lava_burst' | 'three_bites' | 'acid_melt' | 'eye_open' | 'unravel' | 'frost_breath' | 'bone_spire'
+  | 'tentacle_wrap' | 'deep_drag' | 'hellgate' | 'brand_mark' | 'veil_shroud' | 'tear_rain' | 'stitch_close' | 'needle_rain'
+  | 'gear_press' | 'steam_vent' | 'maw_close' | 'gulp' | 'shadow_swallow' | 'echo_fade' | 'spear_pin' | 'chain_hoist'
+  | 'glass_statue' | 'shard_waltz' | 'petal_scatter' | 'gale_lift' | 'sand_fall' | 'clock_stop' | 'kneel_force' | 'crown_sigil'
+  | 'star_collapse' | 'chaos_bloom' | 'mask_peel' | 'faceless_void' | 'dream_sink' | 'tide_crash' | 'coin_curse' | 'serpent_coil'
+  | 'jack_pop' | 'confetti_storm' | 'hook_hoist' | 'toll' | 'moth_cocoon' | 'lullaby' | 'well_pull' | 'ripple_fade'
+  | 'bog_sink' | 'lantern_out' | 'absorb' | 'cell_split';
+
+export interface FinisherStep {
+  at: number;
+  kind: FinisherStepKind;
 }
 
 export type TrimPattern =
@@ -812,6 +948,21 @@ export interface Fighter {
   infestTimer?: number;
   infestOwnerId?: number;
   mirrorCurseTimer?: number;
+  /** Tether: a link from another fighter that drags and drains this one. */
+  tetherById?: number;
+  tetherTimer?: number;
+  tetherDps?: number;
+  tetherPull?: number;
+  tetherColor?: string;
+  /** Channelled special (breath, whirl, sweeping beam...) running during the active phase. */
+  channelKind?: string;
+  channelTimer?: number;
+  channelMax?: number;
+  channelTick?: number;
+  /** Projectiles that touch this fighter are sent back at their owner. */
+  reflectTimer?: number;
+  /** Petrify build-up from a gaze. */
+  gazeBuild?: number;
   reviveUsed?: boolean;
   riseAgainFx?: boolean;
   lastSpecialUsed?: SpecialAttackDef;
@@ -976,8 +1127,22 @@ export interface Projectile {
     | 'confetti_blade'
     | 'billhook'
     | 'serpent'
-    | 'tide_wave';
-    // Anime Crossover Projectiles
+    | 'tide_wave'
+    // Attack-uniqueness pass
+    | 'judgement_blade'
+    | 'kraken_arm'
+    | 'spirit_bull'
+    | 'mud_surge'
+    | 'rubble'
+    | 'lava_bomb'
+    | 'veil_ghost'
+    | 'crown_shard'
+    | 'harpoon'
+    | 'noose'
+    | 'bat'
+    | 'orbit_gear'
+    | 'feather_blade'
+    | 'lens_shard';
   homing: boolean;
   piercing: boolean;
   returning?: boolean;
@@ -989,6 +1154,10 @@ export interface Projectile {
   rotation: number;
   hitIds: Set<number>;
   trail: { x: number; y: number }[];
+  /** Orbiting projectile: circles its owner instead of flying free. */
+  orbit?: { angle: number; radius: number; speed: number };
+  /** Falls from the top of the arena onto a point; bursts on the floor. */
+  skyfall?: boolean;
 }
 
 export interface HazardZone {
@@ -1053,14 +1222,43 @@ export interface HazardZone {
     | 'big_top'
     | 'lantern_dark'
     | 'sleep_fog'
-    | 'spring_box';
-    // Anime Crossover Domains & Hazards
+    | 'spring_box'
+    // Attack-uniqueness pass
+    | 'sun_column'
+    | 'pike_wall'
+    | 'fissure'
+    | 'rubble_field'
+    | 'labyrinth_wall'
+    | 'maw_strike'
+    | 'abyss_eye'
+    | 'ice_spire'
+    | 'waterspout'
+    | 'hell_rift'
+    | 'bridal_pool'
+    | 'iron_maiden'
+    | 'clock_face'
+    | 'gold_hoard'
+    | 'hook_pit'
+    | 'rising_water'
+    | 'sunken_pillar'
+    | 'root_eruption'
+    | 'mandala_seal'
+    | 'laser_trip'
+    | 'reed_snare'
+    | 'assimilant_bloom'
+    | 'shock_wave';
   triggered: boolean;
   endX?: number;
   endY?: number;
   status?: StatusEffectType;
   statusDuration?: number;
   hitIds: Set<number>;
+  /** Visual/behaviour variant (beam look, shockwave look). */
+  style?: string;
+  /** Travelling zones: horizontal speed and growth rate of the radius. */
+  vx?: number;
+  grow?: number;
+  maxRadius?: number;
 }
 
 export interface FloatingNumber {
@@ -1089,7 +1287,7 @@ export interface Particle {
   maxLife: number;
   gravity: number;
   drag: number;
-  kind: 'spark' | 'smoke' | 'ember' | 'ring' | 'shard' | 'slash' | 'blood' | 'gore' | 'dust' | 'moth' | 'confetti' | 'glyph' | 'link' | 'droplet' | 'ink';
+  kind: 'spark' | 'smoke' | 'ember' | 'ring' | 'shard' | 'slash' | 'blood' | 'gore' | 'dust' | 'moth' | 'confetti' | 'glyph' | 'link' | 'droplet' | 'ink' | 'feather' | 'leaf' | 'bubble' | 'coin' | 'petal' | 'cog' | 'bone' | 'star' | 'note' | 'scale';
   angle: number;
   spin: number;
   bounces?: number;

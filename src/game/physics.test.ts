@@ -9,7 +9,7 @@ import {
   ELDRITCH_LIST,
   WARRIOR_LIST,
 } from './archetypes';
-import { getChoreography, NATIVE_SPECIAL_STYLES, SPECIAL_CHOREOGRAPHY } from './specialChoreography';
+import { getChoreography, NATIVE_SPECIAL_STYLES, POSE_LIBRARY, SPECIAL_CHOREOGRAPHY } from './specialChoreography';
 import { BOSS_BATTLES, computeBossStars, getUnitCost } from './bossBattles';
 import { pickDialogueLine } from './dialogue';
 import {
@@ -354,7 +354,7 @@ test('no franchise characters remain and every special style is executable', () 
       total += beat.damageShare;
     }
     assert.ok(total <= 1.6, `${style} damage shares too high (${total})`);
-    assert.ok(NATIVE_SPECIAL_STYLES.has(entry!.poseAs), `${style} must borrow a bespoke pose`);
+    assert.ok(POSE_LIBRARY.has(entry!.poseAs), `${style} must borrow a bespoke pose`);
   }
   // Signature kits of the new fighters
   assert.ok(ARCHETYPES.umbra.specials.some((s) => s.style === 'void_clone_tag'));

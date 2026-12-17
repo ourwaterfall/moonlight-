@@ -36,6 +36,9 @@ import {
 import { sound } from './sound';
 import { drawHorrorParticle, drawHorrorProjectile, drawHorrorZone, drawMadnessOverlay } from './horrorVfx';
 import { BeatVfx, getChoreography, getChoreographyForSpecial, SpecialBeatSpec } from './specialChoreography';
+import { KitHost, moveKitProjectile, runKitBeat, spawnSkyfall, tickChannel, tickKitFighter, tryReflect } from './attackKit';
+import { drawKitZone, drawStyledBeam, tickKitZone, triggerKitZone } from './kitZones';
+import { drawKitParticle, drawKitProjectile, KIT_GROUND_PROJECTILES, KIT_TETHERED_PROJECTILES, skyfallImpact, tickKitProjectile } from './kitProjectiles';
 import {
   Afterimage,
   ArchetypeId,
@@ -2459,39 +2462,9 @@ export class SandboxEngine {
     }
 
     switch (sp.style) {
-      case 'dash_slash': {
-        sound.playSlash(true);
-        this.spawnAfterimage(f, sp.accentColor);
-        this.spawnBloom(f.x, f.y - 18, 95, sp.accentColor, 0.22, 0.75);
-        f.vx = dir * 920;
-        f.invulnTimer = 0.2;
-        this.spawnSlashArc(f.x + dir * 32, f.y - 18, 65, sp.accentColor, dir);
-        break;
-      }
       case 'crescent_wave': {
         sound.playSlash(true);
         this.spawnProjectile(f, f.x + dir * 24, f.y - 18, dir * 640, 0, 22, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, sp.accentColor, 'crescent', false, true);
-        break;
-      }
-      case 'launcher_slam': {
-        sound.playSlash(true);
-        f.vy = -440;
-        f.vx = dir * 210;
-        f.grounded = false;
-        this.spawnSlashArc(f.x + dir * 26, f.y - 22, 72, sp.accentColor, dir);
-        break;
-      }
-      case 'shield_charge': {
-        sound.playSlash(true);
-        this.spawnAfterimage(f, sp.accentColor);
-        f.vx = dir * 690;
-        this.spawnRing(f.x, f.y - 14, 48, sp.accentColor, 0.25, 3);
-        break;
-      }
-      case 'sun_slam': {
-        f.vy = -510;
-        f.vx = dir * 230;
-        f.grounded = false;
         break;
       }
       case 'bastion_heal': {
@@ -2633,6 +2606,7 @@ export class SandboxEngine {
           kind: 'beam_line',
           triggered: true,
           hitIds: new Set(),
+          style: 'rail',
         });
         this.checkBeamHits(f, f.x, f.y - 22, endX, endY, sp, true);
         break;
@@ -2656,17 +2630,17 @@ export class SandboxEngine {
           id: this.nextHazardId++,
           ownerId: f.id,
           team: f.team,
-          x: f.x + dir * 40,
+          x: Math.max(b.left + 80, Math.min(b.right - 80, f.x + dir * 120)),
           y: b.floorY,
-          radius: 90,
-          delay: 0.25,
-          maxDelay: 0.25,
+          radius: 70,
+          delay: 0.3,
+          maxDelay: 0.3,
           duration: 7.0,
           damage: sp.damage,
           knockbackY: sp.knockbackY,
           ragdollForce: sp.ragdollForce,
           color: sp.accentColor,
-          kind: 'arc_mine',
+          kind: 'laser_trip',
           triggered: false,
           hitIds: new Set(),
         });
@@ -2765,13 +2739,6 @@ export class SandboxEngine {
         }
         break;
       }
-      case 'tornado_kick': {
-        sound.playSlash(true);
-        f.vy = -370;
-        f.vx = dir * 260;
-        f.grounded = false;
-        break;
-      }
       case 'thunderclap_dash': {
         sound.playZap();
         const enemies = this.fighters
@@ -2837,6 +2804,7 @@ export class SandboxEngine {
           kind: 'beam_line',
           triggered: true,
           hitIds: new Set(),
+          style: 'tempest',
         });
         this.checkBeamHits(f, f.x, f.y - 22, endX, endY, sp, true);
         break;
@@ -2894,17 +2862,6 @@ export class SandboxEngine {
         sound.playSlash(true);
         const angle = target ? Math.atan2(target.y - 16 - (f.y - 20), target.x - f.x) : dir === 1 ? 0 : Math.PI;
         this.spawnProjectile(f, f.x + dir * 24, f.y - 20, Math.cos(angle) * 580, Math.sin(angle) * 580, 22, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, sp.accentColor, 'boomerang_scythe', false, true);
-        break;
-      }
-      case 'blood_frenzy': {
-        sound.playSlash(true);
-        this.spawnAfterimage(f, sp.accentColor);
-        f.vx = dir * (sp.style === 'blood_frenzy' ? 760 : 540);
-        this.spawnSlashArc(f.x + dir * 28, f.y - 18, 56, sp.accentColor, dir);
-        {
-          this.spawnBloom(f.x, f.y - 18, 95, '#ef4444', 0.25, 0.8);
-          this.spawnBurst(f.x, f.y - 18, '#fb7185', 14, 210, 'ember');
-        }
         break;
       }
       case 'rally_cry': {
@@ -3008,8 +2965,10 @@ export class SandboxEngine {
         sound.playZap();
         [-0.25, 0, 0.25].forEach((offset) => {
           const a = (dir === 1 ? -0.35 : Math.PI + 0.35) + offset;
-          this.spawnProjectile(f, f.x + dir * 16, f.y - 22, Math.cos(a) * 370, Math.sin(a) * 370, 9, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, sp.accentColor, 'soul_wisp', true, false);
+          this.spawnProjectile(f, f.x + dir * 16, f.y - 22, Math.cos(a) * 370, Math.sin(a) * 370, 8, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, sp.accentColor, 'bat', true, false, { status: sp.status, statusDuration: sp.statusDuration });
         });
+        // A cloud of smaller bats screens the vampire as the swarm leaves
+        for (let i = 0; i < 8; i++) this.spawnParticle(f.x + (Math.random() - 0.5) * 50, f.y - 30 - Math.random() * 30, dir * (60 + Math.random() * 120), -40 - Math.random() * 80, '#1c1917', 4, 0.6, 'feather', -60);
         break;
       }
       case 'guillotine_chop': {
@@ -3065,22 +3024,14 @@ export class SandboxEngine {
         }
         break;
       }
-      case 'pounce_maul': {
-        sound.playMonsterRoar(sp.style === 'pounce_maul');
-        this.spawnAfterimage(f, sp.accentColor);
-        f.vx = dir * (sp.style === 'pounce_maul' ? 760 : 620);
-        f.vy = -210;
-        f.grounded = false;
-        this.spawnSlashArc(f.x + dir * 24, f.y - 16, 60, sp.accentColor, dir);
-        break;
-      }
       case 'hydra_barrage': {
         const isWeb = false;
         if (isWeb) sound.playBowShot();
         else sound.playPoison();
         const base = target ? Math.atan2(target.y - 16 - (f.y - 22), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        const offsets = sp.style === 'hydra_barrage' ? [-0.26, -0.09, 0.09, 0.26] : [-0.14, 0.14];
-        const kind: Projectile['kind'] = isWeb ? 'web_net' : sp.style === 'hydra_barrage' ? 'fireball' : 'venom_glob';
+        // Four heads spit lobbed venom that arcs and splashes, unlike a straight fire volley
+        const offsets = [-0.5, -0.32, -0.16, 0.02];
+        const kind: Projectile['kind'] = isWeb ? 'web_net' : 'venom_glob';
         offsets.forEach((offset) => {
           const a = base + offset;
           this.spawnProjectile(
@@ -3089,7 +3040,7 @@ export class SandboxEngine {
             f.y - 22,
             Math.cos(a) * 560,
             Math.sin(a) * 560,
-            sp.style === 'hydra_barrage' ? 12 : 9,
+            11,
             sp.damage,
             sp.knockbackX,
             sp.knockbackY,
@@ -3098,61 +3049,9 @@ export class SandboxEngine {
             kind,
             false,
             false,
-            { status: sp.status, statusDuration: sp.statusDuration }
+            { status: sp.status, statusDuration: sp.statusDuration, gravity: 620, applyPoison: true }
           );
         });
-        break;
-      }
-      case 'eyebeam':
-      case 'stone_gaze': {
-        sound.playRailgun();
-        this.spawnBloom(f.x + dir * 18, f.y - 24, 115, sp.accentColor, 0.24, 0.85);
-        const angle = target ? Math.atan2(target.y - 16 - (f.y - 24), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        const endX = f.x + Math.cos(angle) * sp.rangeMax;
-        const endY = f.y - 24 + Math.sin(angle) * sp.rangeMax;
-        this.hazards.push({
-          id: this.nextHazardId++,
-          ownerId: f.id,
-          team: f.team,
-          x: f.x + dir * 18,
-          y: f.y - 24,
-          endX,
-          endY,
-          radius: 22,
-          delay: 0,
-          maxDelay: 0.01,
-          duration: 0.24,
-          damage: sp.damage,
-          knockbackY: sp.knockbackY,
-          ragdollForce: sp.ragdollForce,
-          color: sp.accentColor,
-          kind: 'beam_line',
-          triggered: true,
-          hitIds: new Set(),
-          status: sp.status,
-          statusDuration: sp.statusDuration,
-        });
-        this.checkBeamHits(f, f.x, f.y - 24, endX, endY, sp, !!sp.unblockable);
-        break;
-      }
-      case 'wing_gust':
-      case 'fear_howl': {
-        sound.playMonsterRoar(true);
-        this.trauma = Math.min(1, this.trauma + 0.35);
-        this.spawnBloom(f.x, f.y - 18, sp.rangeMax, sp.accentColor, 0.3, 0.85);
-        this.spawnRing(f.x, f.y - 18, sp.rangeMax * 1.15, sp.accentColor, 0.38, 6);
-        this.spawnBurst(f.x, f.y - 18, sp.accentColor, 20, 320, 'spark');
-        for (const other of this.fighters) {
-          if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && Math.hypot(other.x - f.x, other.y - f.y) < sp.rangeMax) {
-            this.applyHitWithEffects(f, other, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, !!sp.unblockable, sp.accentColor, sp.status, sp.statusDuration);
-          }
-        }
-        break;
-      }
-      case 'dragon_fire':
-      case 'ice_breath': {
-        sound.playMagicCast(sp.style === 'ice_breath' ? 'ice' : 'fire');
-        this.spawnBloom(f.x + dir * 24, f.y - 22, 110, sp.accentColor, 0.3, 0.8);
         break;
       }
       case 'kraken_crush': {
@@ -3387,10 +3286,11 @@ export class SandboxEngine {
           kind: 'beam_line',
           triggered: true,
           hitIds: new Set(),
+          style: 'lens',
         });
         this.checkBeamHits(f, f.x + dir * 16, f.y - 34, endX, endY, sp, !!sp.unblockable);
         // Fire cursed eye orb alongside gaze
-        this.spawnProjectile(f, f.x + dir * 20, f.y - 34, Math.cos(angle) * 580, Math.sin(angle) * 580, 11, Math.round(sp.damage * 0.5), 140, -100, 0.25, sp.accentColor, 'cursed_eye', true, false, {
+        this.spawnProjectile(f, f.x + dir * 20, f.y - 34, Math.cos(angle) * 580, Math.sin(angle) * 580, 11, Math.round(sp.damage * 0.5), 140, -100, 0.25, sp.accentColor, 'lens_shard', false, true, {
           status: sp.status ?? 'nightmare',
           statusDuration: sp.statusDuration ?? 3.2,
         });
@@ -3456,6 +3356,11 @@ export class SandboxEngine {
     this.spawnRing(f.x, f.y - 18, 60, sp.accentColor, 0.26, 3);
   }
 
+  /** The engine exposes its pooled spawners to the attack kit modules through this view. */
+  private get kit(): KitHost {
+    return this as unknown as KitHost;
+  }
+
   private startChoreography(f: Fighter, sp: SpecialAttackDef) {
     f.choreoBeatIndex = 0;
     f.choreoOriginX = f.x;
@@ -3488,7 +3393,19 @@ export class SandboxEngine {
           if (!isHostile(f, other, this.ffaMode) || other.action === 'dead' || f.pendingHitTargetIds.has(other.id)) continue;
           if (Math.hypot(other.x - f.x, other.y - f.y) < (cd.hitRadius ?? 80)) {
             f.pendingHitTargetIds.add(other.id);
-            this.applyHitWithEffects(f, other, Math.max(1, Math.round(sp.damage * share)), sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, !!sp.unblockable, sp.accentColor, sp.status, sp.statusDuration);
+            const kbX = cd.carry ? 0 : cd.launch ? sp.knockbackX * 0.25 : sp.knockbackX;
+            const kbY = cd.launch ? -Math.max(520, Math.abs(sp.knockbackY) * 1.5) : cd.carry ? -40 : sp.knockbackY;
+            this.applyHitWithEffects(f, other, Math.max(1, Math.round(sp.damage * share)), kbX, kbY, cd.carry ? 0 : sp.ragdollForce, f.x, !!sp.unblockable, sp.accentColor, cd.mark ? 'mark' : sp.status, cd.mark ? 2.5 : sp.statusDuration);
+          }
+        }
+        if (cd.carry) {
+          // Pin everything already struck to the front of the charge
+          for (const other of this.fighters) {
+            if (!f.pendingHitTargetIds.has(other.id) || other.action === 'dead' || !isHostile(f, other, this.ffaMode)) continue;
+            const b = this.getBounds();
+            other.x = Math.max(b.left + 20, Math.min(b.right - 20, f.x + f.facing * 46));
+            other.vx = f.vx;
+            other.vy = Math.min(other.vy, 0);
           }
         }
       }
@@ -3554,6 +3471,8 @@ export class SandboxEngine {
 
   /** Eldritch & Horror per-fighter timers: infest drain, reflection curse, the bog butcher rising again. */
   private tickHorrorEffects(f: Fighter, dt: number) {
+    tickKitFighter(this.kit, f, dt);
+    if (f.channelKind) tickChannel(this.kit, f, f.action === 'special_active' ? getFighterEffectiveSpecials(f)[f.activeSpecialIndex] : undefined, dt);
     if ((f.infestTimer ?? 0) > 0) {
       f.infestTimer = Math.max(0, (f.infestTimer ?? 0) - dt);
       if (f.action !== 'dead') {
@@ -3590,7 +3509,12 @@ export class SandboxEngine {
       if (frontOnly && Math.sign(dx || f.facing) !== f.facing && Math.abs(dx) > 24) continue;
       if (Math.hypot(dx, other.y - 16 - cy) <= radius) {
         hits++;
-        this.applyHitWithEffects(f, other, dmg, sp.knockbackX * km, sp.knockbackY * km, sp.ragdollForce * km, f.x, !!sp.unblockable, sp.accentColor, beat.status ?? sp.status, beat.statusDuration ?? sp.statusDuration);
+        const res = this.applyHitWithEffects(f, other, dmg, sp.knockbackX * km, sp.knockbackY * km, sp.ragdollForce * km, f.x, !!sp.unblockable, sp.accentColor, beat.status ?? sp.status, beat.statusDuration ?? sp.statusDuration);
+        if (beat.lifesteal && res.finalDamage > 0 && f.action !== 'dead') {
+          const amt = Math.max(1, Math.round(res.finalDamage * beat.lifesteal));
+          f.hp = Math.min(f.maxHp, f.hp + amt);
+          this.spawnFloater(f.x, f.y - 60, `+${amt}`, '#f43f5e', 0.8);
+        }
       }
     }
     return hits;
@@ -3617,6 +3541,10 @@ export class SandboxEngine {
     this.beatSfx(beat.sfx);
     if (beat.shake) this.trauma = Math.min(1, this.trauma + beat.shake);
     if (beat.hitstop) this.hitstopTimer = Math.max(this.hitstopTimer, beat.hitstop);
+    if (runKitBeat(this.kit, f, sp, beat, color)) {
+      this.beatVfx(beat.vfx, f.x, f.y - 20, color, beat.radius ?? 90);
+      return;
+    }
 
     switch (beat.kind) {
       case 'slash': {
@@ -3645,7 +3573,16 @@ export class SandboxEngine {
         const count = beat.projCount ?? 1;
         const speed = beat.projSpeed ?? 600;
         const kind = beat.projKind ?? 'spark_orb';
-        const groundKind = kind === 'ground_wave' || kind === 'gear_saw' || kind === 'crawler' || kind === 'tide_wave';
+        const groundKind = kind === 'ground_wave' || kind === 'gear_saw' || kind === 'crawler' || kind === 'tide_wave' || KIT_GROUND_PROJECTILES.has(kind);
+        if (beat.fromSky) {
+          const anchors = beat.allEnemies ? this.livingEnemies(f) : target ? [target] : [];
+          const xs: number[] = [];
+          for (const a of anchors.length ? anchors : [{ x: f.x + dir * 180 } as Fighter]) for (let i = 0; i < count; i++) xs.push(a.x + (i - (count - 1) / 2) * (beat.spacing ?? 46));
+          const perSky = Math.max(1, Math.round(dmg / Math.max(1, Math.min(xs.length, 3) * 0.8)));
+          xs.slice(0, 12).forEach((x, i) => spawnSkyfall(this.kit, f, sp, { ...beat, status, statusDuration }, clampX(x, 30), perSky, color, i % 3));
+          this.beatVfx(beat.vfx, f.x, f.y - 40, color, 80);
+          break;
+        }
         const sx = f.x + dir * 24;
         const sy = groundKind ? b.floorY - 16 : f.y - 22 + (beat.offsetY ?? 0);
         const pdir = speed < 0 ? -dir : dir;
@@ -3676,6 +3613,7 @@ export class SandboxEngine {
         this.hazards.push({
           id: this.nextHazardId++, ownerId: f.id, team: f.team, x: sx, y: sy, endX: ex, endY: ey, radius: width, delay: 0, maxDelay: 0.01,
           duration: beat.beamDuration ?? 0.3, damage: 0, knockbackY: sp.knockbackY, ragdollForce: sp.ragdollForce, color, kind: 'beam_line', triggered: true, hitIds: new Set(),
+          style: beat.style,
         });
         this.spawnBloom(sx, sy, width * 4, color, 0.25, 0.9);
         if (share > 0) this.checkBeamHits(f, sx, sy, ex, ey, { ...sp, damage: dmg, status, statusDuration }, !!sp.unblockable, width + 18);
@@ -3700,15 +3638,16 @@ export class SandboxEngine {
           }
         }
         const perDmg = share > 0 ? Math.max(1, Math.round(dmg / Math.max(1, Math.min(points.length, 3) * 0.75))) : 0;
-        for (const px of points.slice(0, 14)) {
+        points.slice(0, 14).forEach((px, idx) => {
           const hx = clampX(px, 30);
+          const delay = (beat.hazardDelay ?? 0.3) + idx * (beat.stagger ?? 0);
           this.hazards.push({
-            id: this.nextHazardId++, ownerId: f.id, team: f.team, x: hx, y: b.floorY, radius, delay: beat.hazardDelay ?? 0.3, maxDelay: beat.hazardDelay ?? 0.3,
+            id: this.nextHazardId++, ownerId: f.id, team: f.team, x: hx, y: b.floorY, radius, delay, maxDelay: delay,
             duration: beat.hazardDuration ?? 0.5, damage: perDmg, knockbackY: sp.knockbackY, ragdollForce: sp.ragdollForce, color, kind, triggered: false, hitIds: new Set(),
-            status, statusDuration,
+            status, statusDuration, style: beat.style,
           });
           this.beatVfx(beat.vfx, hx, b.floorY - 30, color, radius);
-        }
+        });
         break;
       }
       case 'pull':
@@ -3833,7 +3772,12 @@ export class SandboxEngine {
           for (const other of this.fighters) {
             if (!isHostile(f, other, this.ffaMode) || other.action === 'dead') continue;
             if (Math.hypot(other.x - f.x, other.y - f.y) > radius) continue;
-            this.applyHitWithEffects(f, other, share > 0 ? dmg : 1, sp.knockbackX * (beat.knockbackMult ?? 0.8), sp.knockbackY, sp.ragdollForce * 0.6, f.x, !!sp.unblockable, color, status ?? 'daze', statusDuration ?? 2);
+            const rr = this.applyHitWithEffects(f, other, share > 0 ? dmg : 1, sp.knockbackX * (beat.knockbackMult ?? 0.8), sp.knockbackY, sp.ragdollForce * 0.6, f.x, !!sp.unblockable, color, status ?? 'daze', statusDuration ?? 2);
+            if (beat.lifesteal && rr.finalDamage > 0 && f.action !== 'dead') {
+              const amt = Math.max(1, Math.round(rr.finalDamage * beat.lifesteal));
+              f.hp = Math.min(f.maxHp, f.hp + amt);
+              this.spawnFloater(f.x, f.y - 60, `+${amt} DRAIN`, color, 0.8);
+            }
           }
         }
         this.beatVfx(beat.vfx, f.x, f.y - 20, color, radius * 0.6);
@@ -4008,102 +3952,6 @@ export class SandboxEngine {
   private onSpecialTick(f: Fighter, sp: SpecialAttackDef, dt: number) {
     if (getChoreography(sp.style)) {
       this.tickChoreography(f, sp, dt);
-      return;
-    }
-    if (
-      sp.style === 'dash_slash' ||
-      sp.style === 'shield_charge' ||
-      sp.style === 'blood_frenzy' ||
-      sp.style === 'pounce_maul' ||
-      sp.style === 'crusader_ram' ||
-      sp.style === 'bull_stampede'
-    ) {
-      if (Math.random() < dt * 32) {
-        this.spawnAfterimage(f, sp.accentColor);
-      }
-      if (Math.random() < 0.72) {
-        const pKind = 'spark';
-        this.spawnParticle(f.x, f.y - 18, -f.vx * 0.1, 0, sp.accentColor, 4.5, 0.24, pKind);
-      }
-      for (const other of this.fighters) {
-        if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && !f.pendingHitTargetIds.has(other.id)) {
-          if (Math.hypot(other.x - f.x, other.y - f.y) < 82) {
-            f.pendingHitTargetIds.add(other.id);
-            const res = this.applyHitWithEffects(f, other, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, !!sp.unblockable, sp.accentColor, sp.status, sp.statusDuration);
-            
-          }
-        }
-      }
-    } else if (
-      sp.style === 'whirlwind' ||
-      sp.style === 'tornado_kick' ||
-      sp.style === 'spear_wall' ||
-      sp.style === 'wolf_frenzy' ||
-      sp.style === 'hydra_thrash'
-    ) {
-      
-      if (Math.random() < dt * 20) {
-        sound.playSlash(false);
-        this.spawnSlashArc(f.x + (Math.random() - 0.5) * 36, f.y - 18, sp.rangeMax * 0.65, sp.accentColor, f.facing, 'flurry');
-        for (const other of this.fighters) {
-          if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && Math.hypot(other.x - f.x, other.y - f.y) < sp.rangeMax) {
-            this.applyHitWithEffects(f, other, Math.round(sp.damage * 0.28), sp.knockbackX * 0.35, sp.knockbackY * 0.45, sp.ragdollForce * 0.3, f.x, false, sp.accentColor, sp.status, sp.statusDuration);
-          }
-        }
-      }
-    } else if (sp.style === 'flame_jet' || sp.style === 'dragon_fire' || sp.style === 'ice_breath' || sp.style === 'hydra_cone') {
-      const isIce = sp.style === 'ice_breath';
-      if (Math.random() < dt * 45) {
-        this.spawnParticle(
-          f.x + f.facing * 24,
-          f.y - 22,
-          f.facing * (350 + Math.random() * 140),
-          (Math.random() - 0.5) * 90,
-          isIce ? (Math.random() < 0.5 ? '#bae6fd' : '#38bdf8') : Math.random() < 0.5 ? '#fb923c' : '#fde047',
-          7 + Math.random() * 5,
-          0.35,
-          isIce ? 'shard' : 'ember'
-        );
-      }
-      if (!f.specialDidTrigger || f.actionTimer > sp.activeTime * 0.5) {
-        if (f.actionTimer > sp.activeTime * 0.5) f.pendingHitTargetIds.clear();
-        f.specialDidTrigger = true;
-        for (const other of this.fighters) {
-          if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && !f.pendingHitTargetIds.has(other.id)) {
-            const dx = other.x - f.x;
-            if (Math.sign(dx || f.facing) === f.facing && Math.abs(dx) < sp.rangeMax && Math.abs(other.y - f.y) < 75) {
-              f.pendingHitTargetIds.add(other.id);
-              this.applyHitWithEffects(
-                f,
-                other,
-                Math.round(sp.damage * 0.52),
-                sp.knockbackX * 0.6,
-                sp.knockbackY,
-                sp.ragdollForce,
-                f.x,
-                false,
-                sp.accentColor,
-                sp.status ?? (isIce ? 'freeze' : 'burn'),
-                sp.statusDuration ?? (isIce ? 1.8 : 2.5)
-              );
-            }
-          }
-        }
-      }
-    } else if (sp.style === 'sun_slam' || sp.style === 'launcher_slam' || sp.style === 'gargoyle_drop' || sp.style === 'lich_dive' || sp.style === 'demon_dive') {
-      if (!f.specialDidTrigger && (f.grounded || f.actionTimer >= sp.activeTime * 0.85)) {
-        f.specialDidTrigger = true;
-        sound.playExplosion();
-        this.trauma = Math.min(1, this.trauma + 0.45);
-        this.spawnBloom(f.x, f.y + 8, sp.rangeMax * 1.15, sp.accentColor, 0.28, 0.82);
-        this.spawnRing(f.x, f.y + 12, sp.rangeMax, sp.accentColor, 0.35, 6);
-        this.spawnBurst(f.x, f.y + 12, sp.accentColor, 20, 300, 'spark');
-        for (const other of this.fighters) {
-          if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && Math.hypot(other.x - f.x, other.y - f.y) < sp.rangeMax) {
-            this.applyHitWithEffects(f, other, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, !!sp.unblockable, sp.accentColor, sp.status, sp.statusDuration);
-          }
-        }
-      }
     }
   }
 
@@ -4190,8 +4038,10 @@ export class SandboxEngine {
       if (p.life >= p.maxLife) continue;
 
       const owner = this.fighters.find((f) => f.id === p.ownerId) ?? null;
+      const orbiting = moveKitProjectile(this.kit, p, owner, dt);
+      if (p.life >= p.maxLife) continue;
 
-      if (p.homing) {
+      if (p.homing && !orbiting) {
         const dummyFighter = { id: p.ownerId, team: p.team, x: p.x, y: p.y } as Fighter;
         const target = findNearestEnemy(dummyFighter, this.fighters, this.ffaMode);
         if (target) {
@@ -4211,7 +4061,9 @@ export class SandboxEngine {
         p.vy += p.gravity * dt;
       }
 
-      if (p.kind === 'boomerang_scythe' || p.kind === 'razor_glaive' || p.kind === 'axe_spin') {
+      if (orbiting || tickKitProjectile(this.kit, p, dt, bounds.floorY)) {
+        // motion handled by the attack kit
+      } else if (p.kind === 'boomerang_scythe' || p.kind === 'razor_glaive' || p.kind === 'axe_spin') {
         p.rotation += dt * (18);
         if (!p.returning && p.life > 0.7) {
           p.returning = true;
@@ -4259,8 +4111,15 @@ export class SandboxEngine {
         p.rotation = Math.atan2(p.vy, p.vx);
       }
 
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
+      if (!orbiting) {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+      }
+      if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+      if (p.skyfall && p.y >= bounds.floorY - 4) {
+        skyfallImpact(this.kit, p, owner, bounds.floorY);
+        continue;
+      }
 
       p.trail.push({ x: p.x, y: p.y });
       if (p.trail.length > 8) p.trail.shift();
@@ -4271,7 +4130,7 @@ export class SandboxEngine {
       
 
       // Arena bounds check
-      if (p.x < bounds.left || p.x > bounds.right || p.y > bounds.floorY) {
+      if ((p.x < bounds.left || p.x > bounds.right || p.y > bounds.floorY) && !p.orbit) {
         if (
           p.kind === 'fireball' ||
           p.kind === 'seed_pod' ||
@@ -4329,10 +4188,11 @@ export class SandboxEngine {
         if (!isHostile(projAttacker, target, this.ffaMode) || target.action === 'dead' || p.hitIds.has(target.id)) continue;
         const r = getFighterRadius(target) + p.radius;
         if (Math.hypot(target.x - p.x, target.y - 16 - p.y) <= r) {
+          if (tryReflect(this.kit, p, target)) break;
           p.hitIds.add(target.id);
           let kbX = p.knockbackX;
           let originX = p.x - p.vx * 0.1;
-          if ((p.kind === 'hook_chain' || p.kind === 'flesh_hook' || p.kind === 'billhook') && owner) {
+          if ((p.kind === 'hook_chain' || p.kind === 'flesh_hook' || p.kind === 'billhook' || p.kind === 'kraken_arm' || p.kind === 'noose') && owner) {
             kbX = 540;
             originX = target.x + (target.x >= owner.x ? 10 : -10);
             this.spawnLightning(owner.x, owner.y - 18, target.x, target.y - 18, p.color, 3);
@@ -4707,11 +4567,13 @@ export class SandboxEngine {
         }
         break;
       default:
+        tickKitZone(this.kit, h, dt, bounds);
         break;
     }
   }
 
   private triggerHazardExplosion(h: HazardZone, bounds: ArenaBounds) {
+    if (triggerKitZone(this.kit, h, bounds)) return;
     const owner = this.fighters.find((f) => f.id === h.ownerId) ?? null;
     // Deploy-only zones do their work per tick rather than with an opening blast
     if (h.kind === 'turret' || h.kind === 'sanctuary' || h.kind === 'ice_trail' || h.kind === 'thorn_hedge' || h.kind === 'storm_field' || h.kind === 'whirlpool' || h.kind === 'lantern_dark' || h.kind === 'sleep_fog') {
@@ -6519,7 +6381,7 @@ export class SandboxEngine {
         return true;
       }
       default:
-        return drawHorrorProjectile(ctx, p);
+        return drawHorrorProjectile(ctx, p) || drawKitProjectile(ctx, p);
     }
   }
 
@@ -6722,7 +6584,7 @@ export class SandboxEngine {
         return true;
       }
       default:
-        return drawHorrorZone(ctx, h, b, now, fade);
+        return drawHorrorZone(ctx, h, b, now, fade) || drawKitZone(ctx, h, b, now);
     }
   }
 
@@ -6730,6 +6592,10 @@ export class SandboxEngine {
     for (const h of this.hazards) {
       ctx.save();
       if (this.drawSignatureZone(ctx, h, b)) {
+        ctx.restore();
+        continue;
+      }
+      if (drawStyledBeam(ctx, h, this.titleTourTime)) {
         ctx.restore();
         continue;
       }
@@ -7091,7 +6957,40 @@ export class SandboxEngine {
   }
 
   private renderProjectiles(ctx: CanvasRenderingContext2D) {
+    // Tether links (attack kit): a taut wavering line from the binder to the bound
+    for (const t of this.fighters) {
+      if ((t.tetherTimer ?? 0) <= 0) continue;
+      const src = this.fighters.find((o) => o.id === t.tetherById);
+      if (!src) continue;
+      ctx.save();
+      ctx.strokeStyle = t.tetherColor ?? '#a855f7';
+      ctx.lineWidth = 2.5;
+      ctx.globalAlpha = Math.min(1, (t.tetherTimer ?? 0) * 2);
+      ctx.beginPath();
+      ctx.moveTo(src.x, src.y - 20);
+      const mx = (src.x + t.x) / 2;
+      const my = (src.y + t.y) / 2 - 20 + Math.sin(this.titleTourTime * 20) * 6;
+      ctx.quadraticCurveTo(mx, my, t.x, t.y - 20);
+      ctx.stroke();
+      ctx.restore();
+    }
     for (const p of this.projectiles) {
+      const kitTether = KIT_TETHERED_PROJECTILES[p.kind];
+      if (kitTether) {
+        const owner = this.fighters.find((f) => f.id === p.ownerId);
+        if (owner) {
+          ctx.save();
+          ctx.strokeStyle = kitTether.color;
+          ctx.lineWidth = kitTether.width;
+          ctx.setLineDash(kitTether.dash);
+          ctx.beginPath();
+          ctx.moveTo(owner.x, owner.y - 18);
+          ctx.quadraticCurveTo((owner.x + p.x) / 2, Math.min(owner.y, p.y) - 30, p.x, p.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+      }
       // Tethered chain/sinew line for hook_chain & flesh_hook
       if (p.kind === 'hook_chain' || p.kind === 'flesh_hook' || p.kind === 'billhook') {
         const owner = this.fighters.find((f) => f.id === p.ownerId);
@@ -7425,7 +7324,7 @@ export class SandboxEngine {
         ctx.beginPath();
         ctx.ellipse(0, 0, p.size * grow * 1.3, p.size * grow * 0.8, 0, 0, Math.PI * 2);
         ctx.fill();
-      } else if (drawHorrorParticle(ctx, p)) {
+      } else if (drawHorrorParticle(ctx, p) || drawKitParticle(ctx, p)) {
         // moths, confetti, glyphs, chain links, droplets and ink are drawn by the horror VFX module
       } else if (p.kind === 'shard') {
         ctx.beginPath();
