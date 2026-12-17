@@ -994,6 +994,8 @@ export interface ArchetypeDef {
   headStyle: HeadgearStyle;
   isClothBody?: boolean;
   rangedBasicKind?: Projectile['kind'];
+  /** How this fighter fights (combatIdentity.ts). Melee and grappler kits never fire projectiles. */
+  identity?: 'melee' | 'grappler' | 'ranged' | 'caster' | 'hybrid';
   primaryColor: string;
   secondaryColor: string;
   glowColor: string;
@@ -1374,6 +1376,9 @@ export interface Fighter {
   aimLead?: boolean;
   /** Damage bonus banked by a charged strike, spent on the next basic hit. */
   chargedStrike?: number;
+  /** While aimTimer > 0 the front arm points along aimAngle (radians, screen space). */
+  aimAngle?: number;
+  aimTimer?: number;
 }
 
 export interface SpeechBubble {

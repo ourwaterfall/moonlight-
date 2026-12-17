@@ -2,6 +2,7 @@ import type { AiCommand } from './ai';
 import type { ArchetypeDef, ArchetypeId, Fighter, FighterAiProfile, HazardZone, Projectile, SpecialAttackDef } from './types';
 import { getRarity, rarityRank } from './rarity';
 import { getChoreography } from './specialChoreography';
+import { isCloseIdentity } from './combatIdentity';
 
 /**
  * Behaviour library. A data-driven set of 50+ tactical behaviours layered on top of the core AI (which
@@ -71,6 +72,8 @@ export interface BehaviorDef {
   act: (c: BehaviorCtx, cmd: AiCommand) => void;
 }
 
+/** A fighter with a ranged weapon that can see its target (melee and grapplers never shoot). */
+const shooter = (c: BehaviorCtx) => !!c.def.rangedBasicKind && !isCloseIdentity(c.def.identity) && (c.target.stealthTimer ?? 0) <= 0;
 const has = (sp: SpecialAttackDef, ...words: string[]) => words.some((w) => (sp.style as string).includes(w) || sp.name.toLowerCase().includes(w));
 const away = (c: BehaviorCtx) => (c.dirToTarget * -1) as 1 | -1;
 const moveTo = (cmd: AiCommand, dir: 1 | -1, scale = 1) => {
@@ -210,19 +213,19 @@ export const BEHAVIORS: BehaviorDef[] = [
     act: (c, cmd) => { cmd.triggerSpecialIndex = c.specials.length - 1; } },
   // ------------------------------------------------------------------ ranged
   { id: 'lead_shot', label: 'Lead a moving target', category: 'ranged', cooldown: 1.5,
-    when: (c) => (c.def.rangedBasicKind && c.basicReady && Math.abs(c.target.vx) > 120 && c.absDx > 140 && c.absDx < 520 ? 1.9 : 0),
+    when: (c) => (shooter(c) && c.basicReady && Math.abs(c.target.vx) > 120 && c.absDx > 140 && c.absDx < 520 ? 1.9 : 0),
     act: (_c, cmd) => { cmd.triggerBasic = true; cmd.leadAim = true; } },
   { id: 'kite_shoot', label: 'Backpedal and shoot', category: 'ranged', cooldown: 2,
-    when: (c) => (c.def.rangedBasicKind && c.absDx < 200 && !c.cornered ? 1.7 : 0),
+    when: (c) => (shooter(c) && c.absDx < 200 && !c.cornered ? 1.7 : 0),
     act: (c, cmd) => { cmd.wantRetreat = true; moveTo(cmd, away(c), 1); cmd.newFacing = c.dirToTarget; if (c.basicReady) cmd.triggerBasic = true; } },
   { id: 'snipe_hold', label: 'Hold max range', category: 'ranged', cooldown: 2,
-    when: (c) => (c.def.rangedBasicKind && c.absDx > 260 && c.absDx < 560 && c.basicReady ? 1.3 : 0),
+    when: (c) => (shooter(c) && c.absDx > 260 && c.absDx < 560 && c.basicReady ? 1.3 : 0),
     act: (_c, cmd) => { cmd.triggerBasic = true; cmd.leadAim = true; } },
   { id: 'zone_trap', label: 'Trap the approach', category: 'ranged', cooldown: 4,
     when: (c) => (Math.sign(c.target.vx) === c.dirToTarget * -1 && Math.abs(c.target.vx) > 60 && c.readySpecial((sp) => has(sp, 'trap', 'mine', 'snare', 'field', 'wall', 'egg', 'cage', 'shell')) >= 0 ? 2 : 0),
     act: (c, cmd) => { cmd.triggerSpecialIndex = c.readySpecial((sp) => has(sp, 'trap', 'mine', 'snare', 'field', 'wall', 'egg', 'cage', 'shell')); } },
   { id: 'jump_shot', label: 'Jump and shoot down', category: 'ranged', cooldown: 2.4,
-    when: (c) => (c.def.rangedBasicKind && c.canHop && c.absDx > 110 && c.absDx < 420 && c.basicReady ? 1.1 : 0),
+    when: (c) => (shooter(c) && c.canHop && c.absDx > 110 && c.absDx < 420 && c.basicReady ? 1.1 : 0),
     act: (_c, cmd) => { cmd.wantJump = true; cmd.wantAirShoot = true; } },
   // ------------------------------------------------------------------ movement
   { id: 'flank_behind', label: 'Flank behind', category: 'movement', cooldown: 3,
@@ -390,7 +393,8 @@ export function getBehaviorProfile(def: ArchetypeDef, profile: FighterAiProfile)
   else W(['heal_special', 'intimidate'], 0.9, out);
   if (def.swarm) W(['swarm_surround', 'pounce_leap', 'panic', 'flee_low_hp'], 1.4, out);
   if (def.isAscended) W(['transform', 'aura_charge', 'counter_beam', 'dash_in'], 1.6, out);
-  if (def.rangedBasicKind) W(['lead_shot', 'kite_shoot', 'snipe_hold', 'jump_shot'], 1.3, out);
+  const shoots = !!def.rangedBasicKind && !isCloseIdentity(def.identity);
+  if (shoots) W(['lead_shot', 'kite_shoot', 'snipe_hold', 'jump_shot'], 1.3, out);
   if (def.personality === 'cowardly') W(['flee_low_hp', 'panic', 'retreat_to_heal', 'kite_shoot'], 1.4, out);
   if (def.personality === 'feral') W(['rage_mode', 'pressure_rush', 'ground_pound', 'pounce_leap', 'intimidate'], 1.3, out);
   if (def.personality === 'proud') W(['taunt_downed', 'finish_low_target', 'charge_heavy', 'rage_mode'], 1.2, out);

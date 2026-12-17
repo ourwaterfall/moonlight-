@@ -2062,6 +2062,24 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
       }
     }
   }
+  // Shooting: the front arm points along the shot (set by the engine when a projectile leaves the hand),
+  // the off hand braces the weapon, and the head turns to sight down the line.
+  if ((fighter.aimTimer ?? 0) > 0 && fighter.aimAngle !== undefined && fighter.action !== 'ragdoll' && fighter.action !== 'dead') {
+    const ca = Math.cos(fighter.aimAngle);
+    const sa = Math.sin(fighter.aimAngle);
+    const shX = neckX + 3 * f;
+    const shY = neckY + 2;
+    elbowRX = shX + ca * 13;
+    elbowRY = shY + sa * 13;
+    handRX = shX + ca * 27;
+    handRY = shY + sa * 27;
+    elbowLX = shX + ca * 8 - sa * 4 * f;
+    elbowLY = shY + sa * 8 + 5;
+    handLX = shX + ca * 17;
+    handLY = shY + sa * 17 + 2;
+    headX = neckX + ca * 4;
+    headY = neckY - 17 + sa * 3;
+  }
   if (!Number.isFinite(headX + headY + neckX + neckY + pelvisX + pelvisY + handRX + handRY + handLX + handLY + elbowRX + elbowRY + elbowLX + elbowLY)) {
     headX = 2 * f; headY = -44; neckX = f; neckY = -26; pelvisX = 0; pelvisY = -4;
     elbowLX = -10 * f; elbowLY = -16; handLX = -4 * f; handLY = -8; elbowRX = 11 * f; elbowRY = -17; handRX = 20 * f; handRY = -14;

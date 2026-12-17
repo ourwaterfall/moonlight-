@@ -2,6 +2,7 @@ import { activeCombo } from './comboChains';
 import { ARCHETYPES } from './archetypes';
 import { getFighterAiProfile } from './aiProfiles';
 import { getFighterEffectiveSpecials } from './evolutions';
+import { isCloseIdentity } from './combatIdentity';
 import { getChoreography } from './specialChoreography';
 import { Fighter, HazardZone, Projectile, SpecialAttackDef, TeamId } from './types';
 import { BEHAVIORS, BehaviorCtx, BehaviorMemory, BehaviorProfile, chooseBehavior, getBehaviorProfile } from './behaviors';
@@ -750,7 +751,8 @@ export function decideFighterAi(
   }
 
   // 5. Aerial and combo follow-ups
-  const canRangedShoot = Boolean(def.rangedBasicKind);
+  // Only fighters with a ranged weapon shoot, and only at a target they can see (melee/grappler never do)
+  const canRangedShoot = Boolean(def.rangedBasicKind) && !isCloseIdentity(def.identity) && (target.stealthTimer ?? 0) <= 0;
   if (canRangedShoot && !fighter.grounded && fighter.basicCooldownTimer <= 0.15 && absDx <= Math.max(460, def.preferredMaxRange * 1.15) && rng() < 0.72 + profile.aerialAggression * 0.25) {
     cmd.wantAirShoot = true;
     return cmd;

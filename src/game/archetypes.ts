@@ -13,6 +13,8 @@ import { getRarity, rarityRank } from './rarity';
 import { COMBO_KITS } from './comboKits';
 import { FINISHER_SEQUENCES } from './finisherSequences';
 import { BALANCE } from './balance';
+import { applyCloseKit, FIGHTER_IDENTITY } from './combatIdentity';
+import { SPECIAL_CHOREOGRAPHY } from './specialChoreography';
 
 export const ARCHETYPES: Record<ArchetypeId, ArchetypeDef> = {
   // ==================== ELDRITCH & HORROR ====================
@@ -43,6 +45,9 @@ for (const a of Object.values(ARCHETYPES)) {
   const chains = (EXTRA_CHAINS as Partial<Record<ArchetypeId, ArchetypeDef['basicCombo'][]>>)[a.id];
   if (chains && !a.comboChains) a.comboChains = chains;
   a.ultimate = { ...a.ultimate, isUltimate: true, cooldown: 4 };
+  // Combat identity (melee / grappler / ranged / caster / hybrid): melee and grappler kits are rebuilt so they never fire projectiles
+  a.identity = a.identity ?? FIGHTER_IDENTITY[a.id];
+  applyCloseKit(a, (st) => SPECIAL_CHOREOGRAPHY[st], (st, e) => { SPECIAL_CHOREOGRAPHY[st] = e; });
   const dn = DISPLAY_NAMES[a.id];
   if (dn) {
     if (dn.name) a.name = dn.name;

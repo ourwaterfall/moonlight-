@@ -56,6 +56,8 @@ import { playFinaleFx, playImpactFx } from './comboKits';
 import { KitHost, moveKitProjectile, runKitBeat, spawnSkyfall, tickChannel, tickKitFighter, tryReflect } from './attackKit';
 import { drawKitZone, drawStyledBeam, tickKitZone, triggerKitZone } from './kitZones';
 import { runtimeCounters } from './runtimeCounters';
+import { closeBeatAtRuntime, isCloseIdentity, isShotSpecial, NATIVE_PROJECTILE_STYLES } from './combatIdentity';
+import { chestOf, handPoint, hasLineOfSight, solveAim } from './aim';
 import { AscHost, drawAscendedAura, drawClashBeam, runAscendedBeat, teleportFighter, tickClashBeam } from './ascendedKit';
 import { drawKitParticle, drawKitProjectile, KIT_GROUND_PROJECTILES, KIT_TETHERED_PROJECTILES, skyfallImpact, tickKitProjectile } from './kitProjectiles';
 import {
@@ -123,6 +125,16 @@ interface LightPillarEffect {
   life: number;
   maxLife: number;
 }
+
+/** Muzzle speeds of ranged basic shots, px/s. */
+const RANGED_SPEED: Partial<Record<Projectile['kind'], number>> = {
+  scatter: 900, rifle_round: 1000, bullet: 900, bolt: 780, arrow: 700, wind_bolt: 780, ice_lance: 640, fireball: 560,
+  soul_skull: 560, spark_orb: 560, purple_orb: 560, green_orb: 560, shadow_ball: 560, force_ball: 540, acid_orb: 500,
+  acid_flask: 480, sand_grenade: 480, soul_wisp: 400, pebble: 600, slime_glob: 480, venom_glob: 560, web_net: 580,
+  spore_pod: 450, eyebeam_bolt: 780, boulder: 520, feather_dart: 740, razor_glaive: 680, spirit_slash: 720, shuriken: 760,
+};
+/** Ranged basics thrown in an arc. */
+const LOBBED_KINDS: ReadonlySet<Projectile['kind']> = new Set<Projectile['kind']>(['acid_flask', 'sand_grenade', 'slime_glob', 'spore_pod', 'boulder']);
 
 export class SandboxEngine {
   private canvas: HTMLCanvasElement;
@@ -1634,6 +1646,7 @@ export class SandboxEngine {
       if (f.hitFlashTimer > 0) {
         f.hitFlashTimer = Math.max(0, f.hitFlashTimer - realDt);
       }
+      if (f.aimTimer) f.aimTimer = Math.max(0, f.aimTimer - realDt);
     }
 
     // Hitstop freezes simulation physics briefly while keeping shake & flash crisp
@@ -3139,6 +3152,7 @@ export class SandboxEngine {
       f.isFlying = false;
     }
 
+    if (cmd.triggerSpecialIndex >= 0 && !this.specialUsable(f, cmd.triggerSpecialIndex)) cmd.triggerSpecialIndex = -1;
     if (cmd.triggerSpecialIndex >= 0) {
       if (f.comboWindowTimer > 0 && f.comboCount >= 1) {
         f.comboCount += 1;
@@ -3478,6 +3492,32 @@ export class SandboxEngine {
     this.spawnFloater(victim.x, victim.y - 68, label, '#fbbf24', 1.15);
   }
 
+  /**
+   * Shot specials (projectiles and beams) need a target in range and in line of sight; melee and
+   * grappler fighters never start a native projectile special. Keeps ranged kits from firing blind.
+   */
+  private specialUsable(f: Fighter, index: number): boolean {
+    const sp = getFighterEffectiveSpecials(f)[index];
+    if (!sp) return false;
+    const def = ARCHETYPES[f.archetypeId];
+    const close = isCloseIdentity(def.identity);
+    if (close && NATIVE_PROJECTILE_STYLES.has(sp.style as string)) return false;
+    if (close || !isShotSpecial(sp, getChoreography(sp.style))) return true;
+    const target = findNearestEnemy(f, this.fighters, this.ffaMode);
+    if (!target) return false;
+    const dist = Math.hypot(target.x - f.x, target.y - f.y);
+    if (dist > sp.rangeMax + 30 || dist < sp.rangeMin - 30) return false;
+    return hasLineOfSight(f, target, this.getBounds());
+  }
+
+  /** Points the front arm along a shot for a moment (the rig reads aimAngle/aimTimer). */
+  private poseAim(f: Fighter, angle: number, hold = 0.32) {
+    f.aimAngle = angle;
+    f.aimTimer = hold;
+    const c = Math.cos(angle);
+    if (Math.abs(c) > 0.05) f.facing = c > 0 ? 1 : -1;
+  }
+
   private startSpecial(f: Fighter, index: number) {
     const def = ARCHETYPES[f.archetypeId];
     const effective = getFighterEffectiveSpecials(f);
@@ -3488,6 +3528,8 @@ export class SandboxEngine {
       f.specialCooldowns.push(0);
     }
     const effScale = def.scale * getFighterScaleMultiplier(f);
+    const faceT = findNearestEnemy(f, this.fighters, this.ffaMode);
+    if (faceT && Math.abs(faceT.x - f.x) > 4) f.facing = faceT.x >= f.x ? 1 : -1;
     f.action = 'special_windup';
     f.actionTimer = 0;
     f.actionDuration = sp.windupTime;
@@ -3536,72 +3578,38 @@ export class SandboxEngine {
     const def = ARCHETYPES[f.archetypeId];
     const profile = getFighterAiProfile(f.archetypeId);
     const target = findNearestEnemy(f, this.fighters, this.ffaMode);
-    const kind: Projectile['kind'] = def.rangedBasicKind ?? 'spark_orb';
+    // Only fighters with a ranged weapon shoot from the air, and only at a target they can see and reach
+    if (!def.rangedBasicKind || isCloseIdentity(def.identity) || !target) return;
+    const kind: Projectile['kind'] = def.rangedBasicKind;
+    const range = Math.max(def.basicRange, def.preferredMaxRange * 1.15, 360);
+    if (Math.hypot(target.x - f.x, target.y - f.y) > range || !hasLineOfSight(f, target, this.getBounds())) return;
     const evo = getActiveEvolutionDef(f.archetypeId, f.evolutionStage);
     const color = evo?.auraColor ?? def.glowColor;
-    const speedMap: Record<string, number> = {
-      scatter: 920,
-      rifle_round: 1020,
-      bullet: 920,
-      bolt: 790,
-      arrow: 710,
-      wind_bolt: 790,
-      ice_lance: 660,
-      fireball: 570,
-      soul_skull: 580,
-      spark_orb: 590,
-      purple_orb: 590,
-      green_orb: 590,
-      shadow_ball: 580,
-      force_ball: 570,
-      eyebeam_bolt: 820,
-      feather_dart: 760,
-      razor_glaive: 700,
-      spirit_slash: 740,
-    };
-    const spd = speedMap[kind] ?? 620;
-    const muzzleX = f.x + f.facing * 24;
-    const muzzleY = f.y - 22;
-    let tx = target ? target.x : f.x + f.facing * 320;
-    let ty = target ? target.y - 18 : f.y + 40;
-    if (target) {
-      f.facing = target.x >= f.x ? 1 : -1;
-      const dist = Math.hypot(target.x - muzzleX, target.y - 18 - muzzleY);
-      const leadScale = Math.max(0.15, (profile.intelligence - 0.15) * 0.95);
-      const flightT = Math.min(0.45, dist / Math.max(320, spd)) * leadScale;
-      tx += target.vx * flightT;
-      ty += target.vy * flightT * 0.5;
-    }
-    const baseAngle = Math.atan2(ty - muzzleY, tx - muzzleX);
-    const burstCount = !f.grounded && (profile.aerialAggression >= 0.65 || f.comboCount >= 3) ? 3 : 2;
-    const spread = 0.13;
+    const spd = RANGED_SPEED[kind] ?? 620;
+    const lobbed = LOBBED_KINDS.has(kind);
+    const gravity = lobbed ? 580 : kind === 'arrow' || kind === 'pebble' ? 140 : 0;
+    const effS = def.scale * getFighterScaleMultiplier(f);
+    const c = chestOf(target, ARCHETYPES[target.archetypeId].scale);
+    const rough = Math.atan2(c.y - (f.y - 24 * effS), c.x - f.x);
+    const muzzle = handPoint(f, effS, rough);
+    const sol = solveAim(muzzle.x, muzzle.y, c.x, c.y, target.vx, target.vy, spd, gravity, 0.55 + profile.intelligence * 0.45, target.grounded);
+    this.poseAim(f, sol.angle, 0.3);
+    const burstCount = !f.grounded && (profile.aerialAggression >= 0.65 || f.comboCount >= 3) ? 2 : 1;
     const dmg = Math.max(4, Math.round(def.basicDamage * 0.72));
-
     for (let i = 0; i < burstCount; i++) {
-      const ang = baseAngle + (i - (burstCount - 1) / 2) * spread;
+      const ang = sol.angle + (burstCount > 1 ? (i - 0.5) * 0.05 : 0);
       this.spawnProjectile(
-        f,
-        muzzleX,
-        muzzleY,
-        Math.cos(ang) * spd,
-        Math.sin(ang) * spd,
-        kind === 'boulder' ? 11 : 7,
-        dmg,
-        def.basicKnockback * 0.75,
-        target && !target.grounded ? -180 : -110,
-        0.08,
-        color,
-        kind,
-        kind === 'soul_wisp',
-        kind === 'rifle_round' || kind === 'spirit_slash'
+        f, muzzle.x, muzzle.y, Math.cos(ang) * spd, Math.sin(ang) * spd, kind === 'boulder' ? 11 : 7, dmg,
+        def.basicKnockback * 0.75, target && !target.grounded ? -180 : -110, 0.08, color, kind, kind === 'soul_wisp',
+        kind === 'rifle_round' || kind === 'spirit_slash', { gravity }
       );
     }
     sound.playAirShoot();
     f.vy = Math.min(f.vy, -195);
     f.grounded = false;
     f.comboWindowTimer = Math.max(f.comboWindowTimer, 2.0);
-    this.spawnImpactFlash(muzzleX, muzzleY, color, 0.72);
-    this.spawnRing(f.x, f.y - 16, 44, color, 0.2, 2.6);
+    this.spawnImpactFlash(muzzle.x, muzzle.y, color, 0.72);
+    this.spawnRing(muzzle.x, muzzle.y, 30, color, 0.18, 2.2);
   }
 
   private executeBasicStrike(f: Fighter) {
@@ -3633,60 +3641,52 @@ export class SandboxEngine {
     const stepColor = getActiveEvolutionDef(f.archetypeId, f.evolutionStage)?.auraColor ?? def.auraColor;
     const isLastStep = comboIdx === activeCombo(def, f).length - 1;
 
-    // Ranged basic attacks: casters fire on shot/burst steps, or whenever the foe is out of melee reach
+    // Ranged basic attacks: shooters fire on shot/burst steps, or whenever the foe is out of melee reach,
+    // and only at a target in range and in line of sight. Shots leave the hand, lead the target and arc
+    // correctly when lobbed.
     const isShotStep = stepDef.animStyle === 'shot' || stepDef.animStyle === 'burst';
-    if (def.rangedBasicKind && (isShotStep || !target || Math.abs(target.x - f.x) > 120)) {
-      let tx = target ? target.x : f.x + f.facing * 360;
-      let ty = target ? target.y - 16 : f.y - 20;
-      const speedMap: Record<string, number> = {
-        scatter: 900,
-        rifle_round: 980,
-        bullet: 900,
-        bolt: 760,
-        arrow: 660,
-        wind_bolt: 760,
-        ice_lance: 620,
-        fireball: 520,
-        soul_skull: 540,
-        spark_orb: 500,
-        purple_orb: 520,
-        green_orb: 530,
-        shadow_ball: 510,
-        force_ball: 500,
-        acid_orb: 480,
-        acid_flask: 460,
-        sand_grenade: 470,
-        soul_wisp: 380,
-        pebble: 540,
-        slime_glob: 450,
-        venom_glob: 530,
-        web_net: 580,
-        spore_pod: 430,
-        eyebeam_bolt: 760,
-        boulder: 510,
-        feather_dart: 720,
-        razor_glaive: 660,
-        spirit_slash: 700,
-      };
-      const spd = speedMap[def.rangedBasicKind] ?? 540;
-      if (target) {
-        const dist = Math.hypot(tx - f.x, ty - (f.y - 20));
-        const leadScale = f.aimLead ? 1 : Math.max(0.1, (profile.intelligence - 0.15) * 0.92);
-        f.aimLead = false;
-        const leadT = Math.min(0.42, dist / Math.max(320, spd)) * leadScale;
-        tx += target.vx * leadT;
-        ty += target.vy * leadT * 0.45;
+    const shotRange = Math.max(def.basicRange, def.preferredMaxRange * 1.15, 360);
+    const canShoot =
+      !!def.rangedBasicKind && !isCloseIdentity(def.identity) && !!target &&
+      Math.hypot(target.x - f.x, target.y - f.y) <= shotRange && hasLineOfSight(f, target, this.getBounds());
+    if (def.rangedBasicKind && !isCloseIdentity(def.identity) && (isShotStep || !target || Math.abs(target.x - f.x) > 120)) {
+      if (!canShoot || !target) {
+        // No clean shot: hold fire (the string resets so the next swing starts fresh)
+        f.comboStep = 0;
+        return;
       }
-      const angle = Math.atan2(ty - (f.y - 20), tx - f.x);
+      const kind = def.rangedBasicKind;
+      const spd = RANGED_SPEED[kind] ?? 540;
+      const lobbed = LOBBED_KINDS.has(kind);
+      const gravity = lobbed ? 580 : kind === 'arrow' || kind === 'pebble' ? 140 : 0;
+      const effS = def.scale * getFighterScaleMultiplier(f);
+      const c = chestOf(target, ARCHETYPES[target.archetypeId].scale);
+      const rough = Math.atan2(c.y - (f.y - 24 * effS), c.x - f.x);
+      const muzzle = handPoint(f, effS, rough);
+      const lead = f.aimLead ? 1 : 0.55 + profile.intelligence * 0.45;
+      f.aimLead = false;
+      const homingShot = kind === 'soul_wisp' || !!stepDef.homing;
+      const sol = solveAim(muzzle.x, muzzle.y, c.x, c.y, target.vx, target.vy, spd, gravity, homingShot ? 0.3 : lead, target.grounded);
+      const angle = sol.angle;
+      this.poseAim(f, angle, 0.34);
       const shots = Math.max(1, stepDef.projCount ?? 1);
-      const spread = stepDef.projSpread ?? 0.14;
-      for (let k = 1; k < shots; k++) {
-        const a2 = angle + (k - (shots - 1) / 2) * spread + (k <= (shots - 1) / 2 ? -spread * 0.5 : 0);
-        this.spawnProjectile(f, f.x + f.facing * 24, f.y - 22, Math.cos(a2) * spd, Math.sin(a2) * spd, 6, Math.max(1, Math.round(strikeDamage * 0.7)), stepDef.knockbackX || def.basicKnockback, stepDef.knockbackY ?? -100, stepDef.ragdollForce ?? 0.05, stepColor, def.rangedBasicKind, !!stepDef.homing, !!stepDef.piercing, { status: stepDef.status, statusDuration: stepDef.statusDuration });
+      const spread = Math.min(0.1, stepDef.projSpread ?? 0.08);
+      for (let k = 0; k < shots; k++) {
+        const a2 = angle + (shots > 1 ? (k - (shots - 1) / 2) * spread : 0);
+        const main = k === Math.floor((shots - 1) / 2);
+        this.spawnProjectile(
+          f, muzzle.x, muzzle.y, Math.cos(a2) * spd, Math.sin(a2) * spd,
+          kind === 'boulder' ? 13 : kind === 'fireball' || kind === 'soul_skull' ? 10 : main ? 7 : 6,
+          main ? strikeDamage : Math.max(1, Math.round(strikeDamage * 0.7)),
+          stepDef.knockbackX || def.basicKnockback, stepDef.knockbackY ?? -100, stepDef.ragdollForce ?? 0.05,
+          main ? def.glowColor : stepColor, kind, homingShot,
+          kind === 'rifle_round' || kind === 'spirit_slash' || !!stepDef.piercing,
+          { gravity, applySlow: false, applyPoison: false, status: stepDef.status, statusDuration: stepDef.statusDuration }
+        );
       }
-      this.spawnImpactFlash(f.x + f.facing * 26, f.y - 22, stepColor, 0.5);
-      if (def.comboKit) playImpactFx(this.kit, stepDef.fx ?? def.comboKit.impact, f.x + f.facing * 30, f.y - 22, f.facing, stepColor);
-      if (stepDef.aoeRadius && target && Math.abs(target.x - f.x) < stepDef.aoeRadius + 40) {
+      this.spawnImpactFlash(muzzle.x, muzzle.y, stepColor, 0.5);
+      if (def.comboKit) playImpactFx(this.kit, stepDef.fx ?? def.comboKit.impact, muzzle.x + Math.cos(angle) * 8, muzzle.y + Math.sin(angle) * 8, f.facing, stepColor);
+      if (stepDef.aoeRadius && Math.abs(target.x - f.x) < stepDef.aoeRadius + 40) {
         this.spawnRing(f.x, f.y - 18, stepDef.aoeRadius, stepColor, 0.3, 3.5);
         for (const other of this.fighters) {
           if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && Math.hypot(other.x - f.x, other.y - f.y) <= stepDef.aoeRadius) {
@@ -3694,35 +3694,6 @@ export class SandboxEngine {
           }
         }
       }
-      const lobbed =
-        def.rangedBasicKind === 'acid_flask' ||
-        def.rangedBasicKind === 'sand_grenade' ||
-        def.rangedBasicKind === 'slime_glob' ||
-        def.rangedBasicKind === 'spore_pod' ||
-        def.rangedBasicKind === 'boulder';
-      this.spawnProjectile(
-        f,
-        f.x + f.facing * 24,
-        f.y - 22,
-        Math.cos(angle) * spd,
-        Math.sin(angle) * spd - (lobbed ? 110 : 0),
-        def.rangedBasicKind === 'boulder' ? 13 : def.rangedBasicKind === 'fireball' || def.rangedBasicKind === 'soul_skull' ? 10 : 7,
-        strikeDamage,
-        stepDef.knockbackX || def.basicKnockback,
-        stepDef.knockbackY ?? -100,
-        stepDef.ragdollForce ?? 0.05,
-        def.glowColor,
-        def.rangedBasicKind,
-        def.rangedBasicKind === 'soul_wisp' || !!stepDef.homing,
-        def.rangedBasicKind === 'rifle_round' || def.rangedBasicKind === 'spirit_slash' || !!stepDef.piercing,
-        {
-          gravity: lobbed ? 580 : def.rangedBasicKind === 'arrow' || def.rangedBasicKind === 'pebble' ? 140 : 0,
-          applySlow: false,
-          applyPoison: false,
-          status: stepDef.status,
-          statusDuration: stepDef.statusDuration,
-        }
-      );
       f.comboStep = (f.comboStep + 1) % activeCombo(def, f).length;
       f.comboWindowTimer = 1.45;
       return;
@@ -5032,6 +5003,11 @@ export class SandboxEngine {
     const status = beat.status ?? sp.status;
     const statusDuration = beat.statusDuration ?? sp.statusDuration;
     if (beat.kind !== 'dash') f.facing = dir;
+    // Melee and grappler fighters never launch anything: a copied or evolved shot becomes a close strike
+    if (isCloseIdentity(def.identity) && (beat.kind === 'proj' || beat.kind === 'summon' || beat.kind === 'orbit' || beat.kind === 'clone' || beat.kind === 'beam' || beat.kind === 'clash_beam')) {
+      for (const nb of closeBeatAtRuntime(beat)) this.runBeat(f, sp, nb);
+      return;
+    }
     this.beatSfx(beat.sfx);
     if (beat.shake) this.trauma = Math.min(1, this.trauma + beat.shake);
     if (beat.hitstop) this.addHitstop(beat.hitstop);
@@ -5083,17 +5059,31 @@ export class SandboxEngine {
           this.beatVfx(beat.vfx, f.x, f.y - 40, color, 80);
           break;
         }
-        const sx = f.x + dir * 24;
-        const sy = groundKind ? b.floorY - 16 : f.y - 22 + (beat.offsetY ?? 0);
+        const effS = def.scale * getFighterScaleMultiplier(f);
         const pdir = speed < 0 ? -dir : dir;
-        const aim = target && !groundKind ? Math.atan2(target.y - 16 - sy, target.x - sx) : pdir === 1 ? 0 : Math.PI;
+        let sx = f.x + dir * 24;
+        let sy = groundKind ? b.floorY - 16 : f.y - 22 + (beat.offsetY ?? 0);
+        let aim = pdir === 1 ? 0 : Math.PI;
+        if (target && !groundKind && speed > 0) {
+          // Aimed from the hand: lead the target and solve the arc for lobbed shots
+          const prof = getFighterAiProfile(f.archetypeId);
+          const c = chestOf(target, ARCHETYPES[target.archetypeId].scale);
+          const rough = Math.atan2(c.y - (f.y - 24 * effS), c.x - f.x);
+          const hp0 = handPoint(f, effS, rough);
+          sx = hp0.x;
+          sy = hp0.y + (beat.offsetY ?? 0) * 0.3;
+          const homing = !!beat.homing;
+          const sol = solveAim(sx, sy, c.x, c.y, target.vx, target.vy, Math.abs(speed), beat.gravity ?? 0, homing ? 0.3 : 0.55 + prof.intelligence * 0.45, target.grounded);
+          aim = sol.angle;
+          this.poseAim(f, aim);
+        }
         const baseAngle = speed < 0 ? Math.PI - aim : aim;
         const perDmg = Math.max(1, Math.round(dmg / Math.max(1, count * 0.65)));
         for (let i = 0; i < count; i++) {
           const a = beat.radial ? (i / count) * Math.PI * 2 - Math.PI / 2 : baseAngle + (count > 1 ? (i - (count - 1) / 2) * (beat.projSpread ?? 0.15) : 0);
           const vx = Math.cos(a) * Math.abs(speed);
           const vy = groundKind ? 0 : Math.sin(a) * Math.abs(speed);
-          this.spawnProjectile(f, sx, sy, vx, vy - (beat.gravity ? 120 : 0), beat.projRadius ?? 10, perDmg, sp.knockbackX * (beat.knockbackMult ?? 1), sp.knockbackY, sp.ragdollForce, color, kind, !!beat.homing, !!beat.piercing, {
+          this.spawnProjectile(f, sx, sy, vx, vy, beat.projRadius ?? 10, perDmg, sp.knockbackX * (beat.knockbackMult ?? 1), sp.knockbackY, sp.ragdollForce, color, kind, !!beat.homing, !!beat.piercing, {
             gravity: beat.gravity,
             status,
             statusDuration,
