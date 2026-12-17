@@ -165,7 +165,7 @@ export const EXTRA_SPECIALS: Record<KeptId, SpecialAttackDef[]> = {
   pip_sprocket: [
     re('shock_mine', 'Zap Puck', 'Slides a hockey-puck mine that arms and stuns', { cd: 7, dmg: 26, range: [60, 340], color: '#5eead4', status: 'stun', sdur: 1 }),
     reg(move('x_pip_magnet_glove', 'Magnet Glove', 'Points a giant magnet glove at the target and reels it in', { cd: 7.4, dmg: 28, range: [100, 420], color: '#99f6e4', status: 'cripple', sdur: 1 }, 'chain_hook', [pl(0.15, 0.5, 420, { pullStrength: 600, vfx: 'sparks' }), sl(0.55, 0.5, 'backhand', 90)])),
-    reg(move('x_pip_rocket_skates', 'Rocket Skates', 'Fires up the rocket skates and crashes into the target, mostly on purpose', { cd: 6.8, dmg: 30, range: [80, 360], color: '#2dd4bf', status: 'knockdown', sdur: 0.8 }, 'shield_charge', [da(0.04, 760)], { dash: { vx: 760, particle: 'spark', afterimageRate: 0.04, hitRadius: 54, damageShare: 1.0, launch: true } })),
+    reg(move('x_pip_rocket_skates', 'Rocket Skates', 'Fires up the rocket skates and crashes into the target, mostly on purpose', { cd: 6.8, dmg: 30, range: [80, 360], color: '#2dd4bf', status: 'knockdown', sdur: 0.8 }, 'shield_charge', [da(0.04, 760)], { dash: { vx: 760, particle: 'spark', afterimageRate: 0.04, hitRadius: 54, damageShare: 1.0 } })),
   ],
   yuna_hollowell: [
     reg(move('x_yuna_kitsune_fire', 'Kitsune Fire', 'Three blue fox-fires drift out and chase the target down', { cd: 7, dmg: 32, range: [90, 520], color: '#60a5fa', status: 'burn', sdur: 1.2 }, 'soul_wisps', [su(0.15, 1.0, 'spark_orb', 3, { homing: true, vfx: 'embers' })])),

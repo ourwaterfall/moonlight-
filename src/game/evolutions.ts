@@ -198,7 +198,128 @@ const SEEDS: Partial<Record<ArchetypeId, [StageSeed, StageSeed, StageSeed]>> = {
     S("Yuna Hollowell, Gate Warden", "Keeper of the Path", "Light Step: haste", '#fdba74', "Arrow Rain: Downpour", { passive: "haste" }),
     S("Yuna Hollowell, Nine-Tail Priestess", "Shrine Ascendant", "Blessing: regen + lifesteal", '#fff7ed', "Step-Back Shot: Gale Arrow", { passive: "regen", lifesteal: 0.08 }),
   ],
+  vesper_kain: [
+    S("Vesper Kain, Umbral Blade", "Veiled Challenger", "Eclipse Edge: hits bleed", '#a78bfa', "Eclipse Lunge: Twin Mote", { onHit: "bleed" }),
+    S("Vesper Kain, Dusk Phantom", "Shadow of Noon", "Night Step: haste", '#c084fc', "Dusk Riposte: Double Shadow", { passive: "haste" }),
+    S("Vesper Kain, Lord of Total Eclipse", "Zero-Light Duelist", "Penumbra Drain: hemorrhage + lifesteal", '#e9d5ff', "Veil Step: Abyssal Cut", { onHit: "hemorrhage", lifesteal: 0.1 }),
+  ],
+  caligo_vey: [
+    S("Caligo Vey, Silvered Prism", "First Reflection", "Glint Edge: hits blind", '#67e8f9', "Fracture Double: Twin Decoy", { onHit: "blind" }),
+    S("Caligo Vey, Glass Strategist", "Infinite Angles", "Mirror Tempo: haste", '#38bdf8', "Refractive Salvo: Fan Barrage", { passive: "haste" }),
+    S("Caligo Vey, Sovereign Mirror", "Lord of Broken Light", "Shatter Armor: armor break + regen", '#bae6fd', "Looking-Glass Aegis: Diamond Ward", { onHit: "armor_break", passive: "regen" }),
+  ],
+  eryx_vanta: [
+    S("Eryx Vanta, Dark Perihelion", "Tilted Star", "Gravity Drag: hits cripple", '#c084fc', "Black-Orbit Ring: Six Shards", { onHit: "cripple" }),
+    S("Eryx Vanta, Black-Hole Choir", "Crushing Meridian", "Event Surge: haste", '#e879f9', "Gravity Shear: Deep Well", { passive: "haste" }),
+    S("Eryx Vanta, Apex Singularity", "Devourer of Orbits", "Void Silence: silence + lifesteal", '#f5d0fe', "Aphelion Beam: Twin Star-Ray", { onHit: "silence", lifesteal: 0.1 }),
+  ],
+  ygrette_mourne: [
+    S("Ygrette Mourne, Crimson Spool", "First Stitch", "Hex Thread: hits curse", '#fb7185', "Velvet Stitch-Snare: Wide Hem", { onHit: "curse" }),
+    S("Ygrette Mourne, Mourning Loom", "Velvet Matron", "Silk Glide: haste", '#f43f5e', "Bodkin Volleys: Seven Pins", { passive: "haste" }),
+    S("Ygrette Mourne, Grand Hex-Weaver", "Shroud of Sorrows", "Vein Thread: soul drain + lifesteal", '#fecdd3', "Deceptive Curtsy: Blood Ribbon", { onHit: "soul_drain", lifesteal: 0.12 }),
+  ],
+  dreadmarshal_odran: [
+    S("Dreadmarshal Odran, Iron Vanguard", "Ash-Tempered", "Siege Impact: hits break armor", '#fb923c', "Ash-Forged Charge: Siege Ram", { onHit: "armor_break" }),
+    S("Dreadmarshal Odran, Soot Commander", "Banner of Ruin", "Bulwark: unstoppable", '#ea580c', "Cinder Gauntlet Breaker: Twin Quake", { passive: "unstoppable" }),
+    S("Dreadmarshal Odran, Eternal Citadel", "Living Fortress", "Forge Fire: hellfire + regen", '#fed7aa', "War-Banner Decree: Furnace Banner", { onHit: "hellfire", passive: "regen" }),
+  ],
+  kharza_briar_maw: [
+    S("Kharza, Root-Scarred", "Bramble Tracker", "Barbed Claws: hits bleed", '#a3e635', "Living Briar Lash: Twin Tendril", { onHit: "bleed" }),
+    S("Kharza, Thorned Huntress", "Wildwood Stalker", "Predator Pace: haste", '#84cc16', "Bramble Snare: Deep Roots", { passive: "haste" }),
+    S("Kharza, Queen of Living Roots", "Apex Briar-Maw", "Sap Thirst: poison + lifesteal", '#d9f99d', "Thorn-Maw Pounce: Savage Leap", { onHit: "poison", lifesteal: 0.12 }),
+  ],
+  thessel: [
+    S("Thessel, Stoked Boiler", "Waking Iron", "Kiln Heat: hits burn", '#2dd4bf', "Rib-Kiln Vent: Deep Blast", { onHit: "burn" }),
+    S("Thessel, Furnace Colossus", "Weeping Steel", "Iron Frame: unstoppable", '#14b8a6', "Grief Engine Drop: Seismic Crater", { passive: "unstoppable" }),
+    S("Thessel, The Pale Inferno", "Bottomless Kiln", "Soul Cinder: soul drain + regen", '#99f6e4', "Boiler Tether: Heavy Chain", { onHit: "soul_drain", passive: "regen" }),
+  ],
+  nm_nerezza_coil: [
+    S("Nerezza Coil, Muted Chime", "Drifting Shroud", "Bronze Hum: hits silence", '#a5b4fc', "Toll of Silence: Double Wave", { onHit: "silence" }),
+    S("Nerezza Coil, Choir of Bells", "Hollow Ringing", "Mist Form: haste", '#818cf8', "Phantom Chime Swarm: Six Bells", { passive: "haste" }),
+    S("Nerezza Coil, Sovereign of Silence", "Final Requiem", "Dread Toll: nightmare + lifesteal", '#e0e7ff', "Burial Drift: Abyssal Peal", { onHit: "nightmare", lifesteal: 0.1 }),
+  ],
+  nm_sable_noct: [
+    S("Sable Noct, Wick-Drinker", "Cold Ambush", "Frost Touch: hits frostbite", '#38bdf8', "Cold-Lantern Lure: Deep Fog", { onHit: "frostbite" }),
+    S("Sable Noct, Long-Limbed Shade", "Gutter Phantom", "Shadow Gait: haste", '#0ea5e9', "Gutter-Limb Impale: Twin Reach", { passive: "haste" }),
+    S("Sable Noct, Devourer of Dawn", "Zero-Warmth Terror", "Cold Hunger: shadow bind + lifesteal", '#bae6fd', "Snuff the Wick: Pitch Black", { onHit: "shadow_bind", lifesteal: 0.14 }),
+  ],
+  morvane: [
+    S("Morvane, Obsidian Vassal", "Shifting Crown", "Royal Ruin: hits cripple", '#f59e0b', "Shifting Crown Edict: Twelve Shards", { onHit: "cripple" }),
+    S("Morvane, Void Regent", "Black Regalia", "Sovereign Poise: unstoppable", '#d97706', "Obsidian Monolith: Six Spires", { passive: "unstoppable" }),
+    S("Morvane, The Hollow Absolute", "King of Nothing", "Void Tithe: curse + regen", '#fde68a', "Void-Vassal Tether: Soul Chains", { onHit: "curse", passive: "regen" }),
+  ],
+  vhal_tern: [
+    S("Vhal Tern, Cinder Sentinel", "Broken Pinion", "Cold Steel: hits armor break", '#cbd5e1', "Emberless Lunge: Pale Streak", { onHit: "armor_break" }),
+    S("Vhal Tern, Wingless Duellist", "Severed Choir", "Ashen Reflex: haste", '#94a3b8', "Torn Pinion Volley: Eight Blades", { passive: "haste" }),
+    S("Vhal Tern, Archon of Dead Ash", "Final Verdict", "Gray Sever: bleed + lifesteal", '#f8fafc', "Fallen Archon Riposte: Cross Sever", { onHit: "bleed", lifesteal: 0.1 }),
+  ],
+  orryx_mal: [
+    S("Orryx Mal, Charred Warlord", "Smoldering Blade", "Ash Edge: hits burn", '#f43f5e', "Black-Cinder Cleave: Twin Arc", { onHit: "burn" }),
+    S("Orryx Mal, Crimson-Ash Sovereign", "Calamity Unchained", "Imperial Tempo: haste", '#e11d48', "Calamity Flash-Step: Sky Split", { passive: "haste" }),
+    S("Orryx Mal, Avatar of Black Cinders", "End of Thrones", "Sovereign Blaze: hellfire + lifesteal", '#fda4af', "Ash-Crown Roar: Abyssal Gale", { onHit: "hellfire", lifesteal: 0.12 }),
+  ],
+  trex_tyrant: [
+    S("Tyrant Rex, Alpha", "Apex Predator", "Crushing Jaws: armor break", '#f97316', "Bone Crush: Heavy Bite", { onHit: "armor_break" }),
+    S("Tyrant Rex, Primordial", "Ancient Terror", "Apex Presence: unstoppable", '#ea580c', "Jaws of Doom: Colossal Snap", { passive: "unstoppable" }),
+    S("Tyrant Rex, Extinction", "Cretaceous End", "Devourer: lifesteal + regen", '#fed7aa', "Prehistoric Quake: Shatter", { onHit: "hemorrhage", lifesteal: 0.15 }),
+  ],
+  raptor_pack: [
+    S("Shadow Raptor, Stalker", "Pack Hunter", "Sickle Claws: bleed", '#2dd4bf', "Ambush Pounce: Quick Pounce", { onHit: "bleed" }),
+    S("Shadow Raptor, Alpha Stride", "Shadow Hunter", "Agile Step: haste", '#14b8a6', "Pack Shred: Double Shred", { passive: "haste" }),
+    S("Shadow Raptor, Apex Shadow", "Pack Lord", "Predator Pace: lifesteal", '#5eead4', "Blind-Spot Dart: Swift Strike", { onHit: "bleed", lifesteal: 0.1 }),
+  ],
+  triceratops_titan: [
+    S("Titan Crest, Armored", "Shield Wall", "Horns: armor break", '#e2e8f0', "Tri-Horn Gore: Double Gore", { onHit: "armor_break" }),
+    S("Titan Crest, Juggernaut", "Locomotive", "Unstoppable Charge: unstoppable", '#cbd5e1', "Titan Charge: Freight Train", { passive: "unstoppable" }),
+    S("Titan Crest, Extinction Wall", "Living Fortress", "Mountain Weight: knockdown + regen", '#f8fafc', "Colossal Stomp: Quake", { onHit: "knockdown", passive: "regen" }),
+  ],
+  spinosaurus_dread: [
+    S("River Dreadnought, Sail-Backed", "River Terror", "Cruel Snap: cripple", '#38bdf8', "River Snap: Deep Bite", { onHit: "cripple" }),
+    S("River Dreadnought, Apex Fin", "Swamp Lord", "Amphibious: haste", '#0284c7', "Tail Torrent: Whirlpool", { passive: "haste" }),
+    S("River Dreadnought, Abyss Jaws", "Flood Sovereign", "Drowning Tide: hemorrhage + lifesteal", '#bae6fd', "Amphibious Ambush: Sudden Strike", { onHit: "hemorrhage", lifesteal: 0.12 }),
+  ],
+  megalodon_shark: [
+    S("Abyssal Megalodon, Hunter", "Deep-Sea Terror", "Razor Teeth: hemorrhage", '#60a5fa', "Abyssal Maw: Deep Snap", { onHit: "hemorrhage" }),
+    S("Abyssal Megalodon, Trench Lord", "Ocean Sovereign", "Depth Armour: unstoppable", '#3b82f6', "Ocean Toss: Deep Hurl", { passive: "unstoppable" }),
+    S("Abyssal Megalodon, World Shark", "Colossal Apex", "Oceanic Abyss: lifesteal + regen", '#93c5fd', "Tidal Fin Sweep: Oceanic Cleave", { onHit: "hemorrhage", lifesteal: 0.15 }),
+  ],
+  dunkleosteus_armor: [
+    S("Armored Terror Fish, Plated", "Bone Juggernaut", "Heavy Beak: armor break", '#38bdf8', "Beak Shear: Plate Cutter", { onHit: "armor_break" }),
+    S("Armored Terror Fish, Bastion", "Living Tank", "Carapace: unstoppable", '#0284c7', "Plated Bulwark: Iron Shell", { passive: "unstoppable" }),
+    S("Armored Terror Fish, Devonian King", "Ancient Juggernaut", "Crushing Armor: armor break + regen", '#bae6fd', "Devonian Crusher: Twin Plate", { onHit: "armor_break", passive: "regen" }),
+  ],
+  trench_leviathan: [
+    S("Trench Leviathan, Coiled", "Abyssal Serpent", "Constrict: cripple", '#06b6d4', "Serpentine Snare: Deep Coil", { onHit: "cripple" }),
+    S("Trench Leviathan, Trench King", "Deep Abyss", "Pressure Guard: unstoppable", '#0891b2', "Trench Gravity: Crushing Void", { passive: "unstoppable" }),
+    S("Trench Leviathan, World Serpent", "End of Oceans", "Abyssal Weight: cripple + lifesteal", '#67e8f9', "Abyssal Quake: Trench Shatter", { onHit: "cripple", lifesteal: 0.15 }),
+  ],
+  angler_horror: [
+    S("Deep-Sea Lantern Horror, Luring", "Abyssal Light", "Bioluminescence: blind", '#38bdf8', "Blinding Lure: Flash", { onHit: "blind" }),
+    S("Deep-Sea Lantern Horror, Deep Stalker", "Darkness Fiend", "Shadow Step: haste", '#0284c7', "Abyssal Blink: Ghost Lure", { passive: "haste" }),
+    S("Deep-Sea Lantern Horror, Sovereign of the Trench", "Eternal Dark", "Lure Terror: blind + lifesteal", '#bae6fd', "Lure Trap: Deep Snare", { onHit: "blind", lifesteal: 0.1 }),
+  ],
+  wendigo_stalker: [
+    S("Flesh-Eater Wendigo, Starved", "Winter Stalker", "Frostbite Claws: frostbite", '#f87171', "Starved Frenzy: Ravaging Slash", { onHit: "frostbite" }),
+    S("Flesh-Eater Wendigo, Feral Antler", "Blizzard Nightmare", "Gale Force: unstoppable", '#ef4444', "Wailing Blizzard: Ice Storm", { passive: "unstoppable" }),
+    S("Flesh-Eater Wendigo, Absolute Hunger", "Winter Itself", "Endless Hunger: hemorrhage + lifesteal", '#fecaca', "Shadow Blizzard: Gale Strike", { onHit: "hemorrhage", lifesteal: 0.14 }),
+  ],
+  skinwalker_fiend: [
+    S("Mimic Entity, Shifting", "Phase Stalker", "Soul Mirror: curse", '#a855f7', "Phase Shift: Double Facade", { onHit: "curse" }),
+    S("Mimic Entity, Doppelgänger", "False Shape", "Mirror Step: haste", '#9333ea', "Identity Theft: Mimic Strike", { passive: "haste" }),
+    S("Mimic Entity, True Faceless", "Unknown Horror", "Abyssal Reflection: silence + lifesteal", '#f3e8ff', "Shapeshift Rift: Void Facade", { onHit: "silence", lifesteal: 0.12 }),
+  ],
+  nightmare_phantasm: [
+    S("Nightmare Phantasm, Drifting", "Sleep Wraith", "Drowsy Shroud: sleep", '#f43f5e', "Sleep Paralysis Fog: Deep Slumber", { onHit: "sleep" }),
+    S("Nightmare Phantasm, Dread Spectre", "Paralysis Ghost", "Night Terror: haste", '#e11d48', "Night Terror Stare: Dread Glare", { passive: "haste" }),
+    S("Nightmare Phantasm, Absolute Dread", "Waking Nightmare", "Eternal Sleep: sleep + lifesteal", '#ffe4e6', "Stasis Dream: Timeless Sleep", { onHit: "sleep", lifesteal: 0.12 }),
+  ],
+  void_stalker: [
+    S("Abyssal Void Stalker, Shadow", "Dimension Fiend", "Void Claws: silence", '#a855f7', "Void Step: Shadow Strike", { onHit: "silence" }),
+    S("Abyssal Void Stalker, Null Stalker", "Abyssal Assassin", "Dimension Walk: unstoppable", '#9333ea', "Singularity Well: Black Hole", { passive: "unstoppable" }),
+    S("Abyssal Void Stalker, Lord of the Void", "End of Dimensions", "Null Void: hemorrhage + lifesteal", '#e9d5ff', "Dimensional Cleave: Rift Cut", { onHit: "hemorrhage", lifesteal: 0.15 }),
+  ],
 };
+
 
 function upgradeSpecial(base: SpecialAttackDef, stageIdx: number, seed: StageSeed): SpecialAttackDef {
   const mult = 1.2 + stageIdx * 0.14;

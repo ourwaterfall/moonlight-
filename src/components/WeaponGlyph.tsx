@@ -441,6 +441,57 @@ export const WeaponGlyph: React.FC<Props> = ({ archetypeId, color, size = 20 }) 
           <circle cx="12" cy="12" r="2.5" fill="#ffffff" />
         </>
       )}
+      {(weaponType === 'dusk_rapier' || weaponType === 'ashen_estoc') && (
+        <>
+          <path d="M4 20L19 5" stroke={color} strokeWidth="2.2" strokeLinecap="round" />
+          <circle cx="7.5" cy="16.5" r="2.6" stroke={color} strokeWidth="1.4" />
+        </>
+      )}
+      {(weaponType === 'prism_glaive' || weaponType === 'calamity_odachi') && (
+        <>
+          <path d="M4 20L16 8" stroke="#64748b" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M13 7L20 4L17 11L12 10Z" fill={color} stroke="#090b10" strokeWidth="1.3" strokeLinejoin="round" />
+        </>
+      )}
+      {(weaponType === 'orbit_astrolabe' || weaponType === 'obsidian_scepter') && (
+        <>
+          <path d="M12 11V21" stroke="#64748b" strokeWidth="2.2" strokeLinecap="round" />
+          <circle cx="12" cy="7" r="4.5" stroke={color} strokeWidth="1.8" />
+          <circle cx="12" cy="7" r="1.6" fill={color} />
+        </>
+      )}
+      {weaponType === 'hex_spool' && (
+        <>
+          <path d="M5 19L19 5" stroke="#fda4af" strokeWidth="2" strokeLinecap="round" />
+          <path d="M8 10C10 6 16 14 18 10" stroke={color} strokeWidth="1.5" fill="none" />
+        </>
+      )}
+      {(weaponType === 'siege_caestus' || weaponType === 'furnace_mauls') && (
+        <>
+          <rect x="6" y="6" width="12" height="12" rx="2" fill={color} stroke="#090b10" strokeWidth="1.6" />
+          <path d="M9 10H15M9 14H15" stroke="#090b10" strokeWidth="1.8" />
+        </>
+      )}
+      {weaponType === 'thorn_claws' && (
+        <>
+          <path d="M5 18C9 12 13 8 18 5M9 20C13 14 17 11 20 8" stroke={color} strokeWidth="2.1" strokeLinecap="round" />
+          <circle cx="11" cy="12" r="1.3" fill="#a3e635" />
+        </>
+      )}
+      {weaponType === 'chime_censer' && (
+        <>
+          <path d="M12 3V9" stroke="#94a3b8" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M8 9C8 14 6 16 5 18H19C18 16 16 14 16 9Z" fill={color} stroke="#090b10" strokeWidth="1.3" />
+          <circle cx="12" cy="19.5" r="1.5" fill="#c7d2fe" />
+        </>
+      )}
+      {weaponType === 'cold_lantern' && (
+        <>
+          <path d="M12 3V7" stroke="#94a3b8" strokeWidth="1.8" strokeLinecap="round" />
+          <rect x="7.5" y="7" width="9" height="12" rx="1.8" fill="#0f172a" stroke={color} strokeWidth="1.7" />
+          <circle cx="12" cy="13" r="2.2" fill="#7dd3fc" />
+        </>
+      )}
     </svg>
   );
 };

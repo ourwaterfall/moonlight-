@@ -2,6 +2,8 @@ import { ARCHETYPES } from './archetypes';
 import { getSurfacePattern, inferSurfaceTexture } from './characterTextures';
 import { getActiveEvolutionDef, getFighterEffectiveSpecials, getFighterScaleMultiplier } from './evolutions';
 import { drawNewHeadgear, drawNewWeapon, renderAccessoriesBack, renderAccessoriesFront, renderAccessoriesTorso, renderRimAndAura } from './characterDetail';
+import { renderNewCreatureBody } from './characterCreatures';
+import { renderVillainTorsoExtras } from './characterVillains';
 import {
   NODE_ELBOW_L,
   NODE_ELBOW_R,
@@ -135,6 +137,20 @@ function drawContinuousLimbChain(
       ctx.lineTo(bx - nBx * (rB + 10), by - nBy * (rB + 10));
       ctx.closePath();
       ctx.fill();
+    }
+
+    // Crisp procedural material texture inside limb contour (steel grain, ninja weave, scales, plate)
+    const patUpper = getSurfacePattern(ctx, _texUpper, upperColor, shadeHex(upperColor, 0.7), highlightColor);
+    if (patUpper) {
+      const minX = Math.min(ax, bx, cx) - Math.max(rA, rB, rC) - 6;
+      const minY = Math.min(ay, by, cy) - Math.max(rA, rB, rC) - 6;
+      const maxX = Math.max(ax, bx, cx) + Math.max(rA, rB, rC) + 6;
+      const maxY = Math.max(ay, by, cy) + Math.max(rA, rB, rC) + 6;
+      ctx.save();
+      ctx.globalAlpha = isNightmare ? 0.42 : 0.34;
+      ctx.fillStyle = patUpper;
+      ctx.fillRect(minX, minY, maxX - minX, maxY - minY);
+      ctx.restore();
     }
 
     // Hard-edged anime shadow band along underside contour
@@ -694,7 +710,7 @@ export function renderFullCharacter(
       ctx.fillStyle = baseMain;
       ctx.fill();
 
-      // Hard-edged 2-tone cel shadow along trailing side of torso
+      // Hard-edged 2-tone cel shadow + procedural surface texture inside torso
       ctx.save();
       ctx.clip();
       ctx.fillStyle = baseSub;
@@ -706,7 +722,18 @@ export function renderFullCharacter(
       ctx.closePath();
       ctx.fill();
 
-      if (isShirtless) {
+      if (!isShirtless) {
+        const torsoPat = getSurfacePattern(ctx, bodyTex, primary, secondary, glow);
+        if (torsoPat) {
+          ctx.save();
+          ctx.translate(neck.x, neck.y);
+          ctx.rotate(Math.atan2(tDy, tDx));
+          ctx.globalAlpha = def.category === 'heavy' ? 0.52 : 0.4;
+          ctx.fillStyle = torsoPat;
+          ctx.fillRect(-shoulderW - 6, -4, shoulderW * 2 + 12, tLen + 10);
+          ctx.restore();
+        }
+      } else {
         ctx.strokeStyle = shadeHex(skinTone, 0.52, 0.78);
         ctx.lineWidth = 1.3 * s;
         ctx.beginPath();
@@ -720,7 +747,7 @@ export function renderFullCharacter(
       // Crisp chin shadow under collar
       ctx.fillStyle = 'rgba(0,0,0,0.22)';
       ctx.beginPath();
-      ctx.ellipse(neck.x, neck.y + 2.2 * s, shoulderW * 0.72, 4.2 * s, 0, 0, Math.PI * 2);
+      ctx.ellipse(neck.x, neck.y + 2.2 * s, shoulderW * 0.72, Math.max(0.5, 4.2 * s), 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -731,41 +758,115 @@ export function renderFullCharacter(
 
     if (!isFlash) {
       if (isNightmare) {
-        // Horrifying Nightmare torso details: exposed ribs, bloodied butcher apron, iron spikes, or stitched patchwork
+        // Horrifying Nightmare torso details: exposed pale rib arches & glowing cursed sigil fissure
         ctx.save();
         ctx.clip();
-        {
-          // Dark vertical shroud folds & glowing cursed sigil fissure
-          ctx.strokeStyle = shadeHex(glow, 0.95, 0.72);
-          ctx.lineWidth = 1.4 * s;
+        ctx.strokeStyle = '#d6d3d1';
+        ctx.lineWidth = 1.4 * s;
+        for (let r = -1; r <= 1; r++) {
           ctx.beginPath();
-          ctx.moveTo(upperMidX + f.facing * 1.5 * s, upperMidY);
-          ctx.lineTo(midX + f.facing * 2.0 * s, midY + 6 * s);
+          ctx.moveTo(midX - 6 * s, midY + r * 3.8 * s);
+          ctx.quadraticCurveTo(midX + f.facing * 2.5 * s, midY + (r * 3.8 + 1.8) * s, midX + 6 * s, midY + r * 3.8 * s);
           ctx.stroke();
         }
+        ctx.strokeStyle = shadeHex(glow, 0.95, 0.8);
+        ctx.lineWidth = 1.6 * s;
+        ctx.beginPath();
+        ctx.moveTo(upperMidX + f.facing * 1.5 * s, upperMidY);
+        ctx.lineTo(midX + f.facing * 2.0 * s, midY + 6 * s);
+        ctx.stroke();
+        ctx.restore();
+      } else if (isShirtless) {
+        // Sculpted warrior chest warpaint & battle scar across pectoral
+        ctx.save();
+        ctx.clip();
+        ctx.strokeStyle = shadeHex(glow, 1.05, 0.72);
+        ctx.lineWidth = 1.6 * s;
+        ctx.beginPath();
+        ctx.moveTo(neck.x - 4 * s, neck.y + 4 * s);
+        ctx.lineTo(midX + f.facing * 4 * s, midY + 2 * s);
+        ctx.stroke();
+        ctx.restore();
+      } else if (def.category === 'heavy') {
+        // Beveled Armored Cuirass + Steel Gorget + Sternum Ridge
+        ctx.save();
+        ctx.clip();
+        ctx.fillStyle = shadeHex(secondary, 0.9);
+        ctx.strokeStyle = '#070a12';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(neck.x - shoulderW * 0.65, neck.y);
+        ctx.lineTo(neck.x + shoulderW * 0.65, neck.y);
+        ctx.lineTo(midX + f.facing * 2 * s, upperMidY + 5 * s);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = shadeHex(glow, 1.15, 0.65);
+        ctx.lineWidth = 1.5 * s;
+        ctx.beginPath();
+        ctx.moveTo(upperMidX + f.facing * 1.2 * s, upperMidY + 3 * s);
+        ctx.lineTo(midX + f.facing * 1.2 * s, pelvis.y - 2 * s);
+        ctx.stroke();
+        ctx.restore();
+      } else if (def.category === 'magic') {
+        // Layered Mystic Vestments / Parted Arcane Stole + Chest Emblem
+        ctx.save();
+        ctx.clip();
+        ctx.fillStyle = shadeHex(secondary, 0.88);
+        ctx.strokeStyle = glow;
+        ctx.lineWidth = 1.2 * s;
+        ctx.beginPath();
+        ctx.moveTo(neck.x - 4.5 * s, neck.y);
+        ctx.lineTo(pelvis.x - 2.2 * s, pelvis.y);
+        ctx.lineTo(pelvis.x + 2.2 * s, pelvis.y);
+        ctx.lineTo(neck.x + 4.5 * s, neck.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(upperMidX + f.facing * 1.5 * s, upperMidY + 2 * s, 2.2 * s, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (def.category === 'ranged') {
+        // Tailored Coat Lapels + Diagonal Tactical Bandolier
+        ctx.save();
+        ctx.clip();
+        ctx.fillStyle = shadeHex(secondary, 0.82);
+        ctx.strokeStyle = '#070a12';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(neck.x - 5.5 * s, neck.y);
+        ctx.lineTo(midX + f.facing * 1.5 * s, midY + 1 * s);
+        ctx.lineTo(neck.x + 5.5 * s, neck.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = shadeHex(teamColor, 0.95);
+        ctx.lineWidth = 2.4 * s;
+        ctx.beginPath();
+        ctx.moveTo(neck.x - 6 * s, neck.y + 1 * s);
+        ctx.lineTo(pelvis.x + 5.5 * s, pelvis.y - 1 * s);
+        ctx.stroke();
         ctx.restore();
       } else {
-        // Unique Class-Crafted Cel-Shaded Outfits (zero generic clone dots!)
-        const id = f.archetypeId;
-        {
-          // Peasant / Militia / Squire / Beast-kin distinct tailored tunic collar + diagonal strap
-          ctx.fillStyle = shadeHex(teamColor, 0.92);
-          ctx.strokeStyle = '#070a12';
-          ctx.lineWidth = 1.25;
-          ctx.beginPath();
-          ctx.moveTo(neck.x - 5.2 * s, neck.y);
-          ctx.lineTo(midX + f.facing * 1.5 * s, upperMidY + 5 * s);
-          ctx.lineTo(neck.x + 5.2 * s, neck.y);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-          ctx.strokeStyle = shadeHex(secondary, 0.72);
-          ctx.lineWidth = 2.2 * s;
-          ctx.beginPath();
-          ctx.moveTo(neck.x - 5.5 * s, neck.y + 1 * s);
-          ctx.lineTo(pelvis.x + 5 * s, pelvis.y - 1 * s);
-          ctx.stroke();
-        }
+        // Melee Martial Gi Wrap / Tiered Duelist Collar + Crossed Lapels
+        ctx.fillStyle = shadeHex(teamColor, 0.92);
+        ctx.strokeStyle = '#070a12';
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.moveTo(neck.x - 5.2 * s, neck.y);
+        ctx.lineTo(midX + f.facing * 1.5 * s, upperMidY + 5 * s);
+        ctx.lineTo(neck.x + 5.2 * s, neck.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = shadeHex(secondary, 0.72);
+        ctx.lineWidth = 2.2 * s;
+        ctx.beginPath();
+        ctx.moveTo(neck.x - 5.5 * s, neck.y + 1 * s);
+        ctx.lineTo(pelvis.x + 5 * s, pelvis.y - 1 * s);
+        ctx.stroke();
       }
 
       // Sculpted Leather/Cloth Belt & Flowing Tattered Sash
@@ -980,7 +1081,13 @@ export function renderFullCharacter(
     const barW = (f.isBoss ? 64 : 48) * Math.min(1.42, Math.max(0.84, s));
     const barH = f.isBoss ? 6.8 : 5.4;
     const bx = f.x - barW * 0.5;
-    const by = n[NODE_HEAD].y - (def.monsterBody === 'hydra' || def.monsterBody === 'dragon' ? 36 : 27) * s;
+    const isTallMonster =
+      def.monsterBody === 'trex' ||
+      def.monsterBody === 'spinosaurus' ||
+      def.monsterBody === 'triceratops' ||
+      def.monsterBody === 'leviathan' ||
+      def.monsterBody === 'wendigo';
+    const by = n[NODE_HEAD].y - (isTallMonster ? 35 : 27) * s;
 
     ctx.fillStyle = f.isBoss ? 'rgba(120, 53, 15, 0.95)' : 'rgba(7, 9, 14, 0.92)';
     ctx.fillRect(bx - 1.5, by - 1.5, barW + 3, barH + 3);
@@ -1364,6 +1471,25 @@ function renderMonsterBody(
 ) {
   const def = ARCHETYPES[f.archetypeId];
   const body = def.monsterBody;
+  if (
+    renderNewCreatureBody(
+      ctx,
+      f,
+      floorY,
+      s,
+      isDead,
+      isFlash,
+      teamColor,
+      primary,
+      secondary,
+      glow,
+      bodyTex,
+      drawContinuousLimbChain,
+      drawHand
+    )
+  ) {
+    return;
+  }
   const n = f.nodes;
   const neck = n[NODE_NECK];
   const pelvis = n[NODE_PELVIS];
@@ -2175,13 +2301,20 @@ function renderMonsterBody(
       ctx.lineTo(midX - 4 * s, midY + 9 * s);
       ctx.stroke();
     }
-    const coreGrad = ctx.createRadialGradient(midX + dir * 2 * s, midY - 1 * s, 0.5, midX + dir * 2 * s, midY - 1 * s, 6 * s);
+    const coreGrad = ctx.createRadialGradient(
+      midX + dir * 2 * s,
+      midY - 1 * s,
+      0.5,
+      midX + dir * 2 * s,
+      midY - 1 * s,
+      Math.max(1, 6 * s)
+    );
     coreGrad.addColorStop(0, '#ffffff');
     coreGrad.addColorStop(0.5, glow);
     coreGrad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = coreGrad;
     ctx.beginPath();
-    ctx.arc(midX + dir * 2 * s, midY - 1 * s, (body === 'magma' || body === 'golem' ? 5.6 : 3.5) * s, 0, Math.PI * 2);
+    ctx.arc(midX + dir * 2 * s, midY - 1 * s, Math.max(0.5, (body === 'golem' ? 5.6 : 3.5) * s), 0, Math.PI * 2);
     ctx.fill();
 
     ctx.strokeStyle = teamColor;
@@ -2191,6 +2324,7 @@ function renderMonsterBody(
     ctx.moveTo(midX - 4 * s, pelvis.y - 2 * s);
     ctx.lineTo(midX + 4 * s, pelvis.y - 2 * s);
     ctx.stroke();
+    renderVillainTorsoExtras(ctx, f, s, midX, midY, isFlash);
     if (injuryStage > 0) {
       renderTorsoInjuries(ctx, f, s, midX, midY, shoulderW, waistW, injuryStage, goreEnabled);
     }

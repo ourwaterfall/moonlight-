@@ -94,6 +94,41 @@ export type MonsterBodyStyle =
   | 'nm_maw_horror';
 
 export type ArchetypeId =
+  | 'ronin'
+  | 'valkyrie'
+  | 'titan'
+  | 'sniper'
+  | 'monk'
+  | 'reaper'
+  | 'barbarian'
+  | 'paladin'
+  | 'executioner'
+  | 'warden'
+  | 'pyromancer'
+  | 'frost_mage'
+  | 'druid'
+  | 'engineer'
+  | 'shaman'
+  | 'vampire'
+  | 'werewolf'
+  | 'gargoyle'
+  | 'minotaur'
+  | 'magma_elemental'
+  | 'hydra'
+  | 'void_behemoth'
+  | 'lich_dragon'
+  | 'kraken_spawn'
+  | 'abyss_demon'
+  | 'nm_weeping_bride'
+  | 'nm_flesh_weaver'
+  | 'nm_clockwork_fiend'
+  | 'nm_hungry_maw'
+  | 'umbra'
+  | 'harrow'
+  | 'rime'
+  | 'zephyra'
+  | 'seren'
+  | 'vharos'
   // Eldritch & Horror
   | 'azathoth'
   | 'nyarlathotep'
@@ -128,7 +163,19 @@ export type ArchetypeId =
   | 'ilya_marsh'
   | 'pip_sprocket'
   | 'yuna_hollowell'
-  // The Ascended
+  // 12 Original Villains
+  | 'vesper_kain'
+  | 'morvane'
+  | 'kharza_briar_maw'
+  | 'caligo_vey'
+  | 'dreadmarshal_odran'
+  | 'nm_nerezza_coil'
+  | 'eryx_vanta'
+  | 'nm_sable_noct'
+  | 'vhal_tern'
+  | 'ygrette_mourne'
+  | 'thessel'
+  | 'orryx_mal'
   | 'vael_oruun'
   | 'ren_aldarae'
   | 'ashra_veil'
@@ -139,40 +186,24 @@ export type ArchetypeId =
   | 'zahra_kade'
   | 'talin_frost'
   | 'mireya_quell'
-  // Monsters
   | 'gloop_slime'
-  | 'ember_mite'
-  | 'thornback_rat'
-  | 'duskwing_bat'
-  | 'spore_puff'
-  | 'scrap_goblin'
-  | 'mire_toad'
-  | 'ashfang_wolf'
-  | 'shardshell_crab'
-  | 'hexcap_goblin'
-  | 'lantern_wisp'
-  | 'silkfang_spider'
-  | 'moonhide_ravager'
-  | 'mazehorn_brute'
-  | 'cinder_golem'
-  | 'mossback_golem'
-  | 'lidless_watcher'
-  | 'spirestone_gargoyle'
-  | 'hollow_stalker'
-  | 'grave_wraith'
-  | 'fen_hydra'
-  | 'trench_kraken'
-  | 'sinew_crawler'
-  | 'bile_maw'
-  | 'rimebone_wyrm'
-  | 'basalt_juggernaut'
-  | 'thunderhoof_behemoth'
   | 'ashwing_drake'
-  | 'hellmaw_fiend'
-  | 'ironroot_titan'
-  | 'ninefold_hydra'
+  | 'rimebone_wyrm'
   | 'starfall_titan'
-  | 'sunken_leviathan';
+  | 'ember_mite'
+  | 'trex_tyrant'
+  | 'raptor_pack'
+  | 'triceratops_titan'
+  | 'spinosaurus_dread'
+  | 'megalodon_shark'
+  | 'dunkleosteus_armor'
+  | 'trench_leviathan'
+  | 'angler_horror'
+  | 'wendigo_stalker'
+  | 'skinwalker_fiend'
+  | 'nightmare_phantasm'
+  | 'void_stalker'
+  | 'trench_kraken';
 
 export type WeaponType =
   | 'axe'
@@ -236,7 +267,20 @@ export type WeaponType =
   | 'kunai_bandolier'
   | 'practice_katana'
   | 'gadget_wrench'
-  | 'spirit_bow';
+  | 'spirit_bow'
+  // 12 Original Villain weapons
+  | 'dusk_rapier'
+  | 'prism_glaive'
+  | 'orbit_astrolabe'
+  | 'hex_spool'
+  | 'siege_caestus'
+  | 'thorn_claws'
+  | 'furnace_mauls'
+  | 'chime_censer'
+  | 'cold_lantern'
+  | 'obsidian_scepter'
+  | 'ashen_estoc'
+  | 'calamity_odachi';
 
 export type HeadgearStyle =
   | 'antler_hood'
@@ -299,7 +343,20 @@ export type HeadgearStyle =
   | 'ninja_hood_mask'
   | 'student_ponytail'
   | 'goggle_mop'
-  | 'fox_ear_hood';
+  | 'fox_ear_hood'
+  // 12 Original Villain headgear
+  | 'eclipse_veil'
+  | 'mirror_visor_crown'
+  | 'orbit_mitre'
+  | 'velvet_wimple'
+  | 'ash_greathelm'
+  | 'briar_antlers'
+  | 'furnace_brazier'
+  | 'bell_shroud'
+  | 'lantern_cowl'
+  | 'hollow_crown'
+  | 'ashen_sallet'
+  | 'ash_diadem';
 
 export type BehaviorPolicy =
   | 'duelist'
@@ -744,8 +801,56 @@ export type SpecialVisualStyle =
   | 'spirit_arrow_rain'
   | 'spirit_step_shot'
   | 'ult_spirit_thousand_foxes'
-  // Roster v2 choreographies (extra specials, the Ascended, monsters)
-  | `x_${string}`;
+  // 12 Original Villains (48 distinct choreographies)
+  | 'kain_eclipse_lunge'
+  | 'kain_dusk_riposte'
+  | 'kain_veil_step'
+  | 'ult_kain_umbra_eclipse'
+  | 'caligo_mirror_split'
+  | 'caligo_prism_barrage'
+  | 'caligo_refract_counter'
+  | 'ult_caligo_hall_of_mirrors'
+  | 'eryx_black_orbit'
+  | 'eryx_gravity_shear'
+  | 'eryx_aphelion_ray'
+  | 'ult_eryx_singularity_well'
+  | 'ygrette_velvet_snare'
+  | 'ygrette_hex_needle'
+  | 'ygrette_crimson_curtsy'
+  | 'ult_ygrette_grand_covin'
+  | 'odran_ash_rampart'
+  | 'odran_siege_breaker'
+  | 'odran_banner_rally'
+  | 'ult_odran_cinder_bastion'
+  | 'kharza_briar_lash'
+  | 'kharza_root_snare'
+  | 'kharza_thorn_pounce'
+  | 'ult_kharza_bramble_cataclysm'
+  | 'thessel_furnace_vent'
+  | 'thessel_grief_slam'
+  | 'thessel_cinder_chain'
+  | 'ult_thessel_soul_kiln'
+  | 'nerezza_silent_toll'
+  | 'nerezza_chime_echo'
+  | 'nerezza_shroud_drift'
+  | 'ult_nerezza_requiem_peal'
+  | 'sable_lantern_lure'
+  | 'sable_shadow_reach'
+  | 'sable_snuff_ambush'
+  | 'ult_sable_cold_hunger'
+  | 'morvane_crown_edict'
+  | 'morvane_obsidian_spire'
+  | 'morvane_regent_tether'
+  | 'ult_morvane_hollow_decree'
+  | 'vhal_ashen_feint'
+  | 'vhal_cinder_pinion'
+  | 'vhal_sever_arc'
+  | 'ult_vhal_emberless_fall'
+  | 'orryx_cinder_cleave'
+  | 'orryx_sovereign_step'
+  | 'orryx_ash_torrent'
+  | 'ult_orryx_black_coronation'
+  | (string & {});
 
 export interface ComboStepDef {
   name: string;
@@ -845,18 +950,7 @@ export type ImpactFx =
   | 'moth_dust'
   | 'reed_whip'
   | 'mud_thud'
-  | 'tendril_lash'
-  // The Ascended
-  | 'dawn_flare'
-  | 'storm_arc'
-  | 'ember_crown'
-  | 'bedrock_crack'
-  | 'eclipse_cut'
-  | 'rime_glint'
-  | 'bloom_burst'
-  | 'tick_flash'
-  | 'boom_ring'
-  | 'world_crack';
+  | 'tendril_lash';
 
 export type FinaleFx =
   | 'crescent_bloom'
@@ -952,12 +1046,10 @@ export interface ArchetypeDef {
   isEldritch?: boolean;
   /** Anime-Inspired Originals roster group. */
   isAnimeInspired?: boolean;
-  /** The Ascended: transforming energy powerhouses. */
+  /** The Ascended powerhouses group. */
   isAscended?: boolean;
-  /** Bare arms and torso (brawlers, transformed powerhouses). */
-  bareTorso?: boolean;
-  /** Walk/idle style for the physics rig (defaults by body and category). */
-  locomotion?: 'quadruped' | 'hover' | 'shinobi' | 'martial' | 'heavy' | 'marksman' | 'feral' | 'twitch_stalk' | 'crawler' | 'standard';
+  swarm?: boolean;
+  capWeight?: number;
   /** Credible direct inspiration label when mapped in the project; undefined for pure originals. */
   inspiredBy?: string;
   /** Passive: rises once from a lethal blow with part of its health. */
@@ -1005,12 +1097,6 @@ export interface ArchetypeDef {
   finisher: FinisherDef;
   /** Combo identity: per-hit impact effect and closing-hit flourish (see comboKits.ts). */
   comboKit?: ComboKit;
-  /** Extra combo strings: the AI picks a chain per string by range and situation (basicCombo is chain 0). */
-  comboChains?: ComboStepDef[][];
-  /** Monsters: share of a fighter slot this body takes against the live-fighter cap (swarms are cheap). */
-  capWeight?: number;
-  /** Monsters: swarm critters skip capes, trails and heavy rendering. */
-  swarm?: boolean;
   /** Procedural costume pieces drawn by the character renderer. */
   accessories: AccessoryStyle[];
   trimPattern: TrimPattern;
@@ -1058,7 +1144,8 @@ export type FinisherStepKind =
   | 'glass_statue' | 'shard_waltz' | 'petal_scatter' | 'gale_lift' | 'sand_fall' | 'clock_stop' | 'kneel_force' | 'crown_sigil'
   | 'star_collapse' | 'chaos_bloom' | 'mask_peel' | 'faceless_void' | 'dream_sink' | 'tide_crash' | 'coin_curse' | 'serpent_coil'
   | 'jack_pop' | 'confetti_storm' | 'hook_hoist' | 'toll' | 'moth_cocoon' | 'lullaby' | 'well_pull' | 'ripple_fade'
-  | 'bog_sink' | 'lantern_out' | 'absorb' | 'cell_split';
+  | 'bog_sink' | 'lantern_out' | 'absorb' | 'cell_split'
+  | 'eclipse_veil_drop' | 'mirror_shatter_ko' | 'bell_silence_ring' | 'lantern_snuff' | 'velvet_bind' | 'furnace_vent';
 
 export interface FinisherStep {
   at: number;
@@ -1166,7 +1253,20 @@ export type AccessoryStyle =
   | 'marsh_lantern'
   | 'butcher_chains'
   | 'cyan_nodes'
-  | 'flesh_tendrils';
+  | 'flesh_tendrils'
+  // 12 Original Villain accessories
+  | 'eclipse_motes'
+  | 'mirror_facets'
+  | 'black_orbit_shards'
+  | 'velvet_sleeves'
+  | 'banner_mantle'
+  | 'briar_branches'
+  | 'furnace_chimneys'
+  | 'bell_halo'
+  | 'shadow_limbs'
+  | 'obsidian_regalia'
+  | 'torn_wing_plates'
+  | 'ash_imperial_cloak';
 
 export interface EvolutionStageDef {
   stage: 1 | 2 | 3; // 1 = Stage 2, 2 = Stage 3, 3 = Final Form
@@ -1269,6 +1369,10 @@ export interface Fighter {
   reviveUsed?: boolean;
   riseAgainFx?: boolean;
   lastSpecialUsed?: SpecialAttackDef;
+  chargeMode?: boolean;
+  chargedStrike?: boolean;
+  aimLead?: boolean;
+  comboChain?: any;
   blockTimer: number;
   blockCooldown: number;
   evadeCooldown: number;
@@ -1362,18 +1466,6 @@ export interface Fighter {
   finisherCooldown: number;
   dragDir: 1 | -1;
   comboExtendBudget: number;
-  /** Which of the fighter's combo chains the current string is using. */
-  comboChain?: number;
-  /** Teleport-rush hop counter (alternates sides). */
-  rushHop?: number;
-  /** What a 'charge' action is doing: meditating (self-recovery) or holding a charged strike. */
-  chargeMode?: 'meditate' | 'attack' | 'aura';
-  /** Behaviour-library bookkeeping: last behaviour id. */
-  lastBehavior?: string;
-  /** Next ranged basic aims fully ahead of the target. */
-  aimLead?: boolean;
-  /** Damage bonus banked by a charged strike, spent on the next basic hit. */
-  chargedStrike?: number;
 }
 
 export interface SpeechBubble {
@@ -1550,6 +1642,7 @@ export interface HazardZone {
     | 'sigil_ring'
     | 'sanctuary'
     | 'storm_field'
+    | 'clash_beam'
     // Eldritch & Horror
     | 'reality_tear'
     | 'chain_cage'
@@ -1583,19 +1676,8 @@ export interface HazardZone {
     | 'reed_snare'
     | 'assimilant_bloom'
     | 'shock_wave'
-    | 'bile_geyser'
-    // The Ascended
-    | 'clash_beam';
+    | 'bile_geyser';
   triggered: boolean;
-  /** Clash beams: push power, the beam it is locked with, and how long the struggle has run. */
-  power?: number;
-  clashWithId?: number;
-  clashT?: number;
-  clashPos?: number;
-  /** Clash beams: fixed firing angle, damage tick timer and lifesteal share. */
-  angle?: number;
-  tickT?: number;
-  lifesteal?: number;
   endX?: number;
   endY?: number;
   status?: StatusEffectType;
@@ -1790,9 +1872,8 @@ export interface HudSnapshot {
   ffaMode: boolean;
   goreEnabled: boolean;
   speechEnabled: boolean;
-  /** Mid-fight evolutions (off by default). */
-  autoEvolve: boolean;
   arenaTheme?: 'colosseum' | 'studio';
+  autoEvolve?: boolean;
   winnerTeam: TeamId | null;
   winnerName: string | null;
   totalKills: number;

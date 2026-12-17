@@ -1,4 +1,3 @@
-import { activeCombo } from './comboChains';
 import { ARCHETYPES } from './archetypes';
 import { getFighterEffectiveSpecials, getFighterScaleMultiplier } from './evolutions';
 import { getPoseStyle } from './specialChoreography';
@@ -89,8 +88,7 @@ export function createFighter(
 ): Fighter {
   const def = ARCHETYPES[archetypeId];
   const { nodes, constraints } = createSkeleton(x, y, def.scale);
-  // Monsters and swarm critters have no cape to simulate
-  const capeNodes = Array.from({ length: def.isMonster ? 0 : 4 }, (_, i) => ({
+  const capeNodes = Array.from({ length: 4 }, (_, i) => ({
     x: x - facing * i * 6,
     y: y - 24 * def.scale + i * 7,
     oldX: x - facing * i * 6,
@@ -253,20 +251,6 @@ export function getFighterHeight(fighter: Fighter): number {
  * Computes desired local offsets relative to (fighter.x, fighter.y) for active muscle posing,
  * including multi-hit combo poses, athletic evade dashes, and monster silhouettes.
  */
-const motionProfiles = new Map<string, { h: number; h2: number; r: number; l: number; c: number; spin: number }>();
-/** Stable per-special motion offsets (derived from the special id) layered over its borrowed pose. */
-function specialMotionProfile(id: string) {
-  let prof = motionProfiles.get(id);
-  if (!prof) {
-    let h = 2166136261;
-    for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
-    const r = (shift: number) => (((h >>> shift) & 255) / 255) * 2 - 1;
-    prof = { h: r(0), h2: r(5), r: r(10), l: r(15), c: Math.abs(r(20)), spin: 1 + ((h >>> 26) & 3) };
-    motionProfiles.set(id, prof);
-  }
-  return prof;
-}
-
 function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }> {
   const def = ARCHETYPES[fighter.archetypeId];
   const s = def.scale * getFighterScaleMultiplier(fighter);
@@ -303,12 +287,20 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
   let footRX = 10 * f;
   let footRY = 34;
 
-  // Monster posture adjustments (low quadruped crouch / predatory hunch)
-  if (def.monsterBody === 'quadruped' || def.monsterBody === 'arachnid') {
-    headX = 14 * f;
-    headY = -18;
+  // Monster posture adjustments (low quadruped crouch / predatory hunch / bipedal theropod)
+  if (
+    def.monsterBody === 'quadruped' ||
+    def.monsterBody === 'arachnid' ||
+    def.monsterBody === 'triceratops' ||
+    def.monsterBody === 'spinosaurus' ||
+    def.monsterBody === 'megalodon' ||
+    def.monsterBody === 'dunkleosteus' ||
+    def.monsterBody === 'leviathan'
+  ) {
+    headX = 15 * f;
+    headY = -17;
     neckX = 7 * f;
-    neckY = -12;
+    neckY = -11;
     pelvisY = 4;
     elbowLX = -10 * f;
     elbowLY = 8;
@@ -324,8 +316,21 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
     kneeRX = 10 * f;
     kneeRY = 18;
     footRX = 14 * f;
-  } else if (def.monsterBody === 'werewolf') {
-    headX = 6 * f;
+  } else if (def.monsterBody === 'trex' || def.monsterBody === 'raptor') {
+    headX = 12 * f;
+    headY = def.monsterBody === 'trex' ? -30 : -26;
+    neckX = 6 * f;
+    neckY = -17;
+    elbowLX = 5 * f;
+    elbowLY = -6;
+    handLX = 10 * f;
+    handLY = -2;
+    elbowRX = 7 * f;
+    elbowRY = -5;
+    handRX = 12 * f;
+    handRY = -1;
+  } else if (def.monsterBody === 'werewolf' || def.monsterBody === 'wendigo' || def.monsterBody === 'void_stalker') {
+    headX = 7 * f;
     headY = -36;
     neckX = 4 * f;
     neckY = -21;
@@ -333,25 +338,51 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
 
   type LocomotionStyle = 'quadruped' | 'hover' | 'shinobi' | 'martial' | 'heavy' | 'marksman' | 'feral' | 'twitch_stalk' | 'crawler' | 'standard';
   const getLocomotionStyle = (): LocomotionStyle => {
-    if (def.locomotion) return def.locomotion;
     if (def.monsterBody === 'nm_crawler') return 'crawler';
-    if (def.monsterBody === 'quadruped' || def.monsterBody === 'arachnid') return 'quadruped';
+    if (
+      def.monsterBody === 'quadruped' ||
+      def.monsterBody === 'arachnid' ||
+      def.monsterBody === 'triceratops' ||
+      def.monsterBody === 'spinosaurus' ||
+      def.monsterBody === 'megalodon' ||
+      def.monsterBody === 'dunkleosteus' ||
+      def.monsterBody === 'leviathan'
+    ) return 'quadruped';
     const id = fighter.archetypeId;
     if (
       def.monsterBody === 'winged_fiend' ||
       def.monsterBody === 'nm_wraith' ||
-      id === 'azathoth' || id === 'valak'
+      def.monsterBody === 'phantasm' ||
+      id === 'nm_weeping_bride' || id === 'azathoth' || id === 'valak' ||
+      id === 'eryx_vanta' || id === 'morvane' || id === 'vhal_tern' || id === 'ygrette_mourne'
     ) return 'hover';
     if (
-      id === 'assimilant' || id === 'grinmaw'
+      id === 'nm_flesh_weaver' || id === 'assimilant' || id === 'grinmaw' || id === 'nm_sable_noct' ||
+      id === 'angler_horror' || id === 'skinwalker_fiend'
     ) return 'twitch_stalk';
-    if (id === 'shiori_kagenui' || id === 'rillo_venn') return 'shinobi';
-    if (id === 'ilya_marsh' || id === 'aurel_vane' || id === 'calen_vey') return 'martial';
-    if (id === 'yuna_hollowell' || id === 'serakai') return 'marksman';
     if (
-      id === 'cthulhu' || id === 'marsh_butcher' || id === 'hook_abbot'
+      id === 'umbra' || id === 'zephyra' || id === 'vesper_kain' || id === 'caligo_vey' || id === 'orryx_mal'
+    ) return 'shinobi';
+    if (
+      id === 'monk' || id === 'rime' || id === 'harrow' ||
+      id === 'ronin' || id === 'valkyrie'
+    ) return 'martial';
+    if (
+      id === 'titan' || id === 'executioner' ||
+      id === 'warden' || id === 'paladin' ||
+      id === 'barbarian' || id === 'nm_clockwork_fiend' || id === 'nm_hungry_maw' ||
+      id === 'cthulhu' || id === 'marsh_butcher' || id === 'hook_abbot' ||
+      id === 'dreadmarshal_odran' || id === 'thessel' ||
+      id === 'trex_tyrant' || id === 'triceratops_titan' || id === 'dunkleosteus_armor'
     ) return 'heavy';
-    if (def.monsterBody === 'werewolf' || def.monsterBody === 'minotaur') return 'feral';
+    if (
+      id === 'sniper' ||
+      id === 'engineer'
+    ) return 'marksman';
+    if (
+      id === 'vampire' || id === 'kharza_briar_maw' ||
+      id === 'raptor_pack' || id === 'wendigo_stalker' || id === 'void_stalker'
+    ) return 'feral';
     return 'standard';
   };
   const loco = getLocomotionStyle();
@@ -462,43 +493,6 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
     kneeRY = 16;
     footRX = 17 * f;
     footRY = 34;
-    if (fighter.chargeMode === 'meditate') {
-      // Seated meditation: low pelvis, crossed legs, palms together, slow breathing
-      const br = Math.sin(t * 2.4) * 1.2;
-      headX = 1 * f;
-      headY = -24 + br;
-      neckX = 0;
-      neckY = -8 + br * 0.6;
-      pelvisY = 22;
-      elbowLX = -10 * f;
-      elbowLY = 2;
-      handLX = 2 * f;
-      handLY = -6 + br * 0.4;
-      elbowRX = 11 * f;
-      elbowRY = 2;
-      handRX = 3 * f;
-      handRY = -6 + br * 0.4;
-      kneeLX = -16 * f;
-      kneeLY = 28;
-      footLX = 8 * f;
-      footLY = 34;
-      kneeRX = 16 * f;
-      kneeRY = 28;
-      footRX = -8 * f;
-      footRY = 34;
-    } else if (fighter.chargeMode === 'attack') {
-      // Coiled charged strike: weight back, striking hand drawn behind the hip
-      headX = -3 * f;
-      pelvisX = -5 * f;
-      elbowRX = -6 * f;
-      elbowRY = -4;
-      handRX = (-16 + tremor) * f;
-      handRY = 2;
-      kneeLX = -14 * f;
-      kneeLY = 18;
-      kneeRX = 14 * f;
-      kneeRY = 18;
-    }
   }
 
   if (
@@ -881,10 +875,10 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
     const easeP = 1 - Math.pow(1 - p, 2.2);
     const coil = Math.sin(p * Math.PI * 0.5);
     pelvisX = -2.5 * f * coil;
-    const comboIdx = activeCombo(def, fighter).length > 0 ? fighter.comboStep % activeCombo(def, fighter).length : 0;
+    const comboIdx = def.basicCombo.length > 0 ? fighter.comboStep % def.basicCombo.length : 0;
     const comboDef =
-      fighter.action === 'basic_windup' && activeCombo(def, fighter).length > 0
-        ? activeCombo(def, fighter)[comboIdx]
+      fighter.action === 'basic_windup' && def.basicCombo.length > 0
+        ? def.basicCombo[comboIdx]
         : null;
     const effectiveSpecials = getFighterEffectiveSpecials(fighter);
     const spStyle =
@@ -1201,10 +1195,10 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
     // Kinetic strike snap with organic follow-through arc
     const snap = Math.min(1.08, 1 - Math.pow(1 - p, 2.6) + Math.sin(p * Math.PI) * 0.08);
     pelvisX = 3.5 * f * Math.min(1, snap);
-    const comboIdx = activeCombo(def, fighter).length > 0 ? fighter.comboStep % activeCombo(def, fighter).length : 0;
+    const comboIdx = def.basicCombo.length > 0 ? fighter.comboStep % def.basicCombo.length : 0;
     const comboDef =
-      fighter.action === 'basic_active' && activeCombo(def, fighter).length > 0
-        ? activeCombo(def, fighter)[comboIdx]
+      fighter.action === 'basic_active' && def.basicCombo.length > 0
+        ? def.basicCombo[comboIdx]
         : null;
     const effectiveSpecials = getFighterEffectiveSpecials(fighter);
     const spStyle =
@@ -2011,60 +2005,6 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
     kneeRX = 8 * f;
     footRX = 12 * f;
     footRY = 26 - flail * 0.5;
-  }
-
-  // Per-hit pose shaping (comboKits.ts): strike height, reach, lean, crouch, strike-path arc
-  if (fighter.action === 'basic_windup' || fighter.action === 'basic_active') {
-    const cd = activeCombo(def, fighter).length ? activeCombo(def, fighter)[fighter.comboStep % activeCombo(def, fighter).length] : null;
-    const pose = cd?.pose;
-    if (pose) {
-      const p = fighter.actionDuration > 0 ? Math.min(1, fighter.actionTimer / fighter.actionDuration) : 0.5;
-      const active = fighter.action === 'basic_active';
-      const k = active ? Math.sin(p * Math.PI) : p;
-      const lift = -pose.h * 10 * k;
-      handRY += lift;
-      elbowRY += lift * 0.6;
-      handLY += lift * 0.4;
-      const reach = 1 + (pose.r - 1) * k;
-      handRX *= reach;
-      elbowRX *= 1 + (pose.r - 1) * 0.5 * k;
-      headX += pose.l * 5 * f * k;
-      neckX += pose.l * 3.5 * f * k;
-      pelvisX += pose.l * 2 * f * k;
-      const crouch = pose.c * 7 * k;
-      headY += crouch;
-      neckY += crouch;
-      pelvisY += crouch * 0.8;
-      if (active && pose.a) {
-        handRY += Math.sin(p * Math.PI * 2) * pose.a * 9;
-        handRX += Math.cos(p * Math.PI * 2) * pose.a * 4 * f;
-        handLX -= Math.sin(p * Math.PI * 2) * pose.a * 3 * f;
-      }
-    }
-  } else if ((fighter.action === 'special_windup' || fighter.action === 'special_active') && fighter.activeSpecialIndex >= 0) {
-    // Each special layers its own motion profile on the borrowed pose, so moves sharing a pose still move apart
-    const sp = getFighterEffectiveSpecials(fighter)[fighter.activeSpecialIndex];
-    if (sp) {
-      const prof = specialMotionProfile(sp.id);
-      const p = fighter.actionDuration > 0 ? Math.min(1, fighter.actionTimer / fighter.actionDuration) : 0.5;
-      const k = fighter.action === 'special_active' ? Math.sin(p * Math.PI) : p;
-      handRY += -prof.h * 9 * k;
-      handLY += -prof.h2 * 8 * k;
-      handRX += prof.r * 6 * f * k;
-      headX += prof.l * 4 * f * k;
-      neckX += prof.l * 3 * f * k;
-      pelvisY += prof.c * 6 * k;
-      headY += prof.c * 6 * k;
-      neckY += prof.c * 6 * k;
-      if (fighter.action === 'special_active') {
-        handRX += Math.sin(p * Math.PI * 2 * prof.spin) * 4 * f;
-        handLX += Math.cos(p * Math.PI * 2 * prof.spin) * 3 * f;
-      }
-    }
-  }
-  if (!Number.isFinite(headX + headY + neckX + neckY + pelvisX + pelvisY + handRX + handRY + handLX + handLY + elbowRX + elbowRY + elbowLX + elbowLY)) {
-    headX = 2 * f; headY = -44; neckX = f; neckY = -26; pelvisX = 0; pelvisY = -4;
-    elbowLX = -10 * f; elbowLY = -16; handLX = -4 * f; handLY = -8; elbowRX = 11 * f; elbowRY = -17; handRX = 20 * f; handRY = -14;
   }
 
   return [

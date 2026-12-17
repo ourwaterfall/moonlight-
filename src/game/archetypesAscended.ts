@@ -486,3 +486,6 @@ export const ASCENDED_FORMS: Record<AscId, [AscendedForm, AscendedForm, Ascended
     { name: 'Vael, Core Unbound', title: 'The Third World', perk: 'Dead-star core: armor break + lifesteal', aura: '#ffffff', onHit: 'armor_break', lifesteal: 0.07, upgradeName: 'Planet Rush: Planetfall' },
   ],
 };
+
+export const ASCENDED_LIST: ArchetypeDef[] = Object.values(ASCENDED_ARCHETYPES);
+

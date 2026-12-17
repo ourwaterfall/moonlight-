@@ -365,14 +365,18 @@ const OVERRIDES: Partial<Record<ArchetypeId, BehaviorProfile>> = {
   yuna_hollowell: { lead_shot: 1.8, snipe_hold: 1.6 },
   tomo_brask: { rage_mode: 1.8, wall_throw: 1.4 },
   ilya_marsh: { parry_late: 1.5, punish_whiff: 1.6 },
-  gloop_slime: { swarm_surround: 2, pounce_leap: 1.6 },
-  ember_mite: { swarm_surround: 1.8, pressure_rush: 1.5 },
-  duskwing_bat: { dive_stomp: 1.8, swarm_surround: 1.6 },
-  ashfang_wolf: { swarm_surround: 1.8, orbit_strafe: 1.5 },
-  shardshell_crab: { block_windup: 1.8, counter_hit: 1.8 },
-  ironroot_titan: { guard_ally: 1.8, block_windup: 1.5 },
-  moonhide_ravager: { rage_mode: 2, pressure_rush: 1.7 },
-  hollow_stalker: { zone_trap: 1.8, flank_behind: 1.5 },
+  trex_tyrant: { intimidate: 1.8, ground_pound: 1.7, rage_mode: 1.6 },
+  raptor_pack: { swarm_surround: 2.0, pounce_leap: 1.8, flank_behind: 1.5 },
+  triceratops_titan: { wall_throw: 1.8, block_windup: 1.6, corner_pressure: 1.7 },
+  spinosaurus_dread: { pressure_rush: 1.7, pounce_leap: 1.5, ground_pound: 1.5 },
+  megalodon_shark: { pressure_rush: 1.8, pounce_leap: 1.6, finish_low_target: 1.7 },
+  dunkleosteus_armor: { block_windup: 1.8, counter_hit: 1.8, guard_break_sweep: 1.6 },
+  trench_leviathan: { corner_pressure: 1.8, wall_throw: 1.7, zone_trap: 1.6 },
+  angler_horror: { flank_behind: 1.8, bait_special: 1.7, zone_trap: 1.6 },
+  wendigo_stalker: { rage_mode: 1.9, pounce_leap: 1.7, finish_low_target: 1.8 },
+  skinwalker_fiend: { feint_bait: 1.8, flank_behind: 1.7, counter_hit: 1.5 },
+  nightmare_phantasm: { zone_trap: 1.8, bait_special: 1.7, intimidate: 1.6 },
+  void_stalker: { flank_behind: 1.9, pounce_leap: 1.6, dash_in: 1.7 },
 };
 
 /**
@@ -395,10 +399,10 @@ export function getBehaviorProfile(def: ArchetypeDef, profile: FighterAiProfile)
   if (def.personality === 'feral') W(['rage_mode', 'pressure_rush', 'ground_pound', 'pounce_leap', 'intimidate'], 1.3, out);
   if (def.personality === 'proud') W(['taunt_downed', 'finish_low_target', 'charge_heavy', 'rage_mode'], 1.2, out);
   if (def.personality === 'stoic') W(['parry_late', 'counter_hit', 'meditate', 'stalk_walk'], 1.2, out);
-  if (def.personality === 'chaotic') W(['feint_bait', 'flank_behind', 'jump_shot', 'orbit_strafe', 'panic'], 1.1, out);
+  if (def.personality === 'chaotic') W(['feint_bait', 'flank_behind', 'orbit_strafe', 'panic'], 1.1, out);
   switch (P.signature) {
     case 'counter_wait': W(['parry_late', 'counter_hit', 'block_windup'], 1.8, out); break;
-    case 'aerial': W(['air_chase', 'dive_stomp', 'climb_to_target', 'jump_shot'], 1.7, out); break;
+    case 'aerial': W(['air_chase', 'dive_stomp', 'climb_to_target'], 1.7, out); break;
     case 'armor_walk': case 'stalk': W(['stalk_walk', 'corner_pressure', 'ground_pound'], 1.7, out); break;
     case 'snipe': W(['snipe_hold', 'lead_shot', 'kite_shoot'], 1.8, out); break;
     case 'rushdown': case 'berserk': W(['pressure_rush', 'dash_in', 'combo_dash_extend', 'rage_mode'], 1.7, out); break;

@@ -840,7 +840,7 @@ export class SandboxEngine {
     this.spawnFighter('ren_aldarae', 'crimson', mid - 220 * xScale, b.floorY - 80, 1);
     this.spawnFighter('aurel_vane', 'crimson', mid - 330 * xScale, b.floorY - 80, 1);
     this.spawnFighter('nyx_calloran', 'azure', mid + 210 * xScale, b.floorY - 80, -1);
-    this.spawnFighter('ashfang_wolf', 'azure', mid + 320 * xScale, b.floorY - 80, -1);
+    this.spawnFighter('raptor_pack', 'azure', mid + 320 * xScale, b.floorY - 80, -1);
   }
 
   public clearMissionState() {
@@ -1170,7 +1170,7 @@ export class SandboxEngine {
       this.spawnFighter('brakka_orr', 'amber', b.right - 130 * xScale, y, -1);
       this.spawnFighter('zuri_en', 'amber', b.right - 210 * xScale, y, -1);
     } else if (preset === 'titan_raid') {
-      const boss = this.spawnFighter('starfall_titan', 'amber', mid + 220 * xScale, y - 30, -1);
+      const boss = this.spawnFighter('trex_tyrant', 'amber', mid + 220 * xScale, y - 30, -1);
       boss.maxHp = Math.round(boss.maxHp * 1.2);
       boss.hp = boss.maxHp;
       boss.displayHp = boss.maxHp;
@@ -1183,14 +1183,14 @@ export class SandboxEngine {
       boss.displayHp = boss.maxHp;
     } else if (preset === 'monster_horde') {
       line(['vessa_thorne', 'gorrin_vale', 'yuna_hollowell'], 'azure', 1, 160, 90);
-      line(['mazehorn_brute', 'ashfang_wolf', 'scrap_goblin', 'ember_mite', 'gloop_slime'], 'emerald', -1, 140, 70);
+      line(['raptor_pack', 'raptor_pack', 'dunkleosteus_armor', 'angler_horror', 'wendigo_stalker'], 'emerald', -1, 140, 70);
     } else if (preset === 'boss_monsters') {
-      this.spawnFighter('fen_hydra', 'emerald', mid - 260 * xScale, y - 20, 1);
-      this.spawnFighter('rimebone_wyrm', 'azure', mid - 140 * xScale, y - 10, 1);
-      this.spawnFighter('ashwing_drake', 'crimson', mid + 150 * xScale, y - 10, -1);
-      this.spawnFighter('lidless_watcher', 'amber', mid + 270 * xScale, y - 20, -1);
+      this.spawnFighter('spinosaurus_dread', 'emerald', mid - 260 * xScale, y - 20, 1);
+      this.spawnFighter('megalodon_shark', 'azure', mid - 140 * xScale, y - 10, 1);
+      this.spawnFighter('trex_tyrant', 'crimson', mid + 150 * xScale, y - 10, -1);
+      this.spawnFighter('triceratops_titan', 'amber', mid + 270 * xScale, y - 20, -1);
     } else if (preset === 'nightmare_legion') {
-      line(['hollow_stalker', 'grave_wraith', 'sinew_crawler', 'bile_maw'], 'crimson', 1, 140, 85);
+      line(['wendigo_stalker', 'skinwalker_fiend', 'nightmare_phantasm', 'void_stalker'], 'crimson', 1, 140, 85);
       line(['oryx_ten', 'zuri_en', 'tala_voss', 'solenne_arc'], 'azure', -1, 140, 85);
     }
     this.emitHud();
@@ -2780,6 +2780,12 @@ export class SandboxEngine {
     }
 
     if (f.action === 'air_shoot') {
+      if (!def.rangedBasicKind) {
+        f.action = 'recovery';
+        f.actionTimer = 0;
+        f.actionDuration = 0.08;
+        return;
+      }
       f.actionTimer += dt;
       f.vy = Math.min(f.vy, 38); // brief mid-air hang while firing
       if (f.actionTimer >= 0.11 && !f.basicDidHit) {
@@ -3026,7 +3032,7 @@ export class SandboxEngine {
       return;
     }
 
-    if (cmd.wantAirShoot) {
+    if (cmd.wantAirShoot && def.rangedBasicKind) {
       if (f.grounded && cmd.wantJump) {
         f.jumpCooldown = 1.15;
         f.vy = -Math.max(465, def.jumpForce * 0.9);
@@ -3534,9 +3540,13 @@ export class SandboxEngine {
 
   private executeAerialShot(f: Fighter) {
     const def = ARCHETYPES[f.archetypeId];
+    if (!def.rangedBasicKind) {
+      this.executeBasicStrike(f);
+      return;
+    }
     const profile = getFighterAiProfile(f.archetypeId);
     const target = findNearestEnemy(f, this.fighters, this.ffaMode);
-    const kind: Projectile['kind'] = def.rangedBasicKind ?? 'spark_orb';
+    const kind: Projectile['kind'] = def.rangedBasicKind;
     const evo = getActiveEvolutionDef(f.archetypeId, f.evolutionStage);
     const color = evo?.auraColor ?? def.glowColor;
     const speedMap: Record<string, number> = {
@@ -8982,57 +8992,117 @@ export class SandboxEngine {
       if (s.tilt) ctx.rotate(s.tilt);
 
       if (s.kind === 'thrust' || s.kind === 'kick' || s.kind === 'dropkick') {
-        const len = s.radius * (0.82 + t * 0.48);
+        const len = s.radius * (0.86 + t * 0.52);
         const dir = s.facing;
-        const wedge = s.kind === 'thrust' ? 1.0 : 1.38;
-        ctx.globalAlpha = (1 - t) * 0.35;
+        const wedge = s.kind === 'thrust' ? 0.96 : 1.38;
+        ctx.globalAlpha = (1 - t) * 0.34;
         ctx.fillStyle = s.color;
         ctx.beginPath();
-        ctx.moveTo(-len * 0.45 * dir, 0);
-        ctx.quadraticCurveTo(len * 0.32 * dir, -s.thickness * wedge * 1.45 * (1 - t * 0.4), len * 1.08 * dir, 0);
-        ctx.quadraticCurveTo(len * 0.32 * dir, s.thickness * wedge * 1.45 * (1 - t * 0.4), -len * 0.45 * dir, 0);
+        ctx.moveTo(-len * 0.48 * dir, 0);
+        ctx.quadraticCurveTo(len * 0.32 * dir, -s.thickness * wedge * 1.65 * (1 - t * 0.4), len * 1.14 * dir, 0);
+        ctx.quadraticCurveTo(len * 0.32 * dir, s.thickness * wedge * 1.65 * (1 - t * 0.4), -len * 0.48 * dir, 0);
         ctx.fill();
 
-        ctx.globalAlpha = (1 - t) * 0.78;
+        // Sonic shock-collar ring on piercing thrusts and dropkicks
+        ctx.globalAlpha = (1 - t) * 0.65;
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = 2.2 * (1 - t * 0.5);
+        ctx.beginPath();
+        ctx.ellipse(len * 0.22 * dir, 0, s.thickness * 0.42, s.thickness * wedge * 1.25, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.globalAlpha = (1 - t) * 0.86;
         ctx.fillStyle = s.color;
         ctx.beginPath();
         ctx.moveTo(-len * 0.35 * dir, 0);
-        ctx.quadraticCurveTo(len * 0.35 * dir, -s.thickness * wedge * (1 - t * 0.5), len * dir, 0);
-        ctx.quadraticCurveTo(len * 0.35 * dir, s.thickness * wedge * (1 - t * 0.5), -len * 0.35 * dir, 0);
+        ctx.quadraticCurveTo(len * 0.36 * dir, -s.thickness * wedge * (1 - t * 0.5), len * 1.04 * dir, 0);
+        ctx.quadraticCurveTo(len * 0.36 * dir, s.thickness * wedge * (1 - t * 0.5), -len * 0.35 * dir, 0);
         ctx.fill();
 
         ctx.globalAlpha = 1 - t;
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
         ctx.moveTo(0, 0);
-        ctx.quadraticCurveTo(len * 0.52 * dir, -s.thickness * 0.38 * (1 - t), len * dir, 0);
-        ctx.quadraticCurveTo(len * 0.52 * dir, s.thickness * 0.38 * (1 - t), 0, 0);
+        ctx.quadraticCurveTo(len * 0.54 * dir, -s.thickness * 0.4 * (1 - t), len * dir, 0);
+        ctx.quadraticCurveTo(len * 0.54 * dir, s.thickness * 0.4 * (1 - t), 0, 0);
         ctx.fill();
+      } else if (s.kind === 'bite') {
+        const span = s.radius * 0.85;
+        const dir = s.facing;
+        const snapClose = 1 - t * 0.65;
+        for (const jawSign of [-1, 1] as const) {
+          ctx.globalAlpha = (1 - t) * 0.88;
+          ctx.strokeStyle = s.color;
+          ctx.lineWidth = Math.max(2, s.thickness * 0.72 * (1 - t * 0.4));
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(0, jawSign * span * 0.28 * snapClose, span * 0.68, jawSign < 0 ? 0.25 : Math.PI + 0.25, jawSign < 0 ? Math.PI - 0.25 : Math.PI * 2 - 0.25);
+          ctx.stroke();
+
+          ctx.globalAlpha = 1 - t;
+          ctx.fillStyle = '#ffffff';
+          for (let fIdx = 0; fIdx < 3; fIdx++) {
+            const fx = (fIdx - 1) * span * 0.28 + dir * span * 0.14;
+            const fy = jawSign * span * 0.34 * snapClose;
+            ctx.beginPath();
+            ctx.moveTo(fx - 4, fy);
+            ctx.lineTo(fx, fy - jawSign * (9 + fIdx * 1.5) * (1 - t * 0.4));
+            ctx.lineTo(fx + 4, fy);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+      } else if (s.kind === 'claw') {
+        const a0 = Math.min(s.startAngle, s.endAngle);
+        const a1 = Math.max(s.startAngle, s.endAngle);
+        ctx.lineCap = 'round';
+        for (const offset of [-0.22, 0, 0.22]) {
+          const r = s.radius * (1 + offset);
+          ctx.globalAlpha = (1 - t) * 0.42;
+          ctx.strokeStyle = s.color;
+          ctx.lineWidth = s.thickness * 1.4 * (1 - t * 0.5);
+          ctx.beginPath();
+          ctx.arc(0, 0, r, a0 + Math.abs(offset) * 0.18, a1 - Math.abs(offset) * 0.12);
+          ctx.stroke();
+
+          ctx.globalAlpha = (1 - t) * 0.96;
+          ctx.strokeStyle = offset === 0 ? '#ffffff' : s.color;
+          ctx.lineWidth = (offset === 0 ? 3.2 : 2.2) * (1 - t * 0.6);
+          ctx.stroke();
+        }
       } else {
         const a0 = Math.min(s.startAngle, s.endAngle);
         const a1 = Math.max(s.startAngle, s.endAngle);
-        ctx.globalAlpha = (1 - t) * 0.54;
-        ctx.strokeStyle = s.color;
-        ctx.lineWidth = s.thickness * 2.5 * (1 - t * 0.52);
         ctx.lineCap = 'round';
+
+        // Outer kinetic speed-blur ribbon
+        ctx.globalAlpha = (1 - t) * 0.28;
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = s.thickness * 3.1 * (1 - t * 0.45);
+        ctx.beginPath();
+        ctx.arc(0, 0, s.radius * 1.04, a0 - 0.08, a1 + 0.06);
+        ctx.stroke();
+
+        // Main colored blade ribbon
+        ctx.globalAlpha = (1 - t) * 0.85;
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = s.thickness * 1.42 * (1 - t * 0.55);
         ctx.beginPath();
         ctx.arc(0, 0, s.radius, a0, a1);
         ctx.stroke();
 
+        // Razor white inner core
         ctx.globalAlpha = 1 - t;
-        ctx.lineWidth = s.thickness * 1.24 * (1 - t * 0.6);
-        ctx.stroke();
-
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 3.6 * (1 - t);
+        ctx.lineWidth = 3.8 * (1 - t * 0.75);
         ctx.stroke();
 
-        if (s.kind === 'claw' || s.kind === 'flurry' || s.kind === 'spin' || s.kind === 'uppercut') {
-          ctx.globalAlpha = (1 - t) * 0.85;
+        if (s.kind === 'flurry' || s.kind === 'spin' || s.kind === 'uppercut' || s.kind === 'overhead' || s.kind === 'slam') {
+          ctx.globalAlpha = (1 - t) * 0.8;
           ctx.strokeStyle = s.color;
-          ctx.lineWidth = 4.4 * (1 - t * 0.58);
+          ctx.lineWidth = 4.2 * (1 - t * 0.58);
           ctx.beginPath();
-          ctx.arc(0, 0, s.radius * 0.74, a0 + 0.08, a1 - 0.08);
+          ctx.arc(0, 0, s.radius * 0.72, a0 + 0.1, a1 - 0.08);
           ctx.stroke();
         }
       }

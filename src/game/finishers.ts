@@ -412,6 +412,37 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       for (let i = 0; i < 6; i++) P(x, y, (i - 2.5) * 80, -160, '#22d3ee', 6, 1.0, 'bubble', 500);
       host.spawnBurst(x, y, '#be123c', 10, 200, 'ink');
       break;
+    // ---- 12 Original Villains
+    case 'eclipse_veil_drop':
+      host.spawnBloom(x, y - 20, 140, '#090710', 0.6, 0.9);
+      ring(14, 64, c, 'star', 70);
+      sound.playWarp();
+      break;
+    case 'mirror_shatter_ko':
+      sound.playFreeze(true);
+      host.spawnBurst(x, y, '#e2e8f0', 24, 380, 'shard');
+      host.spawnRing(x, y, 95, c, 0.45, 3);
+      break;
+    case 'bell_silence_ring':
+      sound.playBlock(true);
+      for (let i = 0; i < 3; i++) host.spawnRing(x, y - 25, 55 + i * 45, c, 0.5 + i * 0.15, 2.5);
+      break;
+    case 'lantern_snuff':
+      host.spawnBloom(x, y, 110, '#020617', 0.5, 0.9);
+      for (let i = 0; i < 16; i++) P(x + (Math.random() - 0.5) * 60, y, (Math.random() - 0.5) * 60, -70 - Math.random() * 60, i % 2 ? c : '#0f172a', 5, 1.1, 'smoke', -20);
+      break;
+    case 'velvet_bind':
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * TAU;
+        P(x + Math.cos(ang) * 55, y + Math.sin(ang) * 38, -Math.cos(ang) * 70, -Math.sin(ang) * 40, i % 2 ? c : '#581c2e', 4, 1.0, 'link', 0);
+      }
+      host.spawnSlashArc(x, y, 95, c, face, 'sweep');
+      break;
+    case 'furnace_vent':
+      for (let i = 0; i < 18; i++) P(x + (Math.random() - 0.5) * 50, y + 10, (Math.random() - 0.5) * 140, -140 - Math.random() * 140, i % 2 ? c : '#334155', 6, 1.2, 'ember', -40);
+      host.spawnRing(x, fy - 6, 150, c, 0.5, 5);
+      sound.playBurn();
+      break;
     default:
       break;
   }

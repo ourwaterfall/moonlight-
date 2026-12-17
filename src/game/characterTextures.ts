@@ -685,18 +685,32 @@ export function getSurfacePattern(
 
 export function inferSurfaceTexture(
   category: string,
-  archetypeId: string,
+  _archetypeId: string,
   isClothBody?: boolean,
   monsterBody?: string
 ): SurfaceTextureKind {
-  if (monsterBody === 'dragon' || monsterBody === 'hydra') return 'dragon_scales';
-  if (monsterBody === 'magma') return 'magma_crust';
-  if (monsterBody === 'golem') return 'chiseled_stone';
-  if (monsterBody === 'werewolf' || monsterBody === 'minotaur') return 'weathered_leather';
-  if (monsterBody === 'winged_fiend') return 'chiseled_stone';
+  if (
+    monsterBody === 'trex' ||
+    monsterBody === 'raptor' ||
+    monsterBody === 'spinosaurus' ||
+    monsterBody === 'megalodon' ||
+    monsterBody === 'leviathan'
+  ) {
+    return 'reptile_scales';
+  }
+  if (monsterBody === 'triceratops' || monsterBody === 'golem') return 'chiseled_stone';
+  if (monsterBody === 'dunkleosteus') return 'cyborg_plating';
+  if (monsterBody === 'wendigo') return 'tattered_wool';
+  if (monsterBody === 'werewolf') return 'weathered_leather';
+  if (monsterBody === 'angler' || monsterBody === 'skinwalker' || monsterBody === 'nm_wraith' || monsterBody === 'nm_stalker') {
+    return 'shadow_mist';
+  }
+  if (monsterBody === 'phantasm') return 'cursed_silk';
+  if (monsterBody === 'void_stalker') return 'cosmic_void';
   if (monsterBody === 'nm_maw_horror' || monsterBody === 'nm_crawler') return 'flayed_flesh';
-  if (monsterBody === 'nm_wraith' || monsterBody === 'nm_stalker') return 'shadow_mist';
   if (category === 'heavy') return 'obsidian_plate';
+  if (category === 'magic') return 'royal_brocade';
+  if (category === 'ranged') return 'weathered_leather';
   if (isClothBody) return 'ninja_weave';
   return 'damascus_steel';
 }

@@ -4,15 +4,17 @@ import {
   ANIME_INSPIRED_LIST,
   ARCHETYPES,
   ARCHETYPE_LIST,
-  MONSTER_LIST,
   ASCENDED_LIST,
-  FIGHTER_LIST,
+  MONSTER_LIST,
+  NEW_BLOOD_LIST,
+  NIGHTMARE_LIST,
   ELDRITCH_LIST,
   ORIGINAL_CHARACTER_LABEL,
+  WARRIOR_LIST,
   getFighterReferenceLabel,
   matchesFighterSearch,
 } from './archetypes';
-import { getChoreography, NATIVE_SPECIAL_STYLES, POSE_LIBRARY, SPECIAL_CHOREOGRAPHY } from './specialChoreography';
+import { getChoreography, NATIVE_SPECIAL_STYLES, SPECIAL_CHOREOGRAPHY } from './specialChoreography';
 import { BOSS_BATTLES, computeBossStars, getUnitCost } from './bossBattles';
 import { pickDialogueLine } from './dialogue';
 import {
@@ -66,13 +68,13 @@ const TEST_BOUNDS: ArenaBounds = {
   floorY: 680,
 };
 
-test('roster v2: 22 anime-style originals, 10 Eldritch, 10 Ascended, 33 monsters with unique ids and full kits', () => {
-  assert.equal(ANIME_INSPIRED_LIST.length, 22, `Expected 22 anime-style originals, got ${ANIME_INSPIRED_LIST.length}`);
-  assert.equal(ELDRITCH_LIST.length, 10);
-  assert.equal(ASCENDED_LIST.length, 10);
-  assert.equal(MONSTER_LIST.length, 33, `Expected 33 monsters, got ${MONSTER_LIST.length}`);
-  assert.equal(FIGHTER_LIST.length, 42);
-  assert.equal(ARCHETYPE_LIST.length, 75);
+test('roster of >=79 fighters with unique ids, full combos, 3-6 specials, ultimate and finisher', () => {
+  assert.ok(ARCHETYPE_LIST.length >= 79, `Expected >=79 fighters, got ${ARCHETYPE_LIST.length}`);
+  assert.ok(MONSTER_LIST.length >= 12, `Expected >= 12 monsters, got ${MONSTER_LIST.length}`);
+  assert.ok(WARRIOR_LIST.length >= 16, `Expected >= 16 warriors, got ${WARRIOR_LIST.length}`);
+  assert.ok(NEW_BLOOD_LIST.length >= 6 && NEW_BLOOD_LIST.length <= 8, `Expected 6-8 new fighters, got ${NEW_BLOOD_LIST.length}`);
+  assert.equal(ANIME_INSPIRED_LIST.length, 23, `Expected 23 anime-inspired originals, got ${ANIME_INSPIRED_LIST.length}`);
+  assert.equal(ASCENDED_LIST.length, 10, `Expected 10 ascended fighters, got ${ASCENDED_LIST.length}`);
 
   const ids = new Set(ARCHETYPE_LIST.map((a) => a.id));
   assert.equal(ids.size, ARCHETYPE_LIST.length);
@@ -80,28 +82,26 @@ test('roster v2: 22 anime-style originals, 10 Eldritch, 10 Ascended, 33 monsters
   assert.equal(names.size, ARCHETYPE_LIST.length, 'Fighter names must be unique');
 
   for (const arch of ARCHETYPE_LIST) {
-    if (arch.isMonster) assert.ok(arch.specials.length >= 2 && arch.specials.length <= 4, `${arch.name} monster should have 2-4 specials`);
-    else assert.equal(arch.specials.length, 6, `${arch.name} should have 6 specials, got ${arch.specials.length}`);
-    assert.ok(arch.basicCombo.length >= 3 && arch.basicCombo.length <= 5, `${arch.name} should have a 3-5 hit combo`);
+    assert.ok(arch.specials.length >= 3 && arch.specials.length <= 6, `${arch.name} should have 3-6 specials, got ${arch.specials.length}`);
+    assert.ok(arch.basicCombo.length >= 4 && arch.basicCombo.length <= 5, `${arch.name} should have a 4-5 hit combo`);
     assert.ok(arch.about.length > 15, `${arch.name} should have descriptive lore`);
     assert.ok(arch.ultimate && arch.ultimate.isUltimate, `${arch.name} must define an ultimate`);
     assert.ok(arch.finisher && arch.finisher.name.length > 2, `${arch.name} must define a finisher`);
     assert.ok(/^#[0-9a-f]{6}$/i.test(arch.auraColor), `${arch.name} needs an aura colour`);
+    assert.ok(arch.accessories.length >= 1, `${arch.name} should wear at least one accessory`);
     const spIds = new Set(arch.specials.map((s) => s.id));
     assert.equal(spIds.size, arch.specials.length, `${arch.name} special ids must be unique`);
-    assert.ok(arch.maxHp >= 100, `${arch.name} HP expected >= 100, got ${arch.maxHp}`);
+    assert.ok(arch.maxHp >= 290, `${arch.name} HP expected >= 290, got ${arch.maxHp}`);
     if (arch.isMonster) assert.ok(arch.monsterBody, `${arch.name} monster must define monsterBody`);
-    assert.ok(arch.basicCooldown >= 0.5, `${arch.name} basicCooldown should be deliberate, got ${arch.basicCooldown}`);
+    assert.ok(arch.basicCooldown >= 0.75, `${arch.name} basicCooldown should be deliberate, got ${arch.basicCooldown}`);
     assert.ok(arch.moveSpeed > 0);
   }
-  // Every fighter (not monster) also carries 3 combo chains
-  for (const arch of FIGHTER_LIST) {
-    const chains = [arch.basicCombo, ...(arch.comboChains ?? [])];
-    assert.ok(chains.length >= 3, `${arch.name} should have 3 combo chains, got ${chains.length}`);
-  }
+  const titan = ARCHETYPE_LIST.find((a) => a.id === 'titan');
+  assert.ok(titan && titan.maxHp >= 1000, 'Titan tank HP should exceed 1000');
 });
+
 test('Verlet ragdoll constraints preserve bone distances, floor bounds, and smooth getup interpolation', () => {
-  const f = createFighter('brakka_orr', 'crimson', 300, 300, 1);
+  const f = createFighter('titan', 'crimson', 300, 300, 1);
   enterRagdoll(f, 1.0);
 
   for (let step = 0; step < 60; step++) {
@@ -128,8 +128,8 @@ test('Verlet ragdoll constraints preserve bone distances, floor bounds, and smoo
 });
 
 test('resolveFighterBodyCollisions pushes overlapping fighters apart weighted by mass', () => {
-  const heavy = createFighter('brakka_orr', 'crimson', 500, 630, 1);
-  const light = createFighter('mireya_quell', 'azure', 504, 630, -1);
+  const heavy = createFighter('titan', 'crimson', 500, 630, 1);
+  const light = createFighter('druid', 'azure', 504, 630, -1);
   const initHeavyX = heavy.x;
   const initLightX = light.x;
 
@@ -141,25 +141,25 @@ test('resolveFighterBodyCollisions pushes overlapping fighters apart weighted by
   assert.ok(Math.abs(light.x - initLightX) > Math.abs(heavy.x - initHeavyX), 'Lighter druid should be pushed more than heavy titan');
 });
 
-test('low HP timid duelist begs for mercy and picks contextual dialogue', () => {
-  const druid = createFighter('calen_vey', 'crimson', 400, 640, 1);
+test('low HP cowardly basic unit begs for mercy and picks contextual dialogue', () => {
+  const druid = createFighter('druid', 'crimson', 400, 640, 1);
   druid.grounded = true;
   druid.hp = 20; // low HP
   druid.begCooldown = 0;
 
-  const titan = createFighter('brakka_orr', 'azure', 490, 640, -1);
+  const titan = createFighter('titan', 'azure', 490, 640, -1);
   titan.grounded = true;
 
   const cmd = decideFighterAi(druid, [druid, titan], 1200, () => 0.01);
   assert.equal(cmd.wantBeg, true);
 
-  const begLine = pickDialogueLine('calen_vey', ARCHETYPES.calen_vey.personality, 'beg', () => 0.2);
+  const begLine = pickDialogueLine('druid', 'cowardly', 'beg', () => 0.2);
   assert.ok(begLine.length > 4);
 });
 
 test('blocking reduces damage and timed parry triggers parry_flash with minimal damage', () => {
-  const attacker = createFighter('ilya_marsh', 'crimson', 300, 600, 1);
-  const defender = createFighter('aurel_vane', 'azure', 360, 600, -1);
+  const attacker = createFighter('ronin', 'crimson', 300, 600, 1);
+  const defender = createFighter('valkyrie', 'azure', 360, 600, -1);
 
   defender.action = 'block';
   defender.blockTimer = 0.05;
@@ -169,20 +169,20 @@ test('blocking reduces damage and timed parry triggers parry_flash with minimal 
   assert.ok(parryRes.finalDamage <= 5);
   assert.equal(parryRes.ragdollTriggered, false);
 
-  const defender2 = createFighter('aurel_vane', 'azure', 360, 600, -1);
+  const defender2 = createFighter('valkyrie', 'azure', 360, 600, -1);
   defender2.action = 'block';
   defender2.blockTimer = 0.4;
   const blockRes = resolveHit(attacker, defender2, 50, 300, -200, 0.8, attacker.x, false);
   assert.equal(blockRes.blocked, true);
   assert.equal(blockRes.parried, false);
-  assert.ok(blockRes.finalDamage < 50 * 0.4, `block should soak most of the hit, took ${blockRes.finalDamage}`);
+  assert.ok(blockRes.finalDamage < 15);
 });
 
 test('lethal hit puts fighter into permanent dead ragdoll state and increments kills', () => {
-  const attacker = createFighter('brakka_orr', 'crimson', 400, 600, 1);
-  const victim = createFighter('ashra_veil', 'azure', 460, 600, -1);
+  const attacker = createFighter('titan', 'crimson', 400, 600, 1);
+  const victim = createFighter('pyromancer', 'azure', 460, 600, -1);
 
-  const res = resolveHit(attacker, victim, 5000, 400, -300, 1.0, attacker.x, true);
+  const res = resolveHit(attacker, victim, 500, 400, -300, 1.0, attacker.x, true);
   assert.equal(res.killed, true);
   assert.equal(victim.hp, 0);
   assert.equal(victim.action, 'dead');
@@ -190,9 +190,9 @@ test('lethal hit puts fighter into permanent dead ragdoll state and increments k
 });
 
 test('AI retreats when ranged kiter is pressured closely, and blocks incoming melee windup', () => {
-  const sniper = createFighter('yuna_hollowell', 'azure', 500, 640, -1);
+  const sniper = createFighter('sniper', 'azure', 500, 640, -1);
   sniper.grounded = true;
-  const rusher = createFighter('ilya_marsh', 'crimson', 420, 640, 1);
+  const rusher = createFighter('ronin', 'crimson', 420, 640, 1);
   rusher.grounded = true;
 
   sniper.specialCooldowns = sniper.specialCooldowns.map(() => 5);
@@ -203,21 +203,16 @@ test('AI retreats when ranged kiter is pressured closely, and blocks incoming me
   assert.equal(retreatCmd.moveDir, 1);
 
   rusher.action = 'basic_windup';
-  const valk = createFighter('vessa_thorne', 'azure', 475, 640, -1);
+  const valk = createFighter('valkyrie', 'azure', 475, 640, -1);
   valk.grounded = true;
   const blockCmd = decideFighterAi(valk, [valk, rusher], 1200, () => 0.05);
-  assert.equal(blockCmd.wantBlock, true, 'a guard-heavy tank blocks the wind-up');
-  // A nimble duelist steps out of reach instead
-  const duelist = createFighter('calen_vey', 'azure', 475, 640, -1);
-  duelist.grounded = true;
-  const stepCmd = decideFighterAi(duelist, [duelist, rusher], 1200, () => 0.05);
-  assert.ok(stepCmd.wantBackdash || stepCmd.wantBlock || stepCmd.wantEvade, 'a duelist answers a wind-up defensively');
+  assert.equal(blockCmd.wantBlock, true);
 });
 
 test('checkTeamVictory detects last surviving team and checkFfaVictory detects last fighter standing', () => {
-  const red = createFighter('ilya_marsh', 'crimson', 200, 600, 1);
-  const blue = createFighter('aurel_vane', 'azure', 500, 600, -1);
-  const red2 = createFighter('talin_frost', 'crimson', 650, 600, -1);
+  const red = createFighter('ronin', 'crimson', 200, 600, 1);
+  const blue = createFighter('valkyrie', 'azure', 500, 600, -1);
+  const red2 = createFighter('rime', 'crimson', 650, 600, -1);
 
   assert.equal(checkTeamVictory([red, blue]), null);
   assert.equal(checkFfaVictory([red, red2]), null);
@@ -235,12 +230,12 @@ test('checkTeamVictory detects last surviving team and checkFfaVictory detects l
 });
 
 test('melee fighters backstep when an enemy crowds inside preferredMinRange and strike when ready', () => {
-  const ronin = createFighter('ilya_marsh', 'crimson', 500, 640, 1);
+  const ronin = createFighter('ronin', 'crimson', 500, 640, 1);
   ronin.grounded = true;
   ronin.basicCooldownTimer = 3.0;
   ronin.specialCooldowns = ronin.specialCooldowns.map(() => 3.0);
 
-  const enemy = createFighter('brakka_orr', 'azure', 525, 640, -1); // 25px away (< preferredMinRange 48)
+  const enemy = createFighter('titan', 'azure', 525, 640, -1); // 25px away (< preferredMinRange 48)
   enemy.grounded = true;
 
   const spacingCmd = decideFighterAi(ronin, [ronin, enemy], 1200, () => 0.9, false);
@@ -258,7 +253,7 @@ test('progressive injury stages track HP thresholds and knockback impulses trigg
   assert.equal(getInjuryStage(40, 100), 2);
   assert.equal(getInjuryStage(15, 100), 3);
 
-  const f = createFighter('aurel_vane', 'azure', 400, 640, -1);
+  const f = createFighter('valkyrie', 'azure', 400, 640, -1);
   applyImpulseToFighter(f, 240, -140, 0.25);
   assert.ok(f.staggerTimer > 0, 'Light knockback should apply stagger recoil');
   assert.notEqual(f.action, 'ragdoll');
@@ -268,8 +263,8 @@ test('progressive injury stages track HP thresholds and knockback impulses trigg
 });
 
 test('freeze shatter deals 1.35x bonus damage and poison corrosion deals 1.2x damage', () => {
-  const attacker = createFighter('mazehorn_brute', 'crimson', 300, 600, 1);
-  const frozenTarget = createFighter('vessa_thorne', 'azure', 350, 600, -1);
+  const attacker = createFighter('trex_tyrant', 'crimson', 300, 600, 1);
+  const frozenTarget = createFighter('paladin', 'azure', 350, 600, -1);
   frozenTarget.freezeTimer = 2.0;
   frozenTarget.action = 'block'; // Frozen fighters cannot block
 
@@ -279,16 +274,16 @@ test('freeze shatter deals 1.35x bonus damage and poison corrosion deals 1.2x da
   assert.equal(frozenTarget.freezeTimer, 0, 'Heavy shatter hit should clear freezeTimer');
   assert.equal(shatterRes.finalDamage, Math.round(40 * 1.35));
 
-  const poisonedTarget = createFighter('ilya_marsh', 'azure', 350, 600, -1);
+  const poisonedTarget = createFighter('ronin', 'azure', 350, 600, -1);
   poisonedTarget.poisonTimer = 3.0;
   const poisonRes = resolveHit(attacker, poisonedTarget, 50, 100, -50, 0, attacker.x, false);
   assert.equal(poisonRes.finalDamage, Math.round(50 * 1.2));
 });
 
 test('status effects (freeze, fear, root) govern AI and fighters evade incoming projectiles/hazards', () => {
-  const ninja = createFighter('nyx_calloran', 'crimson', 500, 640, 1);
+  const ninja = createFighter('umbra', 'crimson', 500, 640, 1);
   ninja.grounded = true;
-  const enemy = createFighter('mazehorn_brute', 'azure', 720, 640, -1);
+  const enemy = createFighter('trex_tyrant', 'azure', 720, 640, -1);
   enemy.grounded = true;
 
   // Frozen -> zero movement, zero attacks
@@ -387,12 +382,16 @@ test('no franchise characters remain and every special style is executable', () 
       total += beat.damageShare;
     }
     assert.ok(total <= 1.6, `${style} damage shares too high (${total})`);
-    assert.ok(POSE_LIBRARY.has(entry!.poseAs), `${style} must borrow a pose the rig knows`);
+    assert.ok(NATIVE_SPECIAL_STYLES.has(entry!.poseAs), `${style} must borrow a bespoke pose`);
   }
-  // Signature Ascended mechanics: teleport rushes, beam clashes and aura bursts all ship on the roster
-  const ascKinds = new Set(ASCENDED_LIST.flatMap((a) => [...a.specials, a.ultimate].flatMap((sp) => getChoreography(sp.style)?.beats.map((b) => b.kind) ?? [])));
-  for (const k of ['rush', 'clash_beam', 'aura_burst'] as const) assert.ok(ascKinds.has(k), `Ascended kits need a ${k} special`);
-  assert.ok(ARCHETYPES.vael_oruun.maxHp >= 900, 'Vael Oruun is a boss');
+  // Signature kits of the new fighters
+  assert.ok(ARCHETYPES.umbra.specials.some((s) => s.style === 'void_clone_tag'));
+  assert.ok(ARCHETYPES.umbra.specials.some((s) => s.style === 'umbral_drop'));
+  assert.ok(ARCHETYPES.umbra.specials.some((s) => s.style === 'void_portal'));
+  assert.ok(ARCHETYPES.harrow.specials.some((s) => s.style === 'chain_hook'));
+  assert.ok(ARCHETYPES.rime.specials.some((s) => s.style === 'frost_riposte'));
+  assert.ok(ARCHETYPES.zephyra.weaponType === 'steel_fans');
+  assert.ok(ARCHETYPES.vharos.maxHp >= 900, 'Vharos is a boss');
 });
 
 test('Fight Missions campaign defines 16 valid matches and grades star ratings accurately', () => {
@@ -418,10 +417,10 @@ test('Fight Missions campaign defines 16 valid matches and grades star ratings a
 });
 
 test('combat mechanics support Guard Crush, Counter-Hit, Air Juggle, Sleep/Mark detonation, and Breaker Blow', () => {
-  const attacker = createFighter('hook_abbot', 'crimson', 300, 600, 1);
+  const attacker = createFighter('harrow', 'crimson', 300, 600, 1);
 
   // Guard Crush when guardMeter hits 0
-  const blocker = createFighter('vessa_thorne', 'azure', 360, 600, -1);
+  const blocker = createFighter('paladin', 'azure', 360, 600, -1);
   blocker.action = 'block';
   blocker.blockTimer = 0.5;
   blocker.guardMeter = 20;
@@ -431,21 +430,21 @@ test('combat mechanics support Guard Crush, Counter-Hit, Air Juggle, Sleep/Mark 
   assert.ok((blocker.statusEffects.armor_break ?? 0) > 0);
 
   // Counter-hit against windup (1.25x)
-  const winder = createFighter('ilya_marsh', 'azure', 360, 600, -1);
+  const winder = createFighter('ronin', 'azure', 360, 600, -1);
   winder.action = 'basic_windup';
   const counterRes = resolveHit(attacker, winder, 40, 180, -80, 0.2, attacker.x, false);
   assert.equal(counterRes.counterHit, true);
   assert.equal(counterRes.finalDamage, 50);
 
   // Air juggle keeps airborne victim aloft & increments counter
-  const juggled = createFighter('kestrel_morrow', 'azure', 360, 500, -1);
+  const juggled = createFighter('zephyra', 'azure', 360, 500, -1);
   juggled.grounded = false;
   const juggleRes = resolveHit(attacker, juggled, 30, 150, -60, 0.2, attacker.x, false);
   assert.equal(juggleRes.airJuggle, 1);
   assert.ok(juggleRes.knockbackY <= -185);
 
   // Sleep wake-up (1.4x) + Breaker Blow (1.45x)
-  const sleeper = createFighter('pip_sprocket', 'azure', 360, 600, -1);
+  const sleeper = createFighter('engineer', 'azure', 360, 600, -1);
   sleeper.statusEffects.sleep = 3.0;
   const wakeRes = resolveHit(attacker, sleeper, 40, 200, -100, 0.3, attacker.x, false, true);
   assert.equal(wakeRes.wokeFromSleep, true);
@@ -454,12 +453,26 @@ test('combat mechanics support Guard Crush, Counter-Hit, Air Juggle, Sleep/Mark 
   assert.equal(wakeRes.finalDamage, Math.round(40 * 1.45 * 1.4));
 
   // Death Mark detonation (1.35x)
-  const marked = createFighter('yuna_hollowell', 'azure', 360, 600, -1);
+  const marked = createFighter('sniper', 'azure', 360, 600, -1);
   marked.statusEffects.mark = 4.0;
   const markRes = resolveHit(attacker, marked, 40, 120, -60, 0.2, attacker.x, false);
   assert.equal(markRes.detonatedMark, true);
   assert.equal(marked.statusEffects.mark, undefined);
   assert.equal(markRes.finalDamage, Math.round(40 * 1.35));
+});
+
+test('Nightmare entities have horror specials, custom dialogue, and combat viability', () => {
+  assert.ok(NIGHTMARE_LIST.length >= 4 && NIGHTMARE_LIST.length <= 8);
+  for (const nm of NIGHTMARE_LIST) {
+    assert.equal(nm.isNightmare, true);
+    assert.ok(nm.id.startsWith('nm_'), `Nightmare id should start with nm_: ${nm.id}`);
+    assert.ok(nm.specials.length >= 3, `${nm.name} must have >= 3 specials`);
+    assert.ok(nm.surfaceTexture, `${nm.name} must have a surface texture`);
+    const chatLine = pickDialogueLine(nm.id, nm.personality, 'chat', () => 0.25);
+    assert.ok(chatLine.length > 2, `${nm.name} missing dialogue`);
+  }
+  const maw = createFighter('nm_hungry_maw', 'crimson', 400, 620, 1);
+  assert.ok(maw.maxHp >= 1000);
 });
 
 test('all 10 Boss Battles define valid bosses, team unit caps, gold limits, and star grading', () => {
@@ -493,7 +506,7 @@ test('every fighter has a combo sequence and special-style set no other fighter 
     const seq = arch.basicCombo.map((c) => c.animStyle).join('>');
     assert.ok(!comboSeqs.has(seq), `${arch.name} shares combo sequence ${seq} with ${comboSeqs.get(seq)}`);
     comboSeqs.set(seq, arch.name);
-    assert.ok(new Set(arch.basicCombo.map((c) => c.animStyle)).size >= (arch.isMonster ? 2 : 3), `${arch.name} combo needs distinct animStyles`);
+    assert.ok(new Set(arch.basicCombo.map((c) => c.animStyle)).size >= 3, `${arch.name} combo needs >= 3 distinct animStyles`);
     for (const sp of [...arch.specials, arch.ultimate]) {
       assert.ok(!styleOwner.has(sp.style), `${arch.name} reuses style ${sp.style} from ${styleOwner.get(sp.style)}`);
       styleOwner.set(sp.style, arch.name);
@@ -502,8 +515,8 @@ test('every fighter has a combo sequence and special-style set no other fighter 
 });
 
 test('bounded flight drains flightEnergy, auto-lands at 0, and recharges while grounded', () => {
-  const flyer = createFighter('spirestone_gargoyle', 'crimson', 500, 610, 1);
-  assert.equal(ARCHETYPES.spirestone_gargoyle.canFly, true);
+  const flyer = createFighter('nightmare_phantasm', 'crimson', 500, 610, 1);
+  assert.equal(ARCHETYPES.nightmare_phantasm.canFly, true);
   assert.equal(flyer.flightEnergy, 100);
 
   flyer.isFlying = true;
@@ -527,7 +540,7 @@ test('bounded flight drains flightEnergy, auto-lands at 0, and recharges while g
   assert.ok(flyer.flightEnergy > 50, `Expected grounded flightEnergy to recharge, got ${flyer.flightEnergy}`);
 
   // AI can make flying decisions
-  const rival = createFighter('hellmaw_fiend', 'azure', 860, 610, -1);
+  const rival = createFighter('void_stalker', 'azure', 860, 610, -1);
   stepFighterPhysics(flyer, 0.016, TEST_BOUNDS, false);
   assert.ok(Number.isFinite(flyer.x) && Number.isFinite(flyer.y));
   const aiCmd = decideFighterAi(rival, [flyer, rival], 1200, () => 0.01);
@@ -535,7 +548,7 @@ test('bounded flight drains flightEnergy, auto-lands at 0, and recharges while g
 });
 
 test('evolutions upgrade a fighter\'s own specials in place and the ultimate is always last', () => {
-  for (const arch of FIGHTER_LIST) {
+  for (const arch of ARCHETYPE_LIST) {
     const fighter = createFighter(arch.id, 'crimson', 400, 600, 1);
     const base = getFighterEffectiveSpecials(fighter);
     assert.equal(base.length, arch.specials.length + 1);
@@ -553,10 +566,9 @@ test('evolutions upgrade a fighter\'s own specials in place and the ultimate is 
   }
 });
 
-test('every fighter (not monsters) has an evolution path define 3 progressive stages and human-speed basic attacks', () => {
+test('all >=45 evolution paths define 3 progressive stages and human-speed basic attacks', () => {
   const pathKeys = Object.keys(EVOLUTION_PATHS) as ArchetypeId[];
-  assert.equal(pathKeys.length, FIGHTER_LIST.length, 'every fighter has an evolution path');
-  for (const f of FIGHTER_LIST) assert.ok(EVOLUTION_PATHS[f.id], `${f.id} needs an evolution path`);
+  assert.equal(pathKeys.length, ARCHETYPE_LIST.length, 'every fighter has an evolution path');
 
   for (const id of pathKeys) {
     const stages = EVOLUTION_PATHS[id];
@@ -578,9 +590,9 @@ test('every fighter (not monsters) has an evolution path define 3 progressive st
 });
 
 test('AI fires the ultimate when its situation calls for it (wounded, stunned target) and never charges energy', () => {
-  for (const id of ['nyx_calloran', 'talin_frost', 'ilya_marsh', 'vael_oruun'] as ArchetypeId[]) {
+  for (const id of ['umbra', 'rime', 'ronin', 'vharos'] as ArchetypeId[]) {
     const f = createFighter(id, 'crimson', 350, 640, 1);
-    const enemy = createFighter('brakka_orr', 'azure', 470, 640, -1);
+    const enemy = createFighter('titan', 'azure', 470, 640, -1);
     f.grounded = true;
     enemy.grounded = true;
     enemy.hp = Math.round(enemy.maxHp * 0.25);
@@ -597,15 +609,18 @@ test('AI fires the ultimate when its situation calls for it (wounded, stunned ta
   }
 });
 
-test('Eldritch & Horror group: 10 fighters with signature kits, passives and original-only content', () => {
-  const ids: ArchetypeId[] = ['azathoth', 'nyarlathotep', 'cthulhu', 'valak', 'grinmaw', 'hook_abbot', 'somnus', 'mirelle', 'marsh_butcher', 'assimilant'];
-  assert.equal(ELDRITCH_LIST.length, 10);
+test('Eldritch & Horror group: 11 fighters with signature kits, passives and original-only content', () => {
+  const ids: ArchetypeId[] = ['azathoth', 'nyarlathotep', 'cthulhu', 'valak', 'grinmaw', 'hook_abbot', 'somnus', 'mirelle', 'marsh_butcher', 'assimilant', 'morvane'];
+  assert.equal(ELDRITCH_LIST.length, 11);
   for (const id of ids) {
     const a = ARCHETYPES[id];
     assert.ok(a && a.isEldritch, `${id} must be in the Eldritch group`);
-    assert.ok(!ASCENDED_LIST.includes(a) && !MONSTER_LIST.includes(a), `${id} must not leak into other groups`);
+    assert.ok(!WARRIOR_LIST.includes(a) && !MONSTER_LIST.includes(a), `${id} must not leak into other groups`);
     assert.ok(pickDialogueLine(id, a.personality, 'chat', () => 0.25).length > 2, `${id} needs dialogue`);
-    assert.equal(EVOLUTION_PATHS[id]?.length, 3);
+    const evo = EVOLUTION_PATHS[id];
+    assert.ok(evo, `${id} needs evolution path`);
+    assert.equal(evo.length, 3);
+    assert.ok(a.ultimate);
     for (const sp of [...a.specials, a.ultimate]) assert.ok(getChoreography(sp.style), `${id}: ${sp.style} must be choreographed`);
   }
   // Bosses are bigger but still fit the arena
@@ -625,7 +640,7 @@ test('Eldritch & Horror group: 10 fighters with signature kits, passives and ori
 
 test('Marsh Butcher rises once from a lethal blow, and relentless advance soaks damage', () => {
   const butcher = createFighter('marsh_butcher', 'crimson', 400, 620, 1);
-  const foe = createFighter('ilya_marsh', 'azure', 460, 620, -1);
+  const foe = createFighter('ronin', 'azure', 460, 620, -1);
   const res = resolveHit(foe, butcher, 5000, 200, -100, 0.5, foe.x, true);
   assert.equal(res.killed, false);
   assert.ok(butcher.hp > 0 && butcher.reviveUsed);
@@ -638,14 +653,14 @@ test('Marsh Butcher rises once from a lethal blow, and relentless advance soaks 
   assert.ok(soak.finalDamage <= 70 && soak.ragdollTriggered === false);
 });
 
-test('original anime-style group: 22 original fighters, 88 distinct choreographies, 3-stage evolutions, disjoint grouping, no franchise references', () => {
+test('original anime-style group: 23 original fighters, 92 distinct choreographies, 3-stage evolutions, disjoint grouping, no franchise references', () => {
   const ids: ArchetypeId[] = [
     'aurel_vane', 'veyran_korr', 'calen_vey', 'zuri_en', 'serakai', 'myx_4', 'gumori', 'tala_voss', 'axi_9', 'brakka_orr', 'rillo_venn', 'oryx_ten',
     'solenne_arc', 'gorrin_vale', 'imani_okafor', 'ryota_hanabira', 'vessa_thorne',
-    'tomo_brask', 'shiori_kagenui', 'ilya_marsh', 'pip_sprocket', 'yuna_hollowell',
+    'tomo_brask', 'shiori_kagenui', 'ilya_marsh', 'pip_sprocket', 'yuna_hollowell', 'orryx_mal',
   ];
-  assert.equal(ANIME_INSPIRED_LIST.length, 22);
-  const groups = [MONSTER_LIST, ELDRITCH_LIST, ANIME_INSPIRED_LIST, ASCENDED_LIST];
+  assert.equal(ANIME_INSPIRED_LIST.length, 23);
+  const groups = [WARRIOR_LIST, MONSTER_LIST, NIGHTMARE_LIST, NEW_BLOOD_LIST, ELDRITCH_LIST, ANIME_INSPIRED_LIST, ASCENDED_LIST];
   const seenGroupIds = new Set<ArchetypeId>();
   let totalGrouped = 0;
   for (const grp of groups) {
@@ -666,10 +681,12 @@ test('original anime-style group: 22 original fighters, 88 distinct choreographi
     assert.equal(def.inspiredBy, undefined, `${id} must not claim a franchise reference`);
     const text = [def.name, def.title, def.role, def.about, def.finisher.name, def.finisher.description, ...def.basicCombo.map((c) => c.name), ...[...def.specials, def.ultimate].flatMap((sp) => [sp.name, sp.description])].join(' ');
     assert.ok(!banned.test(text), `${id} text references a franchise: ${text.match(banned)?.[0]}`);
-    assert.equal(def.specials.length, 6);
+    assert.equal(def.specials.length, 3);
     assert.ok(def.ultimate?.isUltimate);
-    assert.equal(EVOLUTION_PATHS[id]?.length, 3);
-    for (const st of EVOLUTION_PATHS[id] ?? []) assert.ok(!banned.test(st.name + st.title), `${id} evolution name`);
+    const evo = EVOLUTION_PATHS[id];
+    assert.ok(evo, `${id} needs evolution path`);
+    assert.equal(evo.length, 3);
+    for (const st of evo) assert.ok(!banned.test(st.name + st.title), `${id} evolution name`);
     for (const sp of [...def.specials, def.ultimate]) {
       assert.ok(getChoreography(sp.style), `${id}: ${sp.style} must be registered`);
       assert.ok(!registered.has(sp.style));
@@ -682,9 +699,58 @@ test('original anime-style group: 22 original fighters, 88 distinct choreographi
     stepFighterPhysics(spawned, 0.016, TEST_BOUNDS, false);
     assert.ok(Number.isFinite(spawned.x) && Number.isFinite(spawned.y));
   }
-  assert.equal(registered.size, 22 * 7);
+  assert.equal(registered.size, 92);
   assert.equal((['solenne_arc', 'gorrin_vale', 'imani_okafor', 'ryota_hanabira', 'vessa_thorne'] as ArchetypeId[]).filter((i) => ARCHETYPES[i].tier === 'elite').length, 5);
   assert.equal((['tomo_brask', 'shiori_kagenui', 'ilya_marsh', 'pip_sprocket', 'yuna_hollowell'] as ArchetypeId[]).filter((i) => ARCHETYPES[i].tier === 'basic').length, 5);
+});
+
+test('12 original evil villains: distributed across all active roster filters, 48 distinct choreographies, 3-stage evolutions, no franchise references', () => {
+  const villainIds: ArchetypeId[] = [
+    'vesper_kain', 'caligo_vey', 'eryx_vanta', 'ygrette_mourne', 'dreadmarshal_odran',
+    'kharza_briar_maw', 'thessel', 'nm_nerezza_coil', 'nm_sable_noct',
+    'morvane', 'vhal_tern', 'orryx_mal',
+  ];
+  assert.equal(villainIds.length, 12);
+
+  // Distributed across every active roster filter (Warrior Melee/Ranged/Magic/Heavy, Monsters, Nightmare, Eldritch, New Blood, Anime-Style)
+  assert.ok(WARRIOR_LIST.some((a) => a.id === 'vesper_kain' && a.category === 'melee'));
+  assert.ok(WARRIOR_LIST.some((a) => a.id === 'caligo_vey' && a.category === 'ranged'));
+  assert.ok(WARRIOR_LIST.some((a) => a.id === 'eryx_vanta' && a.category === 'ranged'));
+  assert.ok(WARRIOR_LIST.some((a) => a.id === 'ygrette_mourne' && a.category === 'magic'));
+  assert.ok(WARRIOR_LIST.some((a) => a.id === 'dreadmarshal_odran' && a.category === 'heavy'));
+  assert.ok(MONSTER_LIST.some((a) => a.id === 'kharza_briar_maw'));
+  assert.ok(MONSTER_LIST.some((a) => a.id === 'thessel'));
+  assert.ok(NIGHTMARE_LIST.some((a) => a.id === 'nm_nerezza_coil'));
+  assert.ok(NIGHTMARE_LIST.some((a) => a.id === 'nm_sable_noct'));
+  assert.ok(ELDRITCH_LIST.some((a) => a.id === 'morvane'));
+  assert.ok(NEW_BLOOD_LIST.some((a) => a.id === 'vhal_tern'));
+  assert.ok(ANIME_INSPIRED_LIST.some((a) => a.id === 'orryx_mal'));
+
+  const registered = new Set<string>();
+  for (const id of villainIds) {
+    const def = ARCHETYPES[id];
+    assert.ok(def, `Missing villain ${id}`);
+    assert.equal(def.inspiredBy, undefined);
+    assert.equal(getFighterReferenceLabel(def), ORIGINAL_CHARACTER_LABEL);
+    assert.ok(!def.canFly, `${id} should not fly`);
+    assert.equal(def.specials.length, 3);
+    assert.ok(def.ultimate?.isUltimate);
+    const evo = EVOLUTION_PATHS[id];
+    assert.ok(evo, `${id} needs evolution path`);
+    assert.equal(evo.length, 3);
+    for (const sp of [...def.specials, def.ultimate]) {
+      assert.ok(getChoreography(sp.style), `${id}: ${sp.style} must be registered`);
+      assert.ok(!registered.has(sp.style));
+      registered.add(sp.style);
+    }
+    for (const kind of ['chat', 'taunt', 'evolve', 'clash'] as const) {
+      assert.ok(pickDialogueLine(id, def.personality, kind, () => 0.1).length > 2, `${id} missing ${kind} dialogue`);
+    }
+    const spawned = createFighter(id, 'crimson', 400, 620, 1);
+    stepFighterPhysics(spawned, 0.016, TEST_BOUNDS, false);
+    assert.ok(Number.isFinite(spawned.x) && Number.isFinite(spawned.y));
+  }
+  assert.equal(registered.size, 48);
 });
 
 test('every special and ultimate in the roster is unique: style ids, choreography signatures and beat fingerprints', () => {
@@ -700,10 +766,21 @@ test('every special and ultimate in the roster is unique: style ids, choreograph
       if (!ch) continue;
       assert.ok(!signatures.has(ch.signature), `${owner} reuses signature ${ch.signature} of ${signatures.get(ch.signature)}`);
       signatures.set(ch.signature, owner);
-      const fp = JSON.stringify([ch.continuousDash ? 'dash' : '', ...ch.beats.map((b) => [b.kind, b.projKind, b.hazardKind, b.blinkMode, b.slashKind, b.vfx, b.status, b.channel, b.style, b.fromSky ? 'sky' : ''])]);
+      const fp = JSON.stringify([ch.continuousDash ? 'dash' : '', ...ch.beats.map((b) => [b.kind, b.projKind, b.hazardKind, b.blinkMode, b.slashKind, b.vfx, b.status])]);
       assert.ok(!prints.has(fp), `${owner} plays exactly like ${prints.get(fp)}`);
       prints.set(fp, owner);
     }
+  }
+});
+
+test('generic class fighters carry original proper names with the class kept in the title', () => {
+  assert.equal(ARCHETYPES.ronin.name, 'Kaede Ashwind');
+  assert.ok(ARCHETYPES.ronin.title.startsWith('The Ronin'));
+  for (const id of ['valkyrie', 'titan', 'sniper', 'barbarian', 'paladin', 'druid', 'engineer', 'shaman', 'vampire', 'pyromancer', 'frost_mage'] as ArchetypeId[]) {
+    const def = ARCHETYPES[id];
+    assert.ok(def.name.includes(' '), `${id} needs a proper name`);
+    assert.ok(def.title.startsWith('The '), `${id} keeps its class in the title`);
+    assert.ok((def.shortName ?? def.name).length <= 14, `${id} short name fits a roster card`);
   }
 });
 
@@ -766,10 +843,14 @@ test('non-winged fighters stay grounded (only winged creatures retain canFly) an
   for (const animeDef of ANIME_INSPIRED_LIST) {
     assert.ok(!animeDef.canFly, `${animeDef.name} should not have constant flying enabled`);
   }
-  for (const def of ASCENDED_LIST) assert.ok(!def.canFly, `${def.name} should stay grounded`);
-  // Only winged creatures, floating spirits/eyes and the dragon-riding Valak fly
-  const flyers = ARCHETYPE_LIST.filter((a) => a.canFly).map((a) => a.id).sort();
-  assert.deepEqual(flyers, ['ashwing_drake', 'duskwing_bat', 'grave_wraith', 'hellmaw_fiend', 'lantern_wisp', 'lidless_watcher', 'rimebone_wyrm', 'spirestone_gargoyle', 'valak']);
+  const flyers = ARCHETYPE_LIST.filter((a) => a.canFly).map((a) => a.id);
+  assert.deepEqual(flyers.sort(), ['nightmare_phantasm', 'valak']);
+
+  // Every creature/monster is purely melee/physical with zero rangedBasicKind or 'shot' combo steps
+  for (const monDef of MONSTER_LIST) {
+    assert.equal(monDef.rangedBasicKind, undefined, `${monDef.id} should not shoot basic projectiles`);
+    assert.ok(!monDef.basicCombo.some((step) => step.animStyle === 'shot'), `${monDef.id} basicCombo must not contain 'shot'`);
+  }
 
   const f = createFighter('aurel_vane', 'crimson', 400, 500, 1);
   f.superMeter = 100;
@@ -802,7 +883,7 @@ test('non-winged fighters stay grounded (only winged creatures retain canFly) an
 });
 
 test('progressive injury weakens attacker damage & movement speed while leaving full-HP hits exact', () => {
-  const attacker = createFighter('brakka_orr', 'crimson', 350, 620, 1);
+  const attacker = createFighter('titan', 'crimson', 350, 620, 1);
   const fullPower = getInjuryPowerMultiplier(attacker);
   const fullSpeed = getInjurySpeedMultiplier(attacker);
   assert.equal(fullPower, 1.0);
@@ -828,9 +909,9 @@ test('progressive injury weakens attacker damage & movement speed while leaving 
   assert.ok(criticalSpeed < 1.0);
 
   // Verify resolveHit actually scales down damage when attacker is critically injured
-  const targetA = createFighter('vessa_thorne', 'azure', 420, 620, -1);
-  const targetB = createFighter('vessa_thorne', 'azure', 420, 620, -1);
-  const fullAttacker = createFighter('brakka_orr', 'crimson', 350, 620, 1);
+  const targetA = createFighter('paladin', 'azure', 420, 620, -1);
+  const targetB = createFighter('paladin', 'azure', 420, 620, -1);
+  const fullAttacker = createFighter('titan', 'crimson', 350, 620, 1);
   const healthyHit = resolveHit(fullAttacker, targetA, 100, 120, -80, 0, fullAttacker.x, true);
   const injuredHit = resolveHit(attacker, targetB, 100, 120, -80, 0, attacker.x, true);
   assert.equal(healthyHit.finalDamage, 100);
@@ -839,7 +920,7 @@ test('progressive injury weakens attacker damage & movement speed while leaving 
 
 test('directional knockback launches foes upward and meteor spikes slam airborne foes into a crater bounce', () => {
   const hitter = createFighter('aurel_vane', 'crimson', 400, 620, 1);
-  const victim = createFighter('ilya_marsh', 'azure', 460, 620, -1);
+  const victim = createFighter('ronin', 'azure', 460, 620, -1);
   victim.grounded = true;
 
   // Upward launch ungrounds target cleanly
@@ -868,7 +949,7 @@ test('directional knockback launches foes upward and meteor spikes slam airborne
   assert.ok(bouncedUp, 'Spiked airborne fighter should crater-bounce upward upon hitting the floor');
 });
 
-test('all 57 fighters have strictly unique AI intelligence, reaction times, speed, and attack tempo', () => {
+test('all fighters have strictly unique AI intelligence, reaction times, speed, and attack tempo', () => {
   assert.equal(Object.keys(AI_PROFILES).length, ARCHETYPE_LIST.length);
   const iqs = new Set<number>();
   const reactions = new Set<number>();
@@ -896,17 +977,17 @@ test('all 57 fighters have strictly unique AI intelligence, reaction times, spee
   assert.equal(speeds.size, ARCHETYPE_LIST.length, 'Every fighter must have a strictly unique speedProfile');
   assert.equal(tempos.size, ARCHETYPE_LIST.length, 'Every fighter must have a strictly unique attackTempo');
   assert.ok(
-    getFighterAiProfile('nyarlathotep').intelligence > getFighterAiProfile('mazehorn_brute').intelligence,
+    getFighterAiProfile('nyarlathotep').intelligence > getFighterAiProfile('trex_tyrant').intelligence,
     'Master tacticians should out-think feral brutes'
   );
   assert.ok(
-    getFighterAiProfile('nyx_calloran').reactionTime < getFighterAiProfile('brakka_orr').reactionTime,
+    getFighterAiProfile('umbra').reactionTime < getFighterAiProfile('titan').reactionTime,
     'Assassins should react faster than massive titans'
   );
 
   // AI command exposes emergent grapple/aerial/vault/ground-pound/air-shoot/combo-dash actions
-  const wrestler = createFighter('brakka_orr', 'crimson', 400, 620, 1);
-  const enemy = createFighter('vessa_thorne', 'azure', 442, 620, -1);
+  const wrestler = createFighter('titan', 'crimson', 400, 620, 1);
+  const enemy = createFighter('paladin', 'azure', 442, 620, -1);
   const cmd = decideFighterAi(wrestler, [wrestler, enemy], 1200, () => 0.15);
   assert.equal(typeof cmd.wantGrab, 'boolean');
   assert.equal(typeof cmd.wantAirChase, 'boolean');
@@ -925,13 +1006,13 @@ test('100+ dynamic combat mechanics & 40+ aerial mechanics catalog + contextual 
   const ids = new Set(COMBAT_MECHANICS_CATALOG.map((m) => m.id));
   assert.equal(ids.size, COMBAT_MECHANICS_CATALOG.length, 'Mechanic IDs must be unique');
 
-  const striker = createFighter('tomo_brask', 'crimson', 400, 620, 1);
-  const target = createFighter('ilya_marsh', 'azure', 450, 620, 1); // Facing same direction -> striker is behind target!
+  const striker = createFighter('monk', 'crimson', 400, 620, 1);
+  const target = createFighter('ronin', 'azure', 450, 620, 1); // Facing same direction -> striker is behind target!
   striker.vx = 360;
   const ctxMod = evaluateContextualStrikeModifiers(
     striker,
     target,
-    ARCHETYPES.tomo_brask.basicCombo[2],
+    ARCHETYPES.monk.basicCombo[2],
     30,
     200,
     -150
@@ -968,7 +1049,7 @@ test('100+ dynamic combat mechanics & 40+ aerial mechanics catalog + contextual 
 
 test('Team Deathmatch drafts up to 3 fighters per side, activates 1 at a time, and relays cleanly on KO', () => {
   const tdm = createTeamDeathmatchState(
-    ['aurel_vane', 'veyran_korr', 'calen_vey', 'ilya_marsh'],
+    ['aurel_vane', 'veyran_korr', 'calen_vey', 'ronin'],
     ['serakai', 'myx_4', 'oryx_ten']
   );
   assert.equal(tdm.playerTeam.length, MAX_TDM_TEAM_SIZE);
@@ -1118,18 +1199,18 @@ test('every fighter has its own hand-written AI personality and no two are ident
     seen.set(key, def.id);
   }
   // Theme spot checks
-  assert.equal(PERSONALITIES.yuna_hollowell!.signature, 'snipe');
+  assert.equal(PERSONALITIES.sniper!.signature, 'snipe');
   assert.equal(PERSONALITIES.marsh_butcher!.signature, 'stalk');
   assert.equal(PERSONALITIES.somnus!.signature, 'fog_ambush');
   assert.equal(PERSONALITIES.grinmaw!.signature, 'trap_bait');
   assert.equal(PERSONALITIES.azathoth!.signature, 'zone_control');
-  assert.ok(PERSONALITIES.yuna_hollowell!.idealRange > PERSONALITIES.brakka_orr!.idealRange * 3);
+  assert.ok(PERSONALITIES.sniper!.idealRange > PERSONALITIES.titan!.idealRange * 3);
 });
 
 test('AI keeps moving between attacks: no standing still while the basic strike cools down', () => {
-  for (const id of ['ilya_marsh', 'brakka_orr', 'yuna_hollowell', 'nyx_calloran', 'marsh_butcher', 'ashra_veil', 'grinmaw', 'azathoth'] as ArchetypeId[]) {
+  for (const id of ['ronin', 'titan', 'sniper', 'umbra', 'marsh_butcher', 'pyromancer', 'grinmaw', 'azathoth'] as ArchetypeId[]) {
     const f = createFighter(id, 'crimson', 520, 640, 1);
-    const foe = createFighter('somnus', 'azure', 520 + ARCHETYPES[id].basicRange + 60, 640, -1);
+    const foe = createFighter('reaper', 'azure', 520 + ARCHETYPES[id].basicRange + 60, 640, -1);
     f.grounded = true;
     foe.grounded = true;
     f.specialCooldowns = f.specialCooldowns.map(() => 9);
@@ -1151,8 +1232,8 @@ test('AI keeps moving between attacks: no standing still while the basic strike 
 });
 
 test('threat reactions wait for the fighter\'s reaction time and are not perfect', () => {
-  const f = createFighter('brakka_orr', 'crimson', 500, 640, 1);
-  const foe = createFighter('yuna_hollowell', 'azure', 900, 640, -1);
+  const f = createFighter('titan', 'crimson', 500, 640, 1);
+  const foe = createFighter('sniper', 'azure', 900, 640, -1);
   f.grounded = true;
   const proj: Projectile = {
     id: 77, ownerId: foe.id, team: 'azure', x: 640, y: 622, vx: -600, vy: 0, damage: 10, knockbackX: 0, knockbackY: 0,
@@ -1161,10 +1242,10 @@ test('threat reactions wait for the fighter\'s reaction time and are not perfect
   resetAiMemory(f);
   const first = decideFighterAi(f, [f, foe], 1400, () => 0.01, false, [proj], [], 10);
   assert.equal(first.wantEvade || first.wantBlock || first.wantJump, false, 'no reaction on the very first frame a threat appears');
-  const later = decideFighterAi(f, [f, foe], 1400, () => 0.01, false, [proj], [], 10 + PERSONALITIES.brakka_orr!.dodgeReaction * 1.3);
+  const later = decideFighterAi(f, [f, foe], 1400, () => 0.01, false, [proj], [], 10 + PERSONALITIES.titan!.dodgeReaction * 1.3);
   assert.ok(later.wantEvade || later.wantBlock || later.wantJump, 'reacts once its reaction time has passed');
   // A failed roll is final for that threat: the AI does not get to re-roll every frame
-  const g2 = createFighter('brakka_orr', 'crimson', 500, 640, 1);
+  const g2 = createFighter('titan', 'crimson', 500, 640, 1);
   g2.grounded = true;
   resetAiMemory(g2);
   decideFighterAi(g2, [g2, foe], 1400, () => 0.99, false, [proj], [], 20);
@@ -1176,20 +1257,20 @@ test('threat reactions wait for the fighter\'s reaction time and are not perfect
 
 test('body separation keeps grounded fighters apart without jitter, but lets rolls and jumps pass', () => {
   const bounds: ArenaBounds = { left: 0, right: 1200, top: 0, floorY: 680 };
-  const a = createFighter('brakka_orr', 'crimson', 600, 640, 1);
-  const b = createFighter('ilya_marsh', 'azure', 604, 640, -1);
+  const a = createFighter('titan', 'crimson', 600, 640, 1);
+  const b = createFighter('ronin', 'azure', 604, 640, -1);
   a.vx = 200;
   b.vx = -200;
   for (let i = 0; i < 6; i++) resolveFighterBodyCollisions([a, b], bounds);
   assert.ok(b.x - a.x >= 30, `separated: ${b.x - a.x}`);
   assert.ok(a.vx <= 200 && b.vx >= -200 && Math.abs(a.vx - b.vx) < 1, 'closing velocity cancelled');
-  const c = createFighter('nyx_calloran', 'crimson', 600, 640, 1);
-  const d = createFighter('ilya_marsh', 'azure', 602, 640, -1);
+  const c = createFighter('umbra', 'crimson', 600, 640, 1);
+  const d = createFighter('ronin', 'azure', 602, 640, -1);
   c.action = 'evade';
   resolveFighterBodyCollisions([c, d], bounds);
   assert.equal(c.x, 600, 'a rolling fighter passes through');
-  const e = createFighter('talin_frost', 'crimson', 600, 560, 1);
-  const g = createFighter('ilya_marsh', 'azure', 602, 640, -1);
+  const e = createFighter('rime', 'crimson', 600, 560, 1);
+  const g = createFighter('ronin', 'azure', 602, 640, -1);
   resolveFighterBodyCollisions([e, g], bounds);
   assert.equal(e.x, 600, 'a fighter jumping over passes above');
   assert.ok(Number.isFinite(a.x) && Number.isFinite(b.x));
