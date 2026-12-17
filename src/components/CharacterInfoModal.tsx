@@ -376,9 +376,9 @@ export const CharacterInfoModal: React.FC<Props> = ({
                     className={`px-2 py-1 text-[10px] font-semibold rounded-xs cursor-pointer whitespace-nowrap shrink-0 ${
                       tab === 'anime_inspired' ? 'bg-cyan-400 text-stone-950 font-bold' : 'text-stone-400 hover:text-white'
                     }`}
-                    title="Anime-Inspired Originals"
+                    title="Anime-Style Originals"
                   >
-                    Anime-Inspired ({ANIME_INSPIRED_LIST.length})
+                    Anime-Style ({ANIME_INSPIRED_LIST.length})
                   </button>
                   <button
                     type="button"
@@ -562,7 +562,7 @@ export const CharacterInfoModal: React.FC<Props> = ({
                           }`}
                         >
                           {def.isAnimeInspired
-                            ? 'Anime-Inspired Originals'
+                            ? 'Anime-Style Originals'
                             : def.isEldritch
                               ? 'Eldritch & Horror'
                               : def.isNightmare

@@ -1,12 +1,13 @@
 import { ArchetypeDef, ArchetypeId } from './types';
 
-// Brawlforge roster: 57 fighters across original warriors/beasts, Eldritch & Horror, and Anime-Inspired Originals.
+// Brawlforge roster: 67 original fighters across warriors/beasts, Eldritch & Horror, and original anime-style fighters.
 // Every fighter has a unique 4-5 hit combo, 3-4 specials with distinct styles, a super-meter ultimate and a signature finisher.
 // Styles marked as choreographed are executed by the beat system in specialChoreography.ts; the rest have bespoke handlers in the engine.
 
 import { cb, sp, ult } from './archetypeHelpers';
 import { ELDRITCH_ARCHETYPES } from './archetypesEldritch';
 import { ANIME_ORIGINALS_ARCHETYPES } from './archetypesAnimeOriginals';
+import { BALANCE } from './balance';
 
 export const ARCHETYPES: Record<ArchetypeId, ArchetypeDef> = {
   // ==================== BLADE & STEEL ====================
@@ -1929,6 +1930,64 @@ export const ARCHETYPES: Record<ArchetypeId, ArchetypeDef> = {
   // ==================== ANIME-INSPIRED ORIGINALS ====================
   ...ANIME_ORIGINALS_ARCHETYPES,
 };
+
+/**
+ * Proper names for fighters that used to go by their class. The class stays as the start of the title
+ * ("Kaede Ashwind" — "The Ronin · Wandering Blade"); internal ids never change. shortName is the compact
+ * label for roster cards.
+ */
+const DISPLAY_NAMES: Partial<Record<ArchetypeId, { name?: string; shortName?: string; classTitle?: string }>> = {
+  ronin: { name: 'Kaede Ashwind', shortName: 'Kaede', classTitle: 'The Ronin' },
+  valkyrie: { name: 'Brynja Halvard', shortName: 'Brynja', classTitle: 'The Valkyrie' },
+  titan: { name: 'Gorrum Stonebreak', shortName: 'Gorrum', classTitle: 'The Titan' },
+  sniper: { name: 'Wren Calloway', shortName: 'Wren', classTitle: 'The Sniper' },
+  monk: { name: 'Tenzo Raikubo', shortName: 'Tenzo', classTitle: 'The Thunder Monk' },
+  reaper: { name: 'Morwen Ashgrave', shortName: 'Morwen', classTitle: 'The Necro-Reaper' },
+  barbarian: { name: 'Ulfgar Redmane', shortName: 'Ulfgar', classTitle: 'The Barbarian' },
+  paladin: { name: 'Cassian Halloway', shortName: 'Cassian', classTitle: 'The Paladin' },
+  executioner: { name: 'Malric Dunmoor', shortName: 'Malric', classTitle: 'The Executioner' },
+  warden: { name: 'Theron Bastide', shortName: 'Theron', classTitle: 'The Warden' },
+  pyromancer: { name: 'Ignatia Vael', shortName: 'Ignatia', classTitle: 'The Pyromancer' },
+  frost_mage: { name: 'Isolde Wintermere', shortName: 'Isolde', classTitle: 'The Frost Mage' },
+  druid: { name: 'Fennick Oakhart', shortName: 'Fennick', classTitle: 'The Druid' },
+  engineer: { name: 'Tamsin Brasswick', shortName: 'Tamsin', classTitle: 'The Engineer' },
+  shaman: { name: 'Ashka Stormdrum', shortName: 'Ashka', classTitle: 'The Shaman' },
+  vampire: { name: 'Lord Varnis Crowe', shortName: 'Varnis', classTitle: 'The Vampire' },
+  werewolf: { name: 'Rhaul Duskhowl', shortName: 'Rhaul', classTitle: 'The Blood Werewolf' },
+  gargoyle: { name: 'Brother Cragmoor', shortName: 'Cragmoor', classTitle: 'The Stone Gargoyle' },
+  minotaur: { name: 'Toroth Hornwall', shortName: 'Toroth', classTitle: 'The Dread Minotaur' },
+  magma_elemental: { name: 'Vulkar Emberheart', shortName: 'Vulkar', classTitle: 'The Magma Colossus' },
+  hydra: { name: 'Scylith of the Fen', shortName: 'Scylith', classTitle: 'The Three-Headed Hydra' },
+  void_behemoth: { name: 'Ocullon the Unblinking', shortName: 'Ocullon', classTitle: 'The Void Beholder' },
+  lich_dragon: { name: 'Vyrmorax the Frozen', shortName: 'Vyrmorax', classTitle: 'The Lich Dragon' },
+  kraken_spawn: { name: 'Thalassor the Deep', shortName: 'Thalassor', classTitle: 'The Abyssal Kraken' },
+  abyss_demon: { name: 'Malzareth', shortName: 'Malzareth', classTitle: 'The Arch-Fiend' },
+  vharos: { name: undefined, shortName: 'Vharos', classTitle: undefined },
+  mirelle: { name: undefined, shortName: 'Mirelle', classTitle: undefined },
+  nm_weeping_bride: { name: undefined, shortName: 'Weeping Bride', classTitle: undefined },
+  nm_flesh_weaver: { name: undefined, shortName: 'Flesh-Weaver', classTitle: undefined },
+  nm_clockwork_fiend: { name: undefined, shortName: 'Clockwork Fiend', classTitle: undefined },
+  nm_hungry_maw: { name: undefined, shortName: 'Hungry Maw', classTitle: undefined },
+  hook_abbot: { name: undefined, shortName: 'Hook Abbot', classTitle: undefined },
+  marsh_butcher: { name: undefined, shortName: 'Marsh Butcher', classTitle: undefined },
+};
+
+for (const a of Object.values(ARCHETYPES)) {
+  const dn = DISPLAY_NAMES[a.id];
+  if (dn) {
+    if (dn.name) a.name = dn.name;
+    if (dn.shortName) a.shortName = dn.shortName;
+    if (dn.classTitle) a.title = `${dn.classTitle} · ${a.title}`;
+  }
+  // Balance pass multipliers (tuned with the headless round-robin sim, scripts/balance-sim.mts)
+  const bal = BALANCE[a.id];
+  if (bal) {
+    a.maxHp = Math.round(a.maxHp * bal.hp);
+    a.basicDamage = Math.max(2, Math.round(a.basicDamage * bal.dmg));
+    a.specials = a.specials.map((sp) => ({ ...sp, damage: Math.round(sp.damage * bal.dmg) }));
+    a.ultimate = { ...a.ultimate, damage: Math.round(a.ultimate.damage * bal.dmg) };
+  }
+}
 
 export const ARCHETYPE_LIST: ArchetypeDef[] = Object.values(ARCHETYPES);
 export const WARRIOR_LIST: ArchetypeDef[] = ARCHETYPE_LIST.filter(

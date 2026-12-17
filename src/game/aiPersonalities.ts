@@ -71,19 +71,29 @@ const ROWS: Record<string, Row> = {
   mirelle: [0.38, 240, 0.7, 0.5, 0.21, 0.2, 0.45, 0.35, 'trapper', 'comeback', 'hook_pull'],
   marsh_butcher: [0.7, 70, 0.92, 0.05, 0.4, 0.02, 0.5, 0, 'punisher', 'execute', 'stalk'],
   assimilant: [0.8, 80, 0.3, 0.45, 0.21, 0.35, 0.75, 0.15, 'combo_ender', 'comeback', 'rushdown'],
-  // ---- Original anime-style roster ----
+  // ---- Original anime-style fighters ----
   aurel_vane: [0.7, 130, 0.4, 0.75, 0.13, 0.75, 0.8, 0.2, 'combo_ender', 'combo', 'aerial'],
   veyran_korr: [0.88, 90, 0.2, 0.55, 0.15, 0.4, 0.85, 0.05, 'opener', 'comeback', 'pressure_wall'],
   calen_vey: [0.65, 110, 0.55, 0.7, 0.14, 0.45, 0.75, 0.25, 'punisher', 'comeback', 'hit_and_run'],
   zuri_en: [0.45, 230, 0.65, 0.55, 0.18, 0.2, 0.5, 0.3, 'zoner', 'opener', 'footsies'],
   serakai: [0.35, 280, 0.75, 0.6, 0.16, 0.15, 0.45, 0.3, 'zoner', 'execute', 'snipe'],
   myx_4: [0.75, 100, 0.45, 0.6, 0.15, 0.4, 0.8, 0.2, 'combo_ender', 'execute', 'juggle'],
-  gumori: [0.65, 110, 0.35, 0.3, 0.25, 0.7, 0.6, 0.1, 'opener', 'crowd', 'pounce'],
+  gumori: [0.66, 110, 0.35, 0.3, 0.25, 0.7, 0.6, 0.1, 'opener', 'crowd', 'pounce'],
   tala_voss: [0.68, 120, 0.5, 0.72, 0.14, 0.35, 0.75, 0.22, 'punisher', 'combo', 'footsies'],
   axi_9: [0.72, 160, 0.35, 0.68, 0.13, 0.5, 0.85, 0.2, 'combo_ender', 'combo', 'juggle'],
-  brakka_orr: [0.95, 80, 0.05, 0.2, 0.25, 0.3, 0.8, 0, 'opener', 'comeback', 'berserk'],
+  brakka_orr: [0.6, 86, 0.78, 0.22, 0.3, 0.08, 0.55, 0, 'punisher', 'crowd', 'armor_walk'],
   rillo_venn: [0.55, 200, 0.4, 0.8, 0.13, 0.7, 0.6, 0.35, 'trapper', 'opener', 'orbit'],
   oryx_ten: [0.4, 180, 0.95, 0.75, 0.1, 0.1, 0.6, 0.2, 'reactive', 'execute', 'counter_wait'],
+  solenne_arc: [0.6, 150, 0.55, 0.72, 0.14, 0.4, 0.7, 0.2, 'opener', 'combo', 'hit_and_run'],
+  gorrin_vale: [0.82, 88, 0.25, 0.6, 0.15, 0.45, 0.82, 0.08, 'opener', 'combo', 'rushdown'],
+  imani_okafor: [0.58, 170, 0.6, 0.78, 0.13, 0.65, 0.72, 0.22, 'combo_ender', 'crowd', 'orbit'],
+  ryota_hanabira: [0.84, 84, 0.18, 0.5, 0.17, 0.5, 0.84, 0.06, 'combo_ender', 'crowd', 'rushdown'],
+  vessa_thorne: [0.52, 120, 0.72, 0.32, 0.26, 0.08, 0.5, 0.05, 'reactive', 'crowd', 'guard_advance'],
+  tomo_brask: [0.78, 72, 0.3, 0.5, 0.2, 0.25, 0.7, 0.18, 'punisher', 'execute', 'rushdown'],
+  shiori_kagenui: [0.42, 230, 0.62, 0.78, 0.15, 0.5, 0.5, 0.35, 'trapper', 'opener', 'kite'],
+  ilya_marsh: [0.5, 100, 0.7, 0.62, 0.17, 0.2, 0.6, 0.2, 'reactive', 'execute', 'counter_wait'],
+  pip_sprocket: [0.32, 270, 0.68, 0.55, 0.2, 0.35, 0.4, 0.45, 'trapper', 'crowd', 'turret_nest'],
+  yuna_hollowell: [0.26, 360, 0.82, 0.7, 0.16, 0.3, 0.35, 0.4, 'zoner', 'execute', 'snipe'],
 };
 
 function toPersonality(r: Row): AiPersonality {

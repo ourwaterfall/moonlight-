@@ -154,7 +154,7 @@ type CategoryFilter =
 
 const CATEGORY_TABS: { id: CategoryFilter; label: string; groupTitle: string }[] = [
   { id: 'all', label: 'All', groupTitle: 'All Entities' },
-  { id: 'anime_inspired', label: 'Anime-Inspired Originals', groupTitle: 'Anime-Inspired Originals' },
+  { id: 'anime_inspired', label: 'Anime-Style Originals', groupTitle: 'Anime-Style Originals' },
   { id: 'new_blood', label: 'New Blood', groupTitle: 'New Blood Legends' },
   { id: 'eldritch', label: 'Eldritch', groupTitle: 'Eldritch & Horror' },
   { id: 'nightmare', label: 'Nightmare', groupTitle: 'Nightmare Horror Entities' },

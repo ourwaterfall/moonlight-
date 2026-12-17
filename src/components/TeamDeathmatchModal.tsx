@@ -35,7 +35,7 @@ type RosterFilter =
 
 const ROSTER_FILTERS: { id: RosterFilter; label: string }[] = [
   { id: 'all', label: `All (${ARCHETYPE_LIST.length})` },
-  { id: 'anime_inspired', label: `Anime-Inspired (${ANIME_INSPIRED_LIST.length})` },
+  { id: 'anime_inspired', label: `Anime-Style (${ANIME_INSPIRED_LIST.length})` },
   { id: 'new_blood', label: `New Blood (${NEW_BLOOD_LIST.length})` },
   { id: 'eldritch', label: `Eldritch (${ELDRITCH_LIST.length})` },
   { id: 'nightmare', label: `Nightmare (${NIGHTMARE_LIST.length})` },

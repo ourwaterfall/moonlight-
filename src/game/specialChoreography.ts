@@ -533,7 +533,10 @@ export const SPECIAL_CHOREOGRAPHY: Partial<Record<SpecialVisualStyle, SpecialCho
   haste_sigil: {
     signature: 'seren_quickening',
     poseAs: 'bastion_heal',
-    beats: [{ at: 0.1, kind: 'buff', damageShare: 0, haste: 5, allies: true, radius: 240, vfx: 'runes', sfx: 'magic' }],
+    beats: [
+      { at: 0.1, kind: 'buff', damageShare: 0, haste: 5, allies: true, radius: 240, vfx: 'runes', sfx: 'magic' },
+      { at: 0.5, kind: 'roar', damageShare: 0.3, radius: 120, status: 'frostbite', statusDuration: 1.6, vfx: 'ring', sfx: 'ice' },
+    ],
   },
   temporal_echo: {
     signature: 'seren_temporal_echo',

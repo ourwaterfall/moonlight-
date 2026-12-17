@@ -140,7 +140,7 @@ export type ArchetypeId =
   | 'mirelle'
   | 'marsh_butcher'
   | 'assimilant'
-  // Anime-Inspired Originals
+  // Original anime-style fighters
   | 'aurel_vane'
   | 'veyran_korr'
   | 'calen_vey'
@@ -152,7 +152,17 @@ export type ArchetypeId =
   | 'axi_9'
   | 'brakka_orr'
   | 'rillo_venn'
-  | 'oryx_ten';
+  | 'oryx_ten'
+  | 'solenne_arc'
+  | 'gorrin_vale'
+  | 'imani_okafor'
+  | 'ryota_hanabira'
+  | 'vessa_thorne'
+  | 'tomo_brask'
+  | 'shiori_kagenui'
+  | 'ilya_marsh'
+  | 'pip_sprocket'
+  | 'yuna_hollowell';
 
 export type WeaponType =
   | 'axe'
@@ -206,7 +216,17 @@ export type WeaponType =
   | 'photon_rings'
   | 'seismic_cestus'
   | 'phantom_chakram'
-  | 'null_spheres';
+  | 'null_spheres'
+  | 'prism_blades'
+  | 'tide_knuckles'
+  | 'gravity_anklets'
+  | 'firework_gloves'
+  | 'aura_pike'
+  | 'brawler_tape'
+  | 'kunai_bandolier'
+  | 'practice_katana'
+  | 'gadget_wrench'
+  | 'spirit_bow';
 
 export type HeadgearStyle =
   | 'antler_hood'
@@ -259,7 +279,17 @@ export type HeadgearStyle =
   | 'optic_halo'
   | 'rage_collar'
   | 'plume_crest'
-  | 'arbiter_mask';
+  | 'arbiter_mask'
+  | 'prism_tiara'
+  | 'tide_topknot'
+  | 'gravity_braids'
+  | 'firework_bandana'
+  | 'aura_visor_helm'
+  | 'street_cap'
+  | 'ninja_hood_mask'
+  | 'student_ponytail'
+  | 'goggle_mop'
+  | 'fox_ear_hood';
 
 export type BehaviorPolicy =
   | 'duelist'
@@ -663,7 +693,47 @@ export type SpecialVisualStyle =
   | 'oryx_flick'
   | 'oryx_ruin_sphere'
   | 'oryx_yawn_step'
-  | 'ult_oryx_unmaking';
+  | 'ult_oryx_unmaking'
+  | 'prism_spectrum_lance'
+  | 'prism_refraction_rush'
+  | 'prism_bulwark'
+  | 'ult_prism_full_spectrum'
+  | 'tide_riptide_rush'
+  | 'tide_undertow_palm'
+  | 'tide_geyser_uppercut'
+  | 'ult_tide_maelstrom'
+  | 'grav_heavy_step'
+  | 'grav_float_lock'
+  | 'grav_orbit_rush'
+  | 'ult_grav_event_horizon'
+  | 'fw_roman_candle'
+  | 'fw_starburst_rush'
+  | 'fw_chrysanthemum_shell'
+  | 'ult_fw_grand_finale'
+  | 'aura_pike_throw'
+  | 'aura_bastion_charge'
+  | 'aura_clash_ring'
+  | 'ult_aura_sovereign_armor'
+  | 'brawl_shoulder_tackle'
+  | 'brawl_trash_lid'
+  | 'brawl_haymaker_hook'
+  | 'ult_brawl_market_rumble'
+  | 'kunai_smoke_bomb'
+  | 'kunai_wire_trap'
+  | 'kunai_shadow_stitch'
+  | 'ult_kunai_hundred_letters'
+  | 'student_rising_cut'
+  | 'student_dash_cut'
+  | 'student_drilled_counter'
+  | 'ult_student_hundred_forms'
+  | 'gadget_drone_biscuit'
+  | 'gadget_spring_trap'
+  | 'gadget_bubble_shield'
+  | 'ult_gadget_science_fair'
+  | 'spirit_fox_guide'
+  | 'spirit_arrow_rain'
+  | 'spirit_step_shot'
+  | 'ult_spirit_thousand_foxes';
 
 export interface ComboStepDef {
   name: string;

@@ -56,7 +56,7 @@ export const TitleScreen: React.FC<Props> = ({
         <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 text-stone-300">
           <span>{ARCHETYPE_LIST.length} Fighters &amp; Beasts</span>
           <span className="text-stone-600">·</span>
-          <span className="text-cyan-300 font-bold">{ANIME_INSPIRED_LIST.length} Anime-Inspired Originals</span>
+          <span className="text-cyan-300 font-bold">{ANIME_INSPIRED_LIST.length} Anime-Style Originals</span>
           <span className="text-stone-600">·</span>
           <span className="text-amber-300 font-bold">{NEW_BLOOD_LIST.length} New Blood</span>
           <span className="text-stone-600">·</span>

@@ -67,12 +67,12 @@ const TEST_BOUNDS: ArenaBounds = {
   floorY: 680,
 };
 
-test('roster of 57 fighters with unique ids, full combos, 3-4 specials, ultimate and finisher', () => {
-  assert.equal(ARCHETYPE_LIST.length, 57, `Expected 57 fighters, got ${ARCHETYPE_LIST.length}`);
+test('roster of 67 fighters with unique ids, full combos, 3-4 specials, ultimate and finisher', () => {
+  assert.equal(ARCHETYPE_LIST.length, 67, `Expected 67 fighters, got ${ARCHETYPE_LIST.length}`);
   assert.ok(MONSTER_LIST.length >= 6, `Expected >= 6 monsters, got ${MONSTER_LIST.length}`);
   assert.ok(WARRIOR_LIST.length >= 12, `Expected >= 12 warriors, got ${WARRIOR_LIST.length}`);
   assert.ok(NEW_BLOOD_LIST.length >= 6 && NEW_BLOOD_LIST.length <= 8, `Expected 6-8 new fighters, got ${NEW_BLOOD_LIST.length}`);
-  assert.equal(ANIME_INSPIRED_LIST.length, 12, `Expected 12 anime-inspired originals, got ${ANIME_INSPIRED_LIST.length}`);
+  assert.equal(ANIME_INSPIRED_LIST.length, 22, `Expected 22 anime-inspired originals, got ${ANIME_INSPIRED_LIST.length}`);
 
   const ids = new Set(ARCHETYPE_LIST.map((a) => a.id));
   assert.equal(ids.size, ARCHETYPE_LIST.length);
@@ -648,33 +648,14 @@ test('Marsh Butcher rises once from a lethal blow, and relentless advance soaks 
   assert.ok(soak.finalDamage <= 70 && soak.ragdollTriggered === false);
 });
 
-test('Anime-Inspired Originals group: 12 original fighters, 48 distinct registered choreographies, 3-stage evolutions, and disjoint grouping', () => {
-  const expectedRefs: [ArchetypeId, string, string][] = [
-    ['aurel_vane', 'Aurel Vane', 'Son Goku'],
-    ['veyran_korr', 'Veyran Korr', 'Vegeta'],
-    ['calen_vey', 'Calen Vey', 'Gohan'],
-    ['zuri_en', 'Zuri En', 'Piccolo'],
-    ['serakai', 'Serakai', 'Frieza'],
-    ['myx_4', 'MYX-4', 'Cell'],
-    ['gumori', 'Gumori', 'Majin Buu'],
-    ['tala_voss', 'Tala Voss', 'Future Trunks'],
-    ['axi_9', 'Axi-9', 'Android 18'],
-    ['brakka_orr', 'Brakka Orr', 'Broly'],
-    ['rillo_venn', 'Rillo Venn', 'Gotenks'],
-    ['oryx_ten', 'Oryx Ten', 'Beerus'],
+test('original anime-style group: 22 original fighters, 88 distinct choreographies, 3-stage evolutions, disjoint grouping, no franchise references', () => {
+  const ids: ArchetypeId[] = [
+    'aurel_vane', 'veyran_korr', 'calen_vey', 'zuri_en', 'serakai', 'myx_4', 'gumori', 'tala_voss', 'axi_9', 'brakka_orr', 'rillo_venn', 'oryx_ten',
+    'solenne_arc', 'gorrin_vale', 'imani_okafor', 'ryota_hanabira', 'vessa_thorne',
+    'tomo_brask', 'shiori_kagenui', 'ilya_marsh', 'pip_sprocket', 'yuna_hollowell',
   ];
-
-  assert.equal(ANIME_INSPIRED_LIST.length, 12);
-
-  // Roster group partitioning covers every fighter exactly once
-  const groups = [
-    WARRIOR_LIST,
-    MONSTER_LIST,
-    NIGHTMARE_LIST,
-    NEW_BLOOD_LIST,
-    ELDRITCH_LIST,
-    ANIME_INSPIRED_LIST,
-  ];
+  assert.equal(ANIME_INSPIRED_LIST.length, 22);
+  const groups = [WARRIOR_LIST, MONSTER_LIST, NIGHTMARE_LIST, NEW_BLOOD_LIST, ELDRITCH_LIST, ANIME_INSPIRED_LIST];
   const seenGroupIds = new Set<ArchetypeId>();
   let totalGrouped = 0;
   for (const grp of groups) {
@@ -685,74 +666,79 @@ test('Anime-Inspired Originals group: 12 original fighters, 48 distinct register
     }
   }
   assert.equal(totalGrouped, ARCHETYPE_LIST.length);
-  assert.equal(seenGroupIds.size, ARCHETYPE_LIST.length);
 
-  const registeredChoreoIds = new Set<string>();
-  for (const [id, expectedName, expectedRef] of expectedRefs) {
+  const banned = /goku|vegeta|gohan|piccolo|frieza|\bcell\b|majin|\bbuu\b|trunks|android 1|broly|gotenks|beerus|kamehameha|saiyan|luffy|naruto|ichigo/i;
+  const registered = new Set<string>();
+  for (const id of ids) {
     const def = ARCHETYPES[id];
     assert.ok(def, `Missing archetype ${id}`);
-    assert.equal(def.name, expectedName);
     assert.equal(def.isAnimeInspired, true);
-    assert.equal(def.inspiredBy, expectedRef);
-    assert.equal(def.specials.length, 3, `${def.name} must have 3 specials`);
-    assert.ok(def.ultimate && def.ultimate.isUltimate, `${def.name} must have 1 ultimate`);
-    assert.ok(def.finisher && def.finisher.name.length > 0, `${def.name} must have 1 finisher`);
-    assert.equal(EVOLUTION_PATHS[id].length, 3, `${def.name} must have 3-stage evolutions`);
-
+    assert.equal(def.inspiredBy, undefined, `${id} must not claim a franchise reference`);
+    const text = [def.name, def.title, def.role, def.about, def.finisher.name, def.finisher.description, ...def.basicCombo.map((c) => c.name), ...[...def.specials, def.ultimate].flatMap((sp) => [sp.name, sp.description])].join(' ');
+    assert.ok(!banned.test(text), `${id} text references a franchise: ${text.match(banned)?.[0]}`);
+    assert.equal(def.specials.length, 3);
+    assert.ok(def.ultimate?.isUltimate);
+    assert.equal(EVOLUTION_PATHS[id].length, 3);
+    for (const st of EVOLUTION_PATHS[id]) assert.ok(!banned.test(st.name + st.title), `${id} evolution name`);
     for (const sp of [...def.specials, def.ultimate]) {
-      const entry = getChoreography(sp.style);
-      assert.ok(entry, `${def.name}: ${sp.style} must be registered in SPECIAL_CHOREOGRAPHY`);
-      assert.ok(!registeredChoreoIds.has(sp.style), `Duplicate choreography style ID: ${sp.style}`);
-      registeredChoreoIds.add(sp.style);
+      assert.ok(getChoreography(sp.style), `${id}: ${sp.style} must be registered`);
+      assert.ok(!registered.has(sp.style));
+      registered.add(sp.style);
     }
-
     for (const kind of ['chat', 'taunt', 'evolve', 'clash'] as const) {
-      assert.ok(
-        pickDialogueLine(id, def.personality, kind, () => 0.1).length > 2,
-        `${def.name} missing ${kind} dialogue`
-      );
+      assert.ok(pickDialogueLine(id, def.personality, kind, () => 0.1).length > 2, `${id} missing ${kind} dialogue`);
     }
-
     const spawned = createFighter(id, 'crimson', 400, 620, 1);
     stepFighterPhysics(spawned, 0.016, TEST_BOUNDS, false);
     assert.ok(Number.isFinite(spawned.x) && Number.isFinite(spawned.y));
   }
-
-  assert.equal(registeredChoreoIds.size, 48);
+  assert.equal(registered.size, 88);
+  assert.equal((['solenne_arc', 'gorrin_vale', 'imani_okafor', 'ryota_hanabira', 'vessa_thorne'] as ArchetypeId[]).filter((i) => ARCHETYPES[i].tier === 'elite').length, 5);
+  assert.equal((['tomo_brask', 'shiori_kagenui', 'ilya_marsh', 'pip_sprocket', 'yuna_hollowell'] as ArchetypeId[]).filter((i) => ARCHETYPES[i].tier === 'basic').length, 5);
 });
 
-test('reference labels distinguish documented inspirations from unmapped originals and roster search matches references', () => {
-  const documentedExisting = new Set<ArchetypeId>(['azathoth', 'nyarlathotep', 'cthulhu', 'valak']);
-
+test('every special and ultimate in the roster is unique: style ids, choreography signatures and beat fingerprints', () => {
+  const styles = new Map<string, string>();
+  const signatures = new Map<string, string>();
+  const prints = new Map<string, string>();
   for (const def of ARCHETYPE_LIST) {
-    const label = getFighterReferenceLabel(def);
-    if (def.isAnimeInspired) {
-      assert.equal(label, `Inspired by: ${def.inspiredBy}`);
-    } else if (documentedExisting.has(def.id)) {
-      assert.ok(label.startsWith('Inspired by: '), `${def.id} should display its documented reference`);
-    } else {
-      assert.equal(label, ORIGINAL_CHARACTER_LABEL, `${def.id} must not guess an unverified reference`);
+    for (const sp of [...def.specials, def.ultimate]) {
+      const owner = `${def.id}.${sp.style}`;
+      assert.ok(!styles.has(sp.style), `${owner} reuses style of ${styles.get(sp.style)}`);
+      styles.set(sp.style, owner);
+      const ch = getChoreography(sp.style);
+      if (!ch) continue;
+      assert.ok(!signatures.has(ch.signature), `${owner} reuses signature ${ch.signature} of ${signatures.get(ch.signature)}`);
+      signatures.set(ch.signature, owner);
+      const fp = JSON.stringify([ch.continuousDash ? 'dash' : '', ...ch.beats.map((b) => [b.kind, b.projKind, b.hazardKind, b.blinkMode, b.slashKind, b.vfx, b.status])]);
+      assert.ok(!prints.has(fp), `${owner} plays exactly like ${prints.get(fp)}`);
+      prints.set(fp, owner);
     }
   }
+});
 
-  // Reference-aware search
-  const gokuMatches = ARCHETYPE_LIST.filter((a) => matchesFighterSearch(a, 'Son Goku'));
-  assert.deepEqual(gokuMatches.map((a) => a.id), ['aurel_vane']);
+test('generic class fighters carry original proper names with the class kept in the title', () => {
+  assert.equal(ARCHETYPES.ronin.name, 'Kaede Ashwind');
+  assert.ok(ARCHETYPES.ronin.title.startsWith('The Ronin'));
+  for (const id of ['valkyrie', 'titan', 'sniper', 'barbarian', 'paladin', 'druid', 'engineer', 'shaman', 'vampire', 'pyromancer', 'frost_mage'] as ArchetypeId[]) {
+    const def = ARCHETYPES[id];
+    assert.ok(def.name.includes(' '), `${id} needs a proper name`);
+    assert.ok(def.title.startsWith('The '), `${id} keeps its class in the title`);
+    assert.ok((def.shortName ?? def.name).length <= 14, `${id} short name fits a roster card`);
+  }
+});
 
-  const trunksMatches = ARCHETYPE_LIST.filter((a) => matchesFighterSearch(a, 'Future Trunks'));
-  assert.deepEqual(trunksMatches.map((a) => a.id), ['tala_voss']);
-
-  const beerusMatches = ARCHETYPE_LIST.filter((a) => matchesFighterSearch(a, 'beerus'));
-  assert.deepEqual(beerusMatches.map((a) => a.id), ['oryx_ten']);
-
-  const grimoireMatches = ARCHETYPE_LIST.filter((a) => matchesFighterSearch(a, 'Ars Goetia'));
-  assert.deepEqual(grimoireMatches.map((a) => a.id), ['valak']);
-
-  const mythosMatches = ARCHETYPE_LIST.filter((a) => matchesFighterSearch(a, 'weird-fiction mythos'));
-  assert.deepEqual(mythosMatches.map((a) => a.id), ['azathoth', 'nyarlathotep', 'cthulhu']);
-
-  const noDirectRefMatches = ARCHETYPE_LIST.filter((a) => matchesFighterSearch(a, 'no direct reference'));
-  assert.equal(noDirectRefMatches.length, 41);
+test('reference labels: only documented public-domain inspirations show a reference; everyone else is an original', () => {
+  const documentedExisting = new Set<ArchetypeId>(['azathoth', 'nyarlathotep', 'cthulhu', 'valak']);
+  for (const def of ARCHETYPE_LIST) {
+    const label = getFighterReferenceLabel(def);
+    if (documentedExisting.has(def.id)) assert.ok(label.startsWith('Inspired by: '), `${def.id} should display its documented reference`);
+    else assert.equal(label, ORIGINAL_CHARACTER_LABEL, `${def.id} must be labelled original`);
+  }
+  assert.deepEqual(ARCHETYPE_LIST.filter((a) => matchesFighterSearch(a, 'Son Goku')).map((a) => a.id), []);
+  assert.deepEqual(ARCHETYPE_LIST.filter((a) => matchesFighterSearch(a, 'Ars Goetia')).map((a) => a.id), ['valak']);
+  assert.deepEqual(ARCHETYPE_LIST.filter((a) => matchesFighterSearch(a, 'weird-fiction mythos')).map((a) => a.id), ['azathoth', 'nyarlathotep', 'cthulhu']);
+  assert.equal(ARCHETYPE_LIST.filter((a) => matchesFighterSearch(a, 'no direct reference')).length, ARCHETYPE_LIST.length - 4);
 });
 
 test('renderRimAndAura clamps negative radii safely when fighter is inverted or ragdolling upside-down', () => {

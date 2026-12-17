@@ -60,6 +60,16 @@ export const FINISHER_SEQUENCES: Record<ArchetypeId, FinisherStep[]> = {
   brakka_orr: S([0, 'stomp'], [0.3, 'debris_rain'], [0.55, 'crater']),
   rillo_venn: S([0, 'mask_peel'], [0.4, 'petal_scatter']),
   oryx_ten: S([0, 'chaos_bloom'], [0.5, 'unravel'], [0.75, 'faceless_void']),
+  solenne_arc: S([0, "shard_waltz"], [0.4, "light_split"], [0.7, "petal_scatter"]),
+  gorrin_vale: S([0, "tide_crash"], [0.35, "deep_drag"], [0.7, "ripple_fade"]),
+  imani_okafor: S([0, "gale_lift"], [0.45, "star_collapse"]),
+  ryota_hanabira: S([0, "cinder_rise"], [0.35, "confetti_storm"], [0.65, "spark_pop"]),
+  vessa_thorne: S([0, "spear_pin"], [0.4, "wall_rise"]),
+  tomo_brask: S([0, "stomp"], [0.4, "war_horn"]),
+  shiori_kagenui: S([0, "shadow_swallow"], [0.4, "needle_rain"]),
+  ilya_marsh: S([0, "sheath_click"], [0.35, "petal_storm"]),
+  pip_sprocket: S([0, "circuit_web"], [0.4, "spark_pop"], [0.6, "steam_vent"]),
+  yuna_hollowell: S([0, "moon_rise"], [0.45, "echo_fade"]),
   assimilant: S([0, 'absorb'], [0.5, 'cell_split']),
 };
 
