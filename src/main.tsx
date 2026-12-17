@@ -30,13 +30,6 @@ class RootErrorBoundary extends Component<{ children: ReactNode }, { error: stri
               >
                 Try again
               </button>
-              <button
-                type="button"
-                onClick={() => window.location.reload()}
-                style={{ padding: '8px 16px', background: 'transparent', color: '#e7e5e4', border: '1px solid #57534e', borderRadius: 6, cursor: 'pointer' }}
-              >
-                Reload
-              </button>
             </div>
           </div>
         </div>

@@ -45,6 +45,7 @@ import {
   stepFighterPhysics,
 } from './physics';
 import { sound } from './sound';
+import { isLowQuality, maxCanvasDpr, maxCanvasPixels, onQualityChange } from './quality';
 import { advanceTeamDeathmatchOnKo, cloneTeamDeathmatchSnapshot, createTeamDeathmatchState, TeamDeathmatchState } from './teamDeathmatch';
 import { drawHorrorParticle, drawHorrorProjectile, drawHorrorZone, drawMadnessOverlay } from './horrorVfx';
 import { BeatVfx, getChoreography, getChoreographyForSpecial, SpecialBeatSpec } from './specialChoreography';
@@ -245,6 +246,14 @@ export class SandboxEngine {
 
   private onHudUpdate: (snap: HudSnapshot) => void;
   private onPhaseChange: (phase: GamePhase) => void;
+  /** Called when the arena loop hits repeated frame errors and stops itself; the UI shows a recover button. */
+  public onFault: (() => void) | null = null;
+  public faulted = false;
+  private lowQuality = false;
+  private particleSkip = 0;
+  private resizeTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastResizeAt = 0;
+  private detachListeners: (() => void)[] = [];
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -261,12 +270,14 @@ export class SandboxEngine {
     this.onPhaseChange = onPhaseChange;
 
     this.attachContextLossHandlers();
+    this.applyQuality();
+    this.detachListeners.push(onQualityChange(() => this.applyQuality()));
     this.initPools();
     this.initAmbientEmbers();
-    this.loadBackgroundArt();
+    if (!this.lowQuality) this.loadBackgroundArt();
     this.handleResize();
 
-    this.resizeObserver = new ResizeObserver(() => this.handleResize());
+    this.resizeObserver = new ResizeObserver(() => this.scheduleResize());
     if (canvas.parentElement) {
       this.resizeObserver.observe(canvas.parentElement);
     }
@@ -275,9 +286,84 @@ export class SandboxEngine {
     this.seedDemoShowcase();
   }
 
+  /** Apply the device quality tier: canvas density, blur shadows, particle density, photo backdrop. */
+  private applyQuality() {
+    this.lowQuality = isLowQuality();
+    this.installShadowGuard();
+    if (!this.lowQuality && !this.bgImage) this.loadBackgroundArt();
+    if (this.lowQuality && this.bgImage) {
+      // Release the decoded photo backdrop on low-end devices
+      this.bgImage.src = '';
+      this.bgImage = null;
+      this.bgLoaded = false;
+    }
+    this.dpr = -1; // force a resize with the new density cap
+    this.backdropCacheKey = '';
+    if (this.canvas.parentElement) this.handleResize();
+  }
+
+  private shadowGuardInstalled = false;
+  /** Canvas blur shadows are the most expensive draw op on phones; the low tier turns every one into a no-op. */
+  private installShadowGuard() {
+    if (this.shadowGuardInstalled) return;
+    const ctx = this.ctx as CanvasRenderingContext2D;
+    const proto = Object.getPrototypeOf(ctx);
+    const desc = proto ? Object.getOwnPropertyDescriptor(proto, 'shadowBlur') : undefined;
+    if (!desc || typeof desc.set !== 'function' || typeof desc.get !== 'function') return;
+    const engine = this;
+    try {
+      Object.defineProperty(ctx, 'shadowBlur', {
+        configurable: true,
+        get() {
+          return desc.get!.call(this);
+        },
+        set(v: number) {
+          desc.set!.call(this, engine.lowQuality || !Number.isFinite(v) ? 0 : v);
+        },
+      });
+      this.shadowGuardInstalled = true;
+    } catch {
+      /* some contexts are non-extensible; shadows then stay as drawn */
+    }
+  }
+
+  /** Coalesce resize bursts (mobile URL bar slide, rotation) so the canvas is reallocated at most every 150ms. */
+  private scheduleResize() {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - this.lastResizeAt > 150 && this.resizeTimer === null) {
+      this.lastResizeAt = now;
+      this.handleResize();
+      return;
+    }
+    if (this.resizeTimer !== null) clearTimeout(this.resizeTimer);
+    this.resizeTimer = setTimeout(() => {
+      this.resizeTimer = null;
+      this.lastResizeAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      this.handleResize();
+    }, 160);
+  }
+
+  /** Restart the arena after the loop stopped itself on repeated errors. */
+  public recoverFromFault() {
+    this.faulted = false;
+    this.frameErrorCount = 0;
+    try {
+      for (let i = 0; i < 64; i++) this.ctx.restore();
+      this.resetContextState();
+      this.clearArena();
+      this.sanitizeWorld();
+    } catch (err) {
+      console.error('Arena recover failed:', err);
+    }
+    this.backdropCacheKey = '';
+    this.pausedFrameRendered = false;
+    this.wakeLoop();
+  }
+
   private loadBackgroundArt() {
     if (typeof Image === 'undefined') return;
     const img = new Image();
+    img.decoding = 'async';
     img.onload = () => {
       this.bgLoaded = true;
       this.backdropCacheKey = '';
@@ -467,7 +553,10 @@ export class SandboxEngine {
     const rect = parent.getBoundingClientRect();
     const newW = Math.max(320, Math.floor(rect.width));
     const newH = Math.max(240, Math.floor(rect.height));
-    const newDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    let newDpr = Math.min(window.devicePixelRatio || 1, maxCanvasDpr());
+    const pxCap = maxCanvasPixels();
+    if (newW * newH * newDpr * newDpr > pxCap) newDpr = Math.max(0.75, Math.sqrt(pxCap / (newW * newH)));
+    newDpr = Math.round(newDpr * 100) / 100;
     if (newW === this.width && newH === this.height && newDpr === this.dpr) return;
 
     this.width = newW;
@@ -532,6 +621,17 @@ export class SandboxEngine {
       } catch (err) {
         this.frameErrorCount++;
         if (this.frameErrorCount <= 5) console.error('Arena frame error:', err);
+        if (this.frameErrorCount > 90) {
+          // Persistent failure: stop the loop and let the UI offer a recover button (never auto-reload the page)
+          this.faulted = true;
+          this.rafId = null;
+          try {
+            this.onFault?.();
+          } catch {
+            /* UI callback must not throw into the loop */
+          }
+          return;
+        }
         // Unwind any save() left open by the failed frame so transforms/alpha/compositing
         // cannot compound frame after frame (the cause of the white-out / black-out screens).
         for (let i = 0; i < 64; i++) this.ctx.restore();
@@ -541,6 +641,7 @@ export class SandboxEngine {
       }
       this.rafId = requestAnimationFrame(tick);
     };
+    if (this.faulted) return;
     this.rafId = requestAnimationFrame(tick);
   }
 
@@ -595,27 +696,40 @@ export class SandboxEngine {
 
   private attachContextLossHandlers() {
     if (typeof this.canvas.addEventListener !== 'function') return;
-    this.canvas.addEventListener('contextlost', (e) => {
+    const onLost = (e: Event) => {
       e.preventDefault();
       if (this.rafId !== null) {
         cancelAnimationFrame(this.rafId);
         this.rafId = null;
       }
-    });
-    this.canvas.addEventListener('contextrestored', () => {
+    };
+    const onRestored = () => {
       this.backdropCacheKey = '';
       this.pausedFrameRendered = false;
+      this.resetContextState();
       this.wakeLoop();
+    };
+    this.canvas.addEventListener('contextlost', onLost);
+    this.canvas.addEventListener('contextrestored', onRestored);
+    this.detachListeners.push(() => {
+      this.canvas.removeEventListener?.('contextlost', onLost);
+      this.canvas.removeEventListener?.('contextrestored', onRestored);
     });
-    if (typeof document === 'undefined') return;
-    document.addEventListener('visibilitychange', () => {
+    if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') return;
+    const onVisibility = () => {
       if (document.visibilityState === 'visible') {
         this.lastTime = performance.now();
         this.backdropCacheKey = '';
         this.pausedFrameRendered = false;
         this.wakeLoop();
+      } else if (this.rafId !== null) {
+        // Hidden tab: stop drawing entirely so background tabs hold no GPU work
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
       }
-    });
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    this.detachListeners.push(() => document.removeEventListener('visibilitychange', onVisibility));
   }
 
   public destroy() {
@@ -624,6 +738,11 @@ export class SandboxEngine {
       this.rafId = null;
     }
     this.resizeObserver?.disconnect();
+    if (this.resizeTimer !== null) clearTimeout(this.resizeTimer);
+    this.resizeTimer = null;
+    for (const off of this.detachListeners) off();
+    this.detachListeners = [];
+    this.onFault = null;
   }
 
   public setPhase(phase: GamePhase) {
@@ -6260,6 +6379,8 @@ export class SandboxEngine {
     kind: Particle['kind'],
     gravityOverride?: number
   ) {
+    // Low tier: drop every other cosmetic particle
+    if (this.lowQuality && (this.particleSkip++ & 1) === 1) return;
     const p = this.particles[this.particleCursor];
     this.particleCursor = (this.particleCursor + 1) % this.particles.length;
     p.active = true;

@@ -1,4 +1,4 @@
-import React, { memo, useMemo } from 'react';
+import React, { memo, useEffect, useState } from 'react';
 import { ARCHETYPES } from '../game/archetypes';
 import { renderFullCharacter } from '../game/characterRenderer';
 import { ArenaBounds, createFighter, NODE_HEAD, NODE_NECK, stepFighterPhysics } from '../game/physics';
@@ -17,6 +17,7 @@ interface Props {
  */
 const PORTRAIT_PX = 192;
 const portraitCache = new Map<ArchetypeId, string>();
+let scratchCanvas: HTMLCanvasElement | null = null;
 
 function hexToRgba(hex: string, a: number): string {
   const c = hex.replace('#', '');
@@ -108,11 +109,19 @@ function drawTrimBackdrop(ctx: CanvasRenderingContext2D, pattern: TrimPattern, c
 function buildPortrait(archetypeId: ArchetypeId): string {
   const def = ARCHETYPES[archetypeId];
   if (typeof document === 'undefined' || !def) return '';
-  const canvas = document.createElement('canvas');
-  canvas.width = PORTRAIT_PX;
-  canvas.height = PORTRAIT_PX;
+  // One shared scratch canvas for every portrait (57+ separate canvases spiked memory on low-end phones)
+  if (!scratchCanvas) {
+    scratchCanvas = document.createElement('canvas');
+    scratchCanvas.width = PORTRAIT_PX;
+    scratchCanvas.height = PORTRAIT_PX;
+  }
+  const canvas = scratchCanvas;
   const ctx = canvas.getContext('2d');
   if (!ctx) return '';
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.clearRect(0, 0, PORTRAIT_PX, PORTRAIT_PX);
   const W = PORTRAIT_PX;
 
   // Backdrop: deep secondary colour, aura glow behind the head, trim pattern and vignette
@@ -177,7 +186,9 @@ function buildPortrait(archetypeId: ArchetypeId): string {
   ctx.fillRect(0, W - 5, W * 0.28, 5);
 
   try {
-    return canvas.toDataURL('image/png');
+    // Compact lossy encoding: a PNG per fighter held ~4x the memory of a WebP/JPEG at this size
+    const webp = canvas.toDataURL('image/webp', 0.82);
+    return webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/jpeg', 0.85);
   } catch {
     return '';
   }
@@ -191,9 +202,55 @@ export function getPortraitUrl(archetypeId: ArchetypeId): string {
   return url;
 }
 
+/** Portraits are generated a few at a time between frames instead of all at once on first render. */
+const pending: { id: ArchetypeId; cbs: ((url: string) => void)[] }[] = [];
+let pumping = false;
+function pump() {
+  if (pumping) return;
+  pumping = true;
+  const schedule =
+    typeof window !== 'undefined' && typeof (window as Window & { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback === 'function'
+      ? (cb: () => void) => (window as Window & { requestIdleCallback: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback(cb, { timeout: 120 })
+      : (cb: () => void) => setTimeout(cb, 16);
+  const step = () => {
+    const started = typeof performance !== 'undefined' ? performance.now() : 0;
+    while (pending.length > 0) {
+      const job = pending.shift()!;
+      const url = getPortraitUrl(job.id);
+      job.cbs.forEach((cb) => cb(url));
+      if (typeof performance !== 'undefined' && performance.now() - started > 10) break;
+    }
+    if (pending.length > 0) schedule(step);
+    else pumping = false;
+  };
+  schedule(step);
+}
+function requestPortrait(id: ArchetypeId, cb: (url: string) => void): () => void {
+  let job = pending.find((j) => j.id === id);
+  if (!job) {
+    job = { id, cbs: [] };
+    pending.push(job);
+  }
+  job.cbs.push(cb);
+  pump();
+  return () => {
+    const j = pending.find((x) => x.id === id);
+    if (j) j.cbs = j.cbs.filter((c) => c !== cb);
+  };
+}
+
 export const FighterPortrait: React.FC<Props> = memo(({ archetypeId, size = 40, className = '' }) => {
   const def = ARCHETYPES[archetypeId];
-  const url = useMemo(() => getPortraitUrl(archetypeId), [archetypeId]);
+  const [url, setUrl] = useState<string | undefined>(() => portraitCache.get(archetypeId));
+  useEffect(() => {
+    const hit = portraitCache.get(archetypeId);
+    if (hit !== undefined) {
+      setUrl(hit);
+      return;
+    }
+    setUrl(undefined);
+    return requestPortrait(archetypeId, setUrl);
+  }, [archetypeId]);
   if (!def) return null;
   return (
     <div
@@ -202,7 +259,7 @@ export const FighterPortrait: React.FC<Props> = memo(({ archetypeId, size = 40, 
       title={`${def.name} — ${def.title}`}
     >
       {url ? (
-        <img src={url} alt={def.name} draggable={false} className="w-full h-full object-cover select-none" />
+        <img src={url} alt={def.name} draggable={false} decoding="async" className="w-full h-full object-cover select-none" />
       ) : (
         <div className="w-full h-full flex items-center justify-center font-display font-bold" style={{ color: def.auraColor, fontSize: size * 0.4 }}>
           {def.name.charAt(0)}

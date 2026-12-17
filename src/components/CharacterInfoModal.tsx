@@ -1,3 +1,4 @@
+import { maxCanvasDpr } from '../game/quality';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Play, Search, Shield, Sparkles, Swords, X, Zap } from 'lucide-react';
 import {
@@ -42,7 +43,7 @@ const LiveCharacterPreview: React.FC<{
 
     const w = 160;
     const h = 148;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, maxCanvasDpr());
     canvas.width = w * dpr;
     canvas.height = h * dpr;
 

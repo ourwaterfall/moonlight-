@@ -113,7 +113,8 @@ export default function App() {
   const [bossesOpen, setBossesOpen] = useState(false);
   const [tdmOpen, setTdmOpen] = useState(false);
   const [rosterOpen, setRosterOpen] = useState(false);
-  const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [dockCollapsed, setDockCollapsed] = useState(true);
+  const [arenaFault, setArenaFault] = useState(false);
 
   useEffect(() => {
     engineRef.current?.setModalSuspended(missionsOpen || bossesOpen || tdmOpen || codexArchetype !== null);
@@ -130,7 +131,8 @@ export default function App() {
       (nextPhase) => setPhase(nextPhase)
     );
     engineRef.current = engine;
-    engine.setDockCollapsed(false);
+    engine.onFault = () => setArenaFault(true);
+    engine.setDockCollapsed(true);
     engine.startLoop();
 
     // Check ?autostart=1
@@ -491,6 +493,25 @@ export default function App() {
             onPointerLeave={() => engineRef.current?.onPointerLeave()}
             className="block w-full h-full cursor-crosshair touch-none"
           />
+
+          {arenaFault && (
+            <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/60 p-4">
+              <div className="max-w-sm w-full bg-[#121621] border border-amber-500/40 rounded-lg p-5 flex flex-col gap-3 text-stone-100">
+                <h2 className="font-display text-xl font-bold text-amber-300">Arena paused after an error</h2>
+                <p className="text-sm text-stone-300">The arena stopped itself instead of reloading the page. Recover to clear the arena and keep playing.</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setArenaFault(false);
+                    engineRef.current?.recoverFromFault();
+                  }}
+                  className="self-start px-4 py-2 bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-sm rounded cursor-pointer"
+                >
+                  Recover arena
+                </button>
+              </div>
+            </div>
+          )}
 
           {phase === 'title' && (
             <TitleScreen
