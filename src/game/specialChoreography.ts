@@ -452,7 +452,7 @@ demon_roar: {
     poseAs: 'dragon_fire',
     beats: [
       { at: 0.15, kind: 'proj', damageShare: 0.5, projKind: 'bile_glob', projCount: 3, projSpread: 0.2, projSpeed: 440, projRadius: 11, gravity: 520 },
-      { at: 0.45, kind: 'hazard', damageShare: 0.5, atTarget: true, hazardKind: 'acid_pool', radius: 95, hazardDelay: 0.15, hazardDuration: 2.6 },
+      { at: 0.45, kind: 'hazard', damageShare: 0.5, atTarget: true, hazardKind: 'bile_geyser', radius: 80, hazardDelay: 0.3, hazardDuration: 0.6 },
     ],
   },
 
@@ -658,7 +658,7 @@ ult_citadel: ult('warden_ult_citadel', 'earthshaker', [
   ]),
   ult_inferno_sigil: ult('pyromancer_ult_inferno_sigil', 'solar_nova', [
     { at: 0.05, kind: 'hazard', damageShare: 0.2, hazardKind: 'sigil_ring', radius: 260, hazardDelay: 0.6, hazardDuration: 0.4, vfx: 'runes' },
-    { at: 0.4, kind: 'rain', damageShare: 0.5, allEnemies: true, hazardKind: 'hellfire_pillar', count: 2, spacing: 70, radius: 70, hazardDelay: 0.25, hazardDuration: 0.5 },
+    { at: 0.4, kind: 'proj', damageShare: 0.5, fromSky: true, allEnemies: true, projKind: 'fireball', projCount: 3, spacing: 60, projSpeed: 700, projRadius: 16, status: 'hellfire', statusDuration: 2.4 },
     { at: 0.75, kind: 'roar', damageShare: 0.3, radius: 260, vfx: 'embers', shake: 0.6, sfx: 'explosion' },
   ]),
   ult_absolute_zero: ult('frost_mage_ult_absolute_zero', 'frost_nova', [

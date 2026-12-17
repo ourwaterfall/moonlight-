@@ -1246,7 +1246,8 @@ export interface HazardZone {
     | 'laser_trip'
     | 'reed_snare'
     | 'assimilant_bloom'
-    | 'shock_wave';
+    | 'shock_wave'
+    | 'bile_geyser';
   triggered: boolean;
   endX?: number;
   endY?: number;

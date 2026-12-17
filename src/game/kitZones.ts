@@ -25,7 +25,7 @@ function alliesNear(host: KitHost, h: HazardZone, r: number): Fighter[] {
 const KIT_ZONE_KINDS = new Set<HazardZone['kind']>([
   'sun_column', 'pike_wall', 'fissure', 'rubble_field', 'labyrinth_wall', 'maw_strike', 'abyss_eye', 'ice_spire', 'waterspout', 'hell_rift',
   'bridal_pool', 'iron_maiden', 'clock_face', 'gold_hoard', 'hook_pit', 'rising_water', 'sunken_pillar', 'root_eruption', 'mandala_seal',
-  'laser_trip', 'reed_snare', 'assimilant_bloom', 'shock_wave',
+  'laser_trip', 'reed_snare', 'assimilant_bloom', 'shock_wave', 'bile_geyser',
 ]);
 export const isKitZone = (k: HazardZone['kind']) => KIT_ZONE_KINDS.has(k);
 
@@ -132,6 +132,11 @@ export function triggerKitZone(host: KitHost, h: HazardZone, b: ArenaBounds): bo
     case 'reed_snare':
       sound.playPoison();
       hitAll(0, -60, 0.05, true, 200, (f) => host.applyStatusEffect(f, 'root', 1.8));
+      break;
+    case 'bile_geyser':
+      sound.playPoison();
+      for (let i = 0; i < 16; i++) host.spawnParticle(h.x + (Math.random() - 0.5) * 30, fy - 6, (Math.random() - 0.5) * 120, -420 - Math.random() * 260, i % 3 ? '#65a30d' : '#d9f99d', 4, 0.9, 'droplet', 900);
+      hitAll(0, -520, 0.4, true, 260, (f) => host.applyStatusEffect(f, 'acid', 2.4));
       break;
     case 'assimilant_bloom':
       sound.playBoneCrunch();
@@ -720,6 +725,25 @@ export function drawKitZone(ctx: CanvasRenderingContext2D, h: HazardZone, b: Are
       }
       ctx.fillStyle = '#78350f';
       for (let i = 0; i < 3; i++) ctx.fillRect(h.x + (i - 1) * r * 0.6 - 2, fy - up * 0.9, 4, 10);
+      return true;
+    }
+    case 'bile_geyser': {
+      if (arming) {
+        ctx.fillStyle = '#3f6212';
+        ctx.beginPath();
+        ctx.ellipse(h.x, fy - 2, r * 0.7, 5 + Math.sin(now * 20) * 2, 0, 0, TAU);
+        ctx.fill();
+        return true;
+      }
+      const g = ctx.createLinearGradient(h.x, fy, h.x, fy - 200);
+      g.addColorStop(0, '#65a30d');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(h.x - r * 0.5, fy);
+      ctx.quadraticCurveTo(h.x + Math.sin(now * 12) * 10, fy - 120, h.x, fy - 200);
+      ctx.quadraticCurveTo(h.x - Math.sin(now * 12) * 10, fy - 120, h.x + r * 0.5, fy);
+      ctx.fill();
       return true;
     }
     case 'assimilant_bloom': {

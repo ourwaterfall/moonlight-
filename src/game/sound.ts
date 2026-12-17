@@ -617,6 +617,37 @@ class SoundEngine {
     this.playFilteredNoise(ctx, heavy ? 0.5 : 0.32, 2400, 320, heavy ? 0.22 : 0.15, 'bandpass', 1.1);
   }
 
+  /**
+   * Signature cue: a short tone whose waveform, pitch contour and filter colour are derived from an attack id,
+   * so every special and every combo hit carries its own sound on top of its base effect.
+   */
+  public playSignature(id: string, heavy = false) {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.canPlay('sig', 45)) return;
+    let h = 2166136261;
+    for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+    const waves: OscillatorType[] = ['sine', 'triangle', 'square', 'sawtooth'];
+    const now = ctx.currentTime;
+    const base = 140 + ((h >>> 3) % 760);
+    const glide = 0.4 + ((h >>> 11) % 160) / 100;
+    const dur = (heavy ? 0.22 : 0.1) + ((h >>> 19) % 8) / 100;
+    if (this.activeVoices >= this.maxVoices) return;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = waves[(h >>> 1) & 3];
+    osc.frequency.setValueAtTime(base, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(40, base * glide), now + dur);
+    g.gain.setValueAtTime(heavy ? 0.09 : 0.05, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    this.trackNode(osc);
+    osc.start(now);
+    osc.stop(now + dur + 0.02);
+    const filters: BiquadFilterType[] = ['lowpass', 'bandpass', 'highpass'];
+    this.playFilteredNoise(ctx, dur * 0.8, 600 + ((h >>> 7) % 3800), 300 + ((h >>> 15) % 1800), heavy ? 0.08 : 0.05, filters[(h >>> 23) % 3], 1 + ((h >>> 27) % 3));
+  }
+
   public playWarp() {
     const ctx = this.ensureContext();
     if (!ctx || !this.canPlay('it_blink', 100)) return;

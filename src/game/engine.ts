@@ -36,6 +36,8 @@ import {
 import { sound } from './sound';
 import { drawHorrorParticle, drawHorrorProjectile, drawHorrorZone, drawMadnessOverlay } from './horrorVfx';
 import { BeatVfx, getChoreography, getChoreographyForSpecial, SpecialBeatSpec } from './specialChoreography';
+import { FINISHER_SEQUENCES, PendingFinisherStep, runFinisherStep } from './finishers';
+import { playFinaleFx, playImpactFx } from './comboKits';
 import { KitHost, moveKitProjectile, runKitBeat, spawnSkyfall, tickChannel, tickKitFighter, tryReflect } from './attackKit';
 import { drawKitZone, drawStyledBeam, tickKitZone, triggerKitZone } from './kitZones';
 import { drawKitParticle, drawKitProjectile, KIT_GROUND_PROJECTILES, KIT_TETHERED_PROJECTILES, skyfallImpact, tickKitProjectile } from './kitProjectiles';
@@ -208,6 +210,7 @@ export class SandboxEngine {
   private pendingStrikes: { attackerId: number; targetId: number; delay: number; damage: number; kbX: number; kbY: number; rag: number; color: string; range: number }[] = [];
   private finisherBanner: { text: string; sub: string; color: string; life: number; maxLife: number } | null = null;
   private trauma = 0;
+  private finisherQueue: PendingFinisherStep[] = [];
   /** Seconds of eldritch madness screen distortion (chromatic jitter) left. */
   private madnessTimer = 0;
   private reflectingDamage = false;
@@ -931,6 +934,7 @@ export class SandboxEngine {
   }
 
   public clearArena() {
+    this.finisherQueue = [];
     this.pendingStrikes = [];
     this.fighters = [];
     this.projectiles = [];
@@ -1387,6 +1391,7 @@ export class SandboxEngine {
       this.projectiles.splice(0, this.projectiles.length - 90);
     }
     this.updateHazards(simDt, bounds);
+    this.tickFinisherQueue(simDt);
     if (this.hazards.length > 45) {
       this.hazards.splice(0, this.hazards.length - 45);
     }
@@ -2148,7 +2153,8 @@ export class SandboxEngine {
       f.action = 'basic_windup';
       f.actionTimer = 0;
       const hasteWindup = (f.statusEffects?.haste ?? 0) > 0 ? 0.78 : (f.statusEffects?.frostbite ?? 0) > 0 ? 1.32 : 1.0;
-      f.actionDuration = def.basicWindup * (f.comboStep > 0 ? 0.78 : 1) * hasteWindup;
+      const stepTempo = def.basicCombo.length ? def.basicCombo[f.comboStep % def.basicCombo.length].pose?.t ?? 1 : 1;
+      f.actionDuration = def.basicWindup * (f.comboStep > 0 ? 0.78 : 1) * hasteWindup * Math.max(0.6, Math.min(1.5, stepTempo));
       f.squashX = 1.1;
       f.squashY = 0.9;
       return;
@@ -2306,6 +2312,7 @@ export class SandboxEngine {
         this.spawnProjectile(f, f.x + f.facing * 24, f.y - 22, Math.cos(a2) * spd, Math.sin(a2) * spd, 6, Math.max(1, Math.round(strikeDamage * 0.7)), stepDef.knockbackX || def.basicKnockback, stepDef.knockbackY ?? -100, stepDef.ragdollForce ?? 0.05, stepColor, def.rangedBasicKind, !!stepDef.homing, !!stepDef.piercing, { status: stepDef.status, statusDuration: stepDef.statusDuration });
       }
       this.spawnImpactFlash(f.x + f.facing * 26, f.y - 22, stepColor, 0.5);
+      if (def.comboKit) playImpactFx(this.kit, stepDef.fx ?? def.comboKit.impact, f.x + f.facing * 30, f.y - 22, f.facing, stepColor);
       if (stepDef.aoeRadius && target && Math.abs(target.x - f.x) < stepDef.aoeRadius + 40) {
         this.spawnRing(f.x, f.y - 18, stepDef.aoeRadius, stepColor, 0.3, 3.5);
         for (const other of this.fighters) {
@@ -2413,7 +2420,13 @@ export class SandboxEngine {
             this.spawnFloater(f.x, f.y - 60, `+${heal}`, '#f43f5e', 0.8);
           }
           if (stepDef.pullX) applyImpulseToFighter(other, Math.sign(f.x - other.x) * Math.abs(stepDef.pullX) * 1.4, -60, 0);
-          if (isLastStep) {
+          // Fighter-specific impact on every connecting hit, and its own closing flourish on the last one
+          const kit = def.comboKit;
+          if (kit) {
+            playImpactFx(this.kit, stepDef.fx ?? kit.impact, other.x - f.facing * 6, other.y - 22, f.facing, stepColor);
+            if (isLastStep) playFinaleFx(this.kit, kit.finale, other.x, other.y - 20, f.facing, stepColor, this.getBounds().floorY);
+            sound.playSignature(`${f.archetypeId}:${comboIdx}`, isLastStep);
+          } else if (isLastStep) {
             this.spawnRing(other.x, other.y - 20, 54, stepColor, 0.26, 3.5);
             this.spawnStarburst(other.x, other.y - 20, 70, stepColor, 8, 0.2);
           }
@@ -2452,6 +2465,7 @@ export class SandboxEngine {
 
   private onSpecialStart(f: Fighter, sp: SpecialAttackDef) {
     if (!sp.isUltimate) f.lastSpecialUsed = sp;
+    sound.playSignature(sp.id, !!sp.isUltimate);
     const target = findNearestEnemy(f, this.fighters, this.ffaMode);
     const dir = target ? (target.x >= f.x ? 1 : -1) : f.facing;
     f.facing = dir;
@@ -5144,7 +5158,6 @@ export class SandboxEngine {
   private playFinisher(attacker: Fighter, defender: Fighter) {
     const def = ARCHETYPES[attacker.archetypeId];
     const fin = def.finisher;
-    const b = this.getBounds();
     const x = defender.x;
     const y = defender.y - 20;
     const c = fin.color;
@@ -5153,75 +5166,27 @@ export class SandboxEngine {
     this.trauma = Math.min(1, this.trauma + 0.7);
     this.spawnImpactFlash(x, y, '#ffffff', 2.2);
     this.finisherBanner = { text: fin.name.toUpperCase(), sub: `${def.name} · FINISHER`, color: c, life: 0, maxLife: 2.1 };
-    switch (fin.style) {
-      case 'sever':
-        this.spawnSlashArc(x, y, 150, c, attacker.facing, 'slash');
-        this.spawnSlashArc(x, y - 10, 130, '#ffffff', attacker.facing, 'backhand');
-        this.spawnDirectionalSparks(x, y, attacker.facing, c, 24, 520);
-        break;
-      case 'judgement':
-        this.spawnPillarBurst(x, 120, c, 0.9);
-        this.spawnPillarBurst(x, 60, '#ffffff', 0.6);
-        this.spawnBurst(x, y, c, 22, 200, 'ember');
-        break;
-      case 'crush':
-        this.spawnRing(x, b.floorY - 6, 200, c, 0.5, 8);
-        this.spawnGroundDust(x, b.floorY, 0, 20, '#a8a29e');
-        this.spawnBurst(x, b.floorY - 10, '#a8a29e', 22, 380, 'shard');
-        this.addGroundDecal(x, b.floorY - 2, 90, '#1c1917');
-        break;
-      case 'disintegrate':
-      case 'erode':
-        for (let i = 0; i < 26; i++) {
-          this.spawnParticle(x + (Math.random() - 0.5) * 40, y + (Math.random() - 0.5) * 70, 40 + Math.random() * 120, -60 - Math.random() * 90, i % 2 ? c : '#fde68a', 2 + Math.random() * 3, 1.1, 'dust', -40);
-        }
-        this.spawnRing(x, y, 120, c, 0.45, 3);
-        break;
-      case 'electrocute':
-        for (let i = 0; i < 4; i++) this.spawnLightning(x + (Math.random() - 0.5) * 60, y - 240, x, y, c, 3.5);
-        this.spawnBurst(x, y, '#ffffff', 20, 360, 'spark');
-        break;
-      case 'drain':
-        for (let i = 0; i < 18; i++) {
-          this.spawnParticle(x, y, (attacker.x - x) * (0.8 + Math.random() * 0.6), (attacker.y - y) * 0.8 - 60 - Math.random() * 80, c, 4, 0.9, 'ember', -60);
-        }
-        this.spawnRing(attacker.x, attacker.y - 20, 90, c, 0.5, 4);
-        break;
-      case 'incinerate':
-        this.spawnBloom(x, y, 200, c, 0.6, 1);
-        this.spawnBurst(x, y, c, 30, 300, 'ember');
-        this.spawnBurst(x, y - 30, '#1c1917', 14, 120, 'smoke');
-        break;
-      case 'shatter':
-        this.spawnBloom(x, y, 160, '#e0f2fe', 0.5, 0.9);
-        this.spawnBurst(x, y, '#e0f2fe', 32, 420, 'shard');
-        this.spawnBurst(x, y, c, 16, 260, 'shard');
-        break;
-      case 'bloom':
-      case 'scatter':
-        for (let i = 0; i < 26; i++) {
-          this.spawnParticle(x + (Math.random() - 0.5) * 50, y + (Math.random() - 0.5) * 50, (Math.random() - 0.3) * 260, -80 - Math.random() * 200, i % 3 ? c : '#fbcfe8', 3 + Math.random() * 3, 1.3, 'shard', 90);
-        }
-        break;
-      case 'banish':
-        this.spawnRing(x, y, 140, c, 0.6, 7);
-        this.spawnRing(x, y, 70, '#0b0a1f', 0.7, 10);
-        this.spawnStarburst(x, y, 150, c, 16, 0.5);
-        break;
-      case 'devour':
-        this.spawnStarburst(x, y, 120, c, 8, 0.4);
-        if (this.goreEnabled) this.spawnBloodSpray(x, y, attacker.facing, 22, true, true);
-        break;
-      case 'petrify':
-        this.spawnBurst(x, y, '#a8a29e', 30, 320, 'shard');
-        this.spawnGroundDust(x, b.floorY, 0, 18, '#78716c');
-        break;
-      case 'impale':
-        this.spawnLightning(attacker.x, attacker.y - 20, x, b.floorY - 4, c, 3);
-        this.spawnPillarBurst(x, 26, c, 0.6);
-        this.spawnDirectionalSparks(x, b.floorY - 10, attacker.facing, c, 18, 420);
-        break;
+    // Each fighter's finisher is its own timed sequence (finishers.ts); cap the queue so pile-ups stay cheap
+    const seq = fin.sequence ?? FINISHER_SEQUENCES[attacker.archetypeId] ?? [];
+    if (this.finisherQueue.length < 24) {
+      for (const st of seq) {
+        this.finisherQueue.push({ t: st.at, kind: st.kind, attackerId: attacker.id, defenderId: defender.id, color: c, facing: attacker.facing });
+      }
     }
+  }
+
+  private tickFinisherQueue(dt: number) {
+    if (!this.finisherQueue.length) return;
+    const due: PendingFinisherStep[] = [];
+    this.finisherQueue = this.finisherQueue.filter((st) => {
+      st.t -= dt;
+      if (st.t <= 0) {
+        due.push(st);
+        return false;
+      }
+      return true;
+    });
+    for (const st of due) runFinisherStep(this.kit, st);
   }
 
   private spawnBurst(x: number, y: number, color: string, count: number, speed: number, kind: Particle['kind']) {
