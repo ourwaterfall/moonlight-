@@ -7,6 +7,8 @@ import { ArchetypeDef, ArchetypeId } from './types';
 import { cb, sp, ult } from './archetypeHelpers';
 import { ELDRITCH_ARCHETYPES } from './archetypesEldritch';
 import { ANIME_ORIGINALS_ARCHETYPES } from './archetypesAnimeOriginals';
+import { COMBO_KITS } from './comboKits';
+import { FINISHER_SEQUENCES } from './finisherSequences';
 import { BALANCE } from './balance';
 
 export const ARCHETYPES: Record<ArchetypeId, ArchetypeDef> = {
@@ -1979,6 +1981,13 @@ for (const a of Object.values(ARCHETYPES)) {
     if (dn.shortName) a.shortName = dn.shortName;
     if (dn.classTitle) a.title = `${dn.classTitle} · ${a.title}`;
   }
+  // Combo identity (per-hit poses, impact and closing flourish) and finisher sequence (comboKits.ts, finisherSequences.ts)
+  const kit = COMBO_KITS[a.id];
+  if (kit) {
+    a.comboKit = { impact: kit.impact, finale: kit.finale };
+    a.basicCombo = a.basicCombo.map((c, i) => ({ ...c, pose: c.pose ?? kit.poses[Math.min(i, kit.poses.length - 1)] }));
+  }
+  if (FINISHER_SEQUENCES[a.id]) a.finisher = { ...a.finisher, sequence: FINISHER_SEQUENCES[a.id] };
   // Balance pass multipliers (tuned with the headless round-robin sim, scripts/balance-sim.mts)
   const bal = BALANCE[a.id];
   if (bal) {

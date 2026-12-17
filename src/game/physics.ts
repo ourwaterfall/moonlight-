@@ -251,6 +251,20 @@ export function getFighterHeight(fighter: Fighter): number {
  * Computes desired local offsets relative to (fighter.x, fighter.y) for active muscle posing,
  * including multi-hit combo poses, athletic evade dashes, and monster silhouettes.
  */
+const motionProfiles = new Map<string, { h: number; h2: number; r: number; l: number; c: number; spin: number }>();
+/** Stable per-special motion offsets (derived from the special id) layered over its borrowed pose. */
+function specialMotionProfile(id: string) {
+  let prof = motionProfiles.get(id);
+  if (!prof) {
+    let h = 2166136261;
+    for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+    const r = (shift: number) => (((h >>> shift) & 255) / 255) * 2 - 1;
+    prof = { h: r(0), h2: r(5), r: r(10), l: r(15), c: Math.abs(r(20)), spin: 1 + ((h >>> 26) & 3) };
+    motionProfiles.set(id, prof);
+  }
+  return prof;
+}
+
 function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }> {
   const def = ARCHETYPES[fighter.archetypeId];
   const s = def.scale * getFighterScaleMultiplier(fighter);
@@ -1971,6 +1985,60 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
     kneeRX = 8 * f;
     footRX = 12 * f;
     footRY = 26 - flail * 0.5;
+  }
+
+  // Per-hit pose shaping (comboKits.ts): strike height, reach, lean, crouch, strike-path arc
+  if (fighter.action === 'basic_windup' || fighter.action === 'basic_active') {
+    const cd = def.basicCombo.length ? def.basicCombo[fighter.comboStep % def.basicCombo.length] : null;
+    const pose = cd?.pose;
+    if (pose) {
+      const p = fighter.actionDuration > 0 ? Math.min(1, fighter.actionTimer / fighter.actionDuration) : 0.5;
+      const active = fighter.action === 'basic_active';
+      const k = active ? Math.sin(p * Math.PI) : p;
+      const lift = -pose.h * 10 * k;
+      handRY += lift;
+      elbowRY += lift * 0.6;
+      handLY += lift * 0.4;
+      const reach = 1 + (pose.r - 1) * k;
+      handRX *= reach;
+      elbowRX *= 1 + (pose.r - 1) * 0.5 * k;
+      headX += pose.l * 5 * f * k;
+      neckX += pose.l * 3.5 * f * k;
+      pelvisX += pose.l * 2 * f * k;
+      const crouch = pose.c * 7 * k;
+      headY += crouch;
+      neckY += crouch;
+      pelvisY += crouch * 0.8;
+      if (active && pose.a) {
+        handRY += Math.sin(p * Math.PI * 2) * pose.a * 9;
+        handRX += Math.cos(p * Math.PI * 2) * pose.a * 4 * f;
+        handLX -= Math.sin(p * Math.PI * 2) * pose.a * 3 * f;
+      }
+    }
+  } else if ((fighter.action === 'special_windup' || fighter.action === 'special_active') && fighter.activeSpecialIndex >= 0) {
+    // Each special layers its own motion profile on the borrowed pose, so moves sharing a pose still move apart
+    const sp = getFighterEffectiveSpecials(fighter)[fighter.activeSpecialIndex];
+    if (sp) {
+      const prof = specialMotionProfile(sp.id);
+      const p = fighter.actionDuration > 0 ? Math.min(1, fighter.actionTimer / fighter.actionDuration) : 0.5;
+      const k = fighter.action === 'special_active' ? Math.sin(p * Math.PI) : p;
+      handRY += -prof.h * 9 * k;
+      handLY += -prof.h2 * 8 * k;
+      handRX += prof.r * 6 * f * k;
+      headX += prof.l * 4 * f * k;
+      neckX += prof.l * 3 * f * k;
+      pelvisY += prof.c * 6 * k;
+      headY += prof.c * 6 * k;
+      neckY += prof.c * 6 * k;
+      if (fighter.action === 'special_active') {
+        handRX += Math.sin(p * Math.PI * 2 * prof.spin) * 4 * f;
+        handLX += Math.cos(p * Math.PI * 2 * prof.spin) * 3 * f;
+      }
+    }
+  }
+  if (!Number.isFinite(headX + headY + neckX + neckY + pelvisX + pelvisY + handRX + handRY + handLX + handLY + elbowRX + elbowRY + elbowLX + elbowLY)) {
+    headX = 2 * f; headY = -44; neckX = f; neckY = -26; pelvisX = 0; pelvisY = -4;
+    elbowLX = -10 * f; elbowLY = -16; handLX = -4 * f; handLY = -8; elbowRX = 11 * f; elbowRY = -17; handRX = 20 * f; handRY = -14;
   }
 
   return [
