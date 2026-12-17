@@ -21,12 +21,16 @@ const { SandboxEngine } = await import(`${ROOT}/src/game/engine.ts`);
 const { ARCHETYPE_LIST } = await import(`${ROOT}/src/game/archetypes.ts`);
 const { sound } = await import(`${ROOT}/src/game/sound.ts`);
 sound.muted = true;
-const ids: string[] = ARCHETYPE_LIST.map((a: any) => a.id);
+// SWARM=1 spawns only the cheap swarm monsters (half a cap slot each) to check the caps hold under swarms
+const ids: string[] = ARCHETYPE_LIST.filter((a: any) => process.env.SWARM !== '1' || a.swarm).map((a: any) => a.id);
 const MIN = Number(process.argv[2] ?? 5);
 const N = Number(process.argv[3] ?? 16);
 const engine: any = new SandboxEngine(fakeCanvas(), noop, noop);
 engine.enterArena('empty', false);
 const heap = () => process.memoryUsage().heapUsed / 1e6;
+let maxLoad = 0;
+const { maxLiveFighters, maxProjectiles: projCapFn, maxHazards: hazCapFn } = await import(`${ROOT}/src/game/quality.ts`);
+const capNow = { live: maxLiveFighters(), projectiles: projCapFn(), hazards: hazCapFn() };
 let peak = 0, k = 0, maxFighters = 0, maxProj = 0, maxHaz = 0;
 const teams = ['crimson', 'azure', 'emerald', 'amber'];
 const samples: number[] = [];
@@ -49,13 +53,16 @@ for (let t = 0; t < frames; t++) {
   engine.update(1 / 60);
   engine.render();
   maxFighters = Math.max(maxFighters, engine.fighters.length);
+  maxLoad = Math.max(maxLoad, engine.liveCapLoad?.() ?? 0);
   maxProj = Math.max(maxProj, engine.projectiles.length);
   maxHaz = Math.max(maxHaz, engine.hazards.length);
   if (t % 600 === 0) {
+    // GC_SAMPLE=1: collect before sampling so the peak is retained (live) memory, not uncollected garbage
+    if (process.env.GC_SAMPLE === '1') g.gc?.();
     const h = heap();
     peak = Math.max(peak, h);
     samples.push(Math.round(h));
   }
 }
 g.gc?.();
-console.log(JSON.stringify({ phone: PHONE, simMinutes: MIN, target: N, peakHeapMB: Math.round(peak), afterGcMB: Math.round(heap()), samplesMB: samples, maxFighterBodies: maxFighters, maxProjectiles: maxProj, maxHazards: maxHaz, wallSec: Math.round((Date.now() - t0) / 1000) }));
+console.log(JSON.stringify({ phone: PHONE, simMinutes: MIN, target: N, peakHeapMB: Math.round(peak), afterGcMB: Math.round(heap()), samplesMB: samples, maxFighterBodies: maxFighters, maxLiveLoad: maxLoad, cap: capNow, maxProjectiles: maxProj, maxHazards: maxHaz, wallSec: Math.round((Date.now() - t0) / 1000) }));
