@@ -1,4 +1,5 @@
 import { ARCHETYPES } from './archetypes';
+import { getFighterAiProfile } from './aiProfiles';
 import { getFighterEffectiveSpecials } from './evolutions';
 import { Fighter, HazardZone, Projectile, TeamId } from './types';
 
@@ -12,6 +13,15 @@ export interface AiCommand {
   wantBeg: boolean;
   wantFly: boolean;
   wantCharge: boolean;
+  wantGrab: boolean;
+  wantAirChase: boolean;
+  wantAirExtendJump: boolean;
+  wantAirSlam: boolean;
+  wantAirShoot: boolean;
+  wantComboDash: boolean;
+  wantVault: boolean;
+  wantGroundPound: boolean;
+  wantTaunt: boolean;
   triggerBasic: boolean;
   triggerSpecialIndex: number; // -1 if none
   newFacing: 1 | -1;
@@ -25,7 +35,8 @@ export function isHostile(a: Pick<Fighter, 'id' | 'team'>, b: Pick<Fighter, 'id'
 export function findNearestEnemy(
   fighter: Pick<Fighter, 'id' | 'team' | 'x' | 'y'>,
   fighters: Fighter[],
-  ffaMode = false
+  ffaMode = false,
+  intelligence = 0.5
 ): Fighter | null {
   let best: Fighter | null = null;
   let bestScore = Infinity;
@@ -36,8 +47,15 @@ export function findNearestEnemy(
     const dx = other.x - fighter.x;
     const dy = other.y - fighter.y;
     const dist = Math.hypot(dx, dy);
-    // Slightly deprioritize downed/begging units if another active threat is near
-    const score = dist + (other.action === 'ragdoll' || other.action === 'beg' ? 35 : 0);
+    // Low-IQ fighters simply lock onto nearest; smart fighters prioritize wounded, vulnerable, or airborne targets
+    let score = dist + (other.action === 'ragdoll' || other.action === 'beg' ? 35 : 0);
+    if (intelligence >= 0.64) {
+      const otherHpRatio = other.hp / Math.max(1, other.maxHp);
+      if (otherHpRatio < 0.38 && dist < 380) score -= 70 * intelligence;
+      if (other.action === 'recovery' || other.action === 'special_windup' || other.action === 'getup') score -= 48;
+      if (!other.grounded && other.airJuggleCount > 0 && dist < 260) score -= 42;
+      if (other.grabbedById !== null) score += 95;
+    }
     if (score < bestScore) {
       bestScore = score;
       best = other;
@@ -57,8 +75,10 @@ export function isEnemyThreatening(
     (attacker.action === 'basic_windup' ||
       attacker.action === 'basic_active' ||
       attacker.action === 'special_windup' ||
-      attacker.action === 'special_active') &&
-    dist < 185
+      attacker.action === 'special_active' ||
+      attacker.action === 'air_slam' ||
+      attacker.action === 'air_shoot') &&
+    dist < 195
   );
 }
 
@@ -72,7 +92,7 @@ function findIncomingHazardThreat(
     if (h.kind === 'beam_line' || h.kind === 'arc_mine') continue;
     const owner = { id: h.ownerId, team: h.team };
     if (!isHostile(owner, fighter, ffaMode)) continue;
-    if (Math.abs(fighter.x - h.x) <= h.radius + 16 && Math.abs(fighter.y - h.y) < 115) {
+    if (Math.abs(fighter.x - h.x) <= h.radius + 18 && Math.abs(fighter.y - h.y) < 120) {
       return h;
     }
   }
@@ -90,7 +110,7 @@ function findIncomingProjectileThreat(
     if (!isHostile(owner, fighter, ffaMode)) continue;
     const dx = fighter.x - p.x;
     const dy = fighter.y - 18 - p.y;
-    if (Math.abs(dx) < 180 && Math.abs(dy) < 52 && Math.sign(p.vx || dx) === Math.sign(dx)) {
+    if (Math.abs(dx) < 195 && Math.abs(dy) < 58 && Math.sign(p.vx || dx) === Math.sign(dx)) {
       return p;
     }
   }
@@ -107,7 +127,8 @@ export function decideFighterAi(
   hazards: HazardZone[] = []
 ): AiCommand {
   const def = ARCHETYPES[fighter.archetypeId];
-  const target = findNearestEnemy(fighter, fighters, ffaMode);
+  const profile = getFighterAiProfile(fighter.archetypeId);
+  const target = findNearestEnemy(fighter, fighters, ffaMode, profile.intelligence);
 
   const cmd: AiCommand = {
     moveDir: 0,
@@ -119,6 +140,15 @@ export function decideFighterAi(
     wantBeg: false,
     wantFly: fighter.isFlying,
     wantCharge: false,
+    wantGrab: false,
+    wantAirChase: false,
+    wantAirExtendJump: false,
+    wantAirSlam: false,
+    wantAirShoot: false,
+    wantComboDash: false,
+    wantVault: false,
+    wantGroundPound: false,
+    wantTaunt: false,
     triggerBasic: false,
     triggerSpecialIndex: -1,
     newFacing: fighter.facing,
@@ -128,6 +158,7 @@ export function decideFighterAi(
   if (
     fighter.freezeTimer > 0 ||
     fighter.stunTimer > 0 ||
+    fighter.grabbedById !== null ||
     (fighter.statusEffects?.sleep ?? 0) > 0 ||
     (fighter.statusEffects?.tele_hold ?? 0) > 0
   ) {
@@ -145,6 +176,15 @@ export function decideFighterAi(
     fighter.action === 'basic_active' ||
     fighter.action === 'special_windup' ||
     fighter.action === 'special_active' ||
+    fighter.action === 'grab_hold' ||
+    fighter.action === 'grab_drag' ||
+    fighter.action === 'grab_beatdown' ||
+    fighter.action === 'grab_bite' ||
+    fighter.action === 'grab_throw' ||
+    fighter.action === 'air_slam' ||
+    fighter.action === 'air_shoot' ||
+    fighter.action === 'finisher_active' ||
+    fighter.action === 'taunt' ||
     fighter.action === 'recovery' ||
     fighter.action === 'parry_flash'
   ) {
@@ -175,7 +215,7 @@ export function decideFighterAi(
     return cmd;
   }
 
-  const hpRatio = fighter.hp / fighter.maxHp;
+  const hpRatio = fighter.hp / Math.max(1, fighter.maxHp);
 
   // 0. Begging for mercy check: panicked/basic/timid fighters under threat at low HP
   if (
@@ -195,9 +235,11 @@ export function decideFighterAi(
     }
   }
 
-  // 1. Reactive Hazard & Incoming Projectile Evasion / Defense
-  const evadeChance = isCrippled ? 0 : def.evadeChance ?? 0.25;
-  const effBlockChance = guardDisabled ? 0 : fighter.dazeTimer > 0 ? def.blockChance * 0.45 : def.blockChance;
+  // 1. Reactive Hazard & Incoming Projectile Evasion / Defense (scaled sharply by IQ & reaction speed)
+  const intelFactor = 0.65 + profile.intelligence * 0.55;
+  const evadeChance = isCrippled ? 0 : Math.min(0.92, (def.evadeChance ?? 0.25) * intelFactor);
+  const baseBlock = guardDisabled ? 0 : fighter.dazeTimer > 0 ? def.blockChance * 0.45 : def.blockChance;
+  const effBlockChance = Math.min(0.94, baseBlock * (0.78 + profile.intelligence * 0.42));
 
   const hazardThreat = findIncomingHazardThreat(fighter, hazards, ffaMode);
   if (hazardThreat && !isRooted) {
@@ -209,27 +251,38 @@ export function decideFighterAi(
     }
     cmd.wantRetreat = true;
     cmd.moveDir = awayFromHazard;
-    if (!isCrippled && fighter.grounded && fighter.jumpCooldown <= 0 && rng() < 0.24) cmd.wantJump = true;
+    if (!isCrippled && fighter.grounded && fighter.jumpCooldown <= 0 && rng() < 0.32) cmd.wantJump = true;
     return cmd;
   }
 
   const projThreat = findIncomingProjectileThreat(fighter, projectiles, ffaMode);
   if (projThreat) {
-    if (!isRooted && !isCrippled && fighter.grounded && fighter.evadeCooldown <= 0 && rng() < evadeChance * 0.85) {
+    // High-deflect melee fighters bat incoming projectiles back (even mid-air!)
+    if (
+      !def.rangedBasicKind &&
+      fighter.basicCooldownTimer <= 0 &&
+      Math.abs(projThreat.x - fighter.x) < def.basicRange * 1.2 &&
+      rng() < profile.deflectSkill * (0.35 + profile.intelligence * 0.25)
+    ) {
+      cmd.triggerBasic = true;
+      cmd.newFacing = projThreat.x >= fighter.x ? 1 : -1;
+      return cmd;
+    }
+    if (!isRooted && !isCrippled && fighter.grounded && fighter.evadeCooldown <= 0 && rng() < evadeChance * 0.88) {
       cmd.wantEvade = true;
       cmd.evadeDir = (dirToTarget * -1) as -1 | 1;
       return cmd;
     }
-    if (!guardDisabled && fighter.grounded && fighter.blockCooldown <= 0 && rng() < effBlockChance * 0.9) {
+    if (!guardDisabled && fighter.grounded && fighter.blockCooldown <= 0 && rng() < effBlockChance * 0.92) {
       cmd.wantBlock = true;
       return cmd;
     }
-    if (!isRooted && !isCrippled && fighter.grounded && fighter.jumpCooldown <= 0 && Math.abs(projThreat.vy) < 120 && rng() < 0.22) {
+    if (!isRooted && !isCrippled && fighter.grounded && fighter.jumpCooldown <= 0 && Math.abs(projThreat.vy) < 130 && rng() < 0.28) {
       cmd.wantJump = true;
     }
   }
 
-  // 2. Melee Threat Check: Block, Parry, or Evasive Sidestep
+  // 2. Melee Threat Check: Block, Parry, or Evasive Sidestep (high-IQ duelists actively bait & parry)
   let threatNearby = false;
   if (fighter.grounded) {
     for (let i = 0; i < fighters.length; i++) {
@@ -245,14 +298,14 @@ export function decideFighterAi(
       cmd.wantBlock = true;
       return cmd;
     }
-    if (!isRooted && !isCrippled && fighter.evadeCooldown <= 0 && rng() < evadeChance * 0.52) {
+    if (!isRooted && !isCrippled && fighter.evadeCooldown <= 0 && rng() < evadeChance * 0.58) {
       cmd.wantEvade = true;
       cmd.evadeDir = (dirToTarget * -1) as -1 | 1;
       return cmd;
     }
   }
 
-  if (!guardDisabled && fighter.action === 'block' && fighter.blockTimer < 0.36) {
+  if (!guardDisabled && fighter.action === 'block' && fighter.blockTimer < 0.34) {
     cmd.wantBlock = true;
     return cmd;
   }
@@ -271,7 +324,19 @@ export function decideFighterAi(
     const nearRightWall = fighter.x > arenaWidth - 115 && dirToTarget === -1;
     if (nearLeftWall || nearRightWall) {
       cmd.moveDir = dirToTarget;
-      if (!isCrippled && fighter.grounded && fighter.jumpCooldown <= 0 && threatNearby && absDx < 65 && rng() < 0.08) {
+      // Agile cornered fighters leapfrog vault right over their attacker!
+      if (
+        !isCrippled &&
+        fighter.grounded &&
+        fighter.lastVaultCooldown <= 0 &&
+        absDx < 90 &&
+        profile.intelligence >= 0.52 &&
+        rng() < 0.36
+      ) {
+        cmd.wantVault = true;
+        return cmd;
+      }
+      if (!isCrippled && fighter.grounded && fighter.jumpCooldown <= 0 && threatNearby && absDx < 65 && rng() < 0.14) {
         cmd.wantJump = true;
       }
     } else {
@@ -281,13 +346,13 @@ export function decideFighterAi(
     }
   }
 
-  // 3b. Bounded Flight (hovering aloft within flightEnergy limits)
+  // 3b. Bounded Flight (strictly limited to genuinely winged flyers)
   if (def.canFly && !isRooted && !isCrippled) {
     if (fighter.isFlying) {
       cmd.wantFly = fighter.flightEnergy > 8 && !(hpRatio < 0.22 && fighter.flightEnergy < 22);
     } else if (
       fighter.flightEnergy > 42 &&
-      (hazardThreat !== null || target.y < fighter.y - 52 || !target.grounded || (false && absDx > 95 && rng() < 0.038))
+      (hazardThreat !== null || target.y < fighter.y - 52 || !target.grounded)
     ) {
       cmd.wantFly = true;
     }
@@ -295,7 +360,7 @@ export function decideFighterAi(
     cmd.wantFly = false;
   }
 
-  // 4. Tactical Special Selection (human-paced with specialGlobalCooldown & evolved arts)
+  // 4. Tactical Special Selection (scaled cleanly by intelligence, combo linking & meter)
   const effectiveSpecials = getFighterEffectiveSpecials(fighter);
   const readySpecialIndices: number[] = [];
   const escapeStyles = new Set<string>([
@@ -327,10 +392,9 @@ export function decideFighterAi(
   let readyEscapeIndex = -1;
 
   if (!isSilenced && fighter.specialGlobalCooldown <= 0) {
-    // Ultimate: unleashed as soon as the super meter is full and a foe is in reach
     const ultIdx = effectiveSpecials.length - 1;
     const ultSp = effectiveSpecials[ultIdx];
-    if (ultSp?.isUltimate && fighter.superMeter >= 100 && dist <= ultSp.rangeMax && rng() < 0.35) {
+    if (ultSp?.isUltimate && fighter.superMeter >= 100 && dist <= ultSp.rangeMax && rng() < 0.38 + profile.intelligence * 0.28) {
       cmd.triggerSpecialIndex = ultIdx;
       cmd.newFacing = dirToTarget;
       cmd.wantRetreat = false;
@@ -340,7 +404,6 @@ export function decideFighterAi(
       if ((fighter.specialCooldowns[i] ?? 0) <= 0) {
         const sp = effectiveSpecials[i];
         if (sp.isUltimate) continue;
-        // Counter stances only make sense when an enemy is about to swing
         if (counterStyles.has(sp.style) && !threatNearby) continue;
         if (dist >= sp.rangeMin && dist <= sp.rangeMax) {
           if (healStyles.has(sp.style) && hpRatio > 0.72) continue;
@@ -353,7 +416,7 @@ export function decideFighterAi(
     }
   }
 
-  if (readyEscapeIndex >= 0 && absDx < 115 && rng() < 0.22) {
+  if (readyEscapeIndex >= 0 && absDx < 115 && rng() < 0.24) {
     cmd.triggerSpecialIndex = readyEscapeIndex;
     cmd.newFacing = dirToTarget;
     cmd.wantRetreat = false;
@@ -371,12 +434,15 @@ export function decideFighterAi(
     target.freezeTimer > 0 ||
     target.guardBreakTimer > 0;
   const comboExtending = fighter.comboWindowTimer > 0;
-  const specialTriggerChance = (comboExtending ? 0.082 : targetVulnerable ? 0.072 : 0.036) * (isRaging ? 1.25 : 1);
+  const intelSpecialBonus = 0.72 + profile.intelligence * 0.62;
+  const specialTriggerChance =
+    (comboExtending ? 0.115 * (0.65 + profile.comboExtendBias * 0.6) : targetVulnerable ? 0.088 : 0.042) *
+    intelSpecialBonus *
+    (isRaging ? 1.25 : 1);
 
   if (readySpecialIndices.length > 0 && rng() < specialTriggerChance) {
-    // Slightly favor evolved specials when ready
     const evolvedReady = readySpecialIndices.filter((idx) => !!effectiveSpecials[idx]?.evolved);
-    const pool = evolvedReady.length > 0 && rng() < 0.52 ? evolvedReady : readySpecialIndices;
+    const pool = evolvedReady.length > 0 && rng() < 0.55 ? evolvedReady : readySpecialIndices;
     const pick = pool[Math.floor(rng() * pool.length)];
     cmd.triggerSpecialIndex = pick;
     cmd.newFacing = dirToTarget;
@@ -384,11 +450,189 @@ export function decideFighterAi(
     return cmd;
   }
 
-  // 5. Deliberate Human-Speed Basic Strike (strict cooldown gating, zero spam)
+  // 4b. Emergent Combat Maneuvers: Grapple/Drag/Bite/Beatdown/Throw, Aerial Chase/Double-Jump/Shoot/Spike, Ground-and-Pound, Unlimited Combo Dash!
+  const targetBlocking = target.action === 'block' || target.action === 'parry_flash';
+  const targetDowned = target.grounded && (target.action === 'ragdoll' || target.action === 'beg');
+  const nearWall = target.x < 175 || target.x > arenaWidth - 175;
+  const canRangedShoot = Boolean(def.rangedBasicKind);
+
+  // Grapple / Drag / Bite / Beatdown / Air-Catch: breaks blocks, punishes crowded foes, or snatches airborne targets!
+  if (
+    !isRooted &&
+    fighter.grabCooldown <= 0 &&
+    fighter.grabbingTargetId === null &&
+    target.grabbedById === null &&
+    absDx <= 72 &&
+    Math.abs(dy) <= 68 &&
+    !targetDowned
+  ) {
+    const blockBonus = targetBlocking ? 0.36 : 0;
+    const wallBonus = nearWall ? 0.15 : 0;
+    const comboGrabBonus = comboExtending && fighter.comboCount >= 2 ? 0.14 * profile.comboExtendBias : 0;
+    const grabRoll = Math.min(0.75, profile.grappleTendency * 0.44 + blockBonus + wallBonus + comboGrabBonus);
+    if (rng() < grabRoll) {
+      cmd.wantGrab = true;
+      cmd.newFacing = dirToTarget;
+      cmd.wantRetreat = false;
+      return cmd;
+    }
+  }
+
+  // Mid-Air Shootout / Descending Hail Shot!
+  // Both airborne shooters and high-IQ fighters with ranged attacks jump & fire mid-air volleys over ground guards!
+  if (
+    canRangedShoot &&
+    !fighter.grounded &&
+    fighter.basicCooldownTimer <= 0.15 &&
+    absDx <= Math.max(460, def.preferredMaxRange * 1.15) &&
+    rng() < 0.72 + profile.aerialAggression * 0.25
+  ) {
+    cmd.wantAirShoot = true;
+    cmd.newFacing = dirToTarget;
+    cmd.wantRetreat = false;
+    return cmd;
+  }
+
+  // Grounded ranged/hybrid shooters leap skyward to snipe airborne enemies or volley over blocking enemies!
+  if (
+    canRangedShoot &&
+    !isRooted &&
+    !isCrippled &&
+    fighter.grounded &&
+    fighter.jumpCooldown <= 0 &&
+    fighter.basicCooldownTimer <= 0.3 &&
+    absDx >= 110 &&
+    absDx <= Math.max(420, def.preferredMaxRange) &&
+    (!target.grounded || targetBlocking || comboExtending) &&
+    rng() < (0.18 + profile.aerialAggression * 0.36) * (0.7 + profile.intelligence * 0.4)
+  ) {
+    cmd.wantJump = true;
+    cmd.wantAirShoot = true;
+    cmd.newFacing = dirToTarget;
+    cmd.wantRetreat = false;
+    return cmd;
+  }
+
+  // Aerial Spike: when both are airborne close together (and not extending skyward yet), smash target straight down!
+  if (
+    !fighter.grounded &&
+    !target.grounded &&
+    absDx <= 92 &&
+    Math.abs(dy) <= 78 &&
+    target.y < 590 &&
+    (fighter.comboCount >= 4 || rng() < profile.aerialAggression * 0.34)
+  ) {
+    cmd.wantAirSlam = true;
+    cmd.newFacing = dirToTarget;
+    cmd.wantRetreat = false;
+    return cmd;
+  }
+
+  // Mid-Air Double Jump Extension: climb higher mid-air to continue juggling launched foes!
+  if (
+    !isRooted &&
+    !isCrippled &&
+    !fighter.grounded &&
+    fighter.airJumpsUsed < 2 &&
+    !target.grounded &&
+    dy < -24 &&
+    absDx < 185 &&
+    fighter.vy > -120 &&
+    rng() < (0.42 + profile.aerialAggression * 0.45) * (0.65 + profile.comboExtendBias * 0.45)
+  ) {
+    cmd.wantAirExtendJump = true;
+    cmd.newFacing = dirToTarget;
+    cmd.wantRetreat = false;
+    return cmd;
+  }
+
+  // Aerial Pursuit Leap from ground: jump-chase launched enemies into the sky to juggle them!
+  if (
+    !isRooted &&
+    !isCrippled &&
+    fighter.grounded &&
+    fighter.airChaseCooldown <= 0 &&
+    fighter.jumpCooldown <= 0 &&
+    !target.grounded &&
+    dy < -28 &&
+    absDx < 195 &&
+    rng() < Math.min(0.88, profile.aerialAggression * 0.65 + (comboExtending ? 0.22 : 0))
+  ) {
+    cmd.wantAirChase = true;
+    cmd.newFacing = dirToTarget;
+    cmd.wantRetreat = false;
+    return cmd;
+  }
+
+  // Unlimited Combo Step-In Dash Chase: dash immediately after knocked-back/recovering enemies mid-combo!
+  if (
+    !isRooted &&
+    !isCrippled &&
+    comboExtending &&
+    fighter.comboCount >= 1 &&
+    absDx > def.basicRange * 0.92 &&
+    absDx < 245 &&
+    fighter.evadeCooldown <= 0 &&
+    rng() < profile.comboExtendBias * 0.58
+  ) {
+    cmd.wantComboDash = true;
+    cmd.newFacing = dirToTarget;
+    cmd.wantRetreat = false;
+    return cmd;
+  }
+
+  // Ground-and-Pound: pummel downed enemies before they get back up
+  if (
+    !isRooted &&
+    fighter.grounded &&
+    targetDowned &&
+    absDx <= 68 &&
+    fighter.basicCooldownTimer <= 0.4 &&
+    rng() < profile.brutality * 0.42
+  ) {
+    cmd.wantGroundPound = true;
+    cmd.newFacing = dirToTarget;
+    cmd.wantRetreat = false;
+    return cmd;
+  }
+
+  // Agile Leapfrog Vault over guarding/stiff foes at mid-close range
+  if (
+    !isRooted &&
+    !isCrippled &&
+    fighter.grounded &&
+    fighter.lastVaultCooldown <= 0 &&
+    targetBlocking &&
+    absDx >= 36 &&
+    absDx <= 92 &&
+    profile.intelligence >= 0.62 &&
+    rng() < 0.28
+  ) {
+    cmd.wantVault = true;
+    cmd.newFacing = dirToTarget;
+    cmd.wantRetreat = false;
+    return cmd;
+  }
+
+  // Showboat Taunt when enemy is flung far away / downed and fighter is proud/chaotic
+  if (
+    fighter.grounded &&
+    fighter.tauntCooldown <= 0 &&
+    (def.personality === 'proud' || def.personality === 'chaotic') &&
+    target.action === 'ragdoll' &&
+    absDx > 165 &&
+    rng() < 0.08
+  ) {
+    cmd.wantTaunt = true;
+    cmd.newFacing = dirToTarget;
+    return cmd;
+  }
+
+  // 5. Deliberate & Personalized Basic Strike (timing scaled by attackTempo + combo escalation)
   const curStepDef = def.basicCombo[fighter.comboStep % Math.max(1, def.basicCombo.length)];
-  const stepReach = def.basicRange + (curStepDef?.rangeBonus ?? 0);
+  const stepReach = def.basicRange + (curStepDef?.rangeBonus ?? 0) + (!fighter.grounded ? 16 : 0);
   const safeToFireRanged =
-    !isRangedPolicy || absDx > 78 || (cmd.wantRetreat && fighter.basicCooldownTimer <= 0 && rng() < 0.45);
+    !isRangedPolicy || absDx > 72 || (cmd.wantRetreat && fighter.basicCooldownTimer <= 0 && rng() < 0.5);
   const canSwing = fighter.basicCooldownTimer <= 0;
 
   if (canSwing && dist <= stepReach && safeToFireRanged) {
@@ -398,15 +642,15 @@ export function decideFighterAi(
     return cmd;
   }
 
-  // 6. Movement / Approach Positioning if not backing off or rooted
+  // 6. Smart Movement / Approach Positioning
   if (!isRooted && !cmd.wantRetreat) {
     if (absDx > def.preferredMaxRange) {
       cmd.moveDir = dirToTarget;
-    } else if (absDx > def.basicRange * 0.9 && !isRangedPolicy && fighter.basicCooldownTimer <= 0.12) {
+    } else if (absDx > def.basicRange * 0.88 && !isRangedPolicy && fighter.basicCooldownTimer <= 0.16) {
       cmd.moveDir = dirToTarget;
     }
 
-    if (fighter.grounded && fighter.jumpCooldown <= 0 && !isCrippled && dy < -95) {
+    if (fighter.grounded && fighter.jumpCooldown <= 0 && !isCrippled && dy < -85) {
       cmd.wantJump = true;
     }
   }

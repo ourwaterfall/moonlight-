@@ -3,7 +3,7 @@ class SoundEngine {
   private ctx: AudioContext | null = null;
   private noiseBuf: AudioBuffer | null = null;
   private activeVoices = 0;
-  private readonly maxVoices = 14;
+  private readonly maxVoices = 20;
   private lastPlayed = new Map<string, number>();
   public muted = false;
 
@@ -667,6 +667,442 @@ class SoundEngine {
       this.trackNode(osc);
       osc.start(t0);
       osc.stop(t0 + 0.1);
+    });
+  }
+
+  public playGrabCatch() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.canPlay('grab_catch', 110)) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(145, now);
+    osc.frequency.exponentialRampToValueAtTime(62, now + 0.09);
+    g.gain.setValueAtTime(0.24, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    this.trackNode(osc);
+    osc.start(now);
+    osc.stop(now + 0.12);
+    this.playFilteredNoise(ctx, 0.08, 1200, 480, 0.18, 'bandpass', 1.5);
+  }
+
+  public playPummel() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.canPlay('pummel', 90)) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(115, now);
+    osc.frequency.exponentialRampToValueAtTime(42, now + 0.11);
+    g.gain.setValueAtTime(0.26, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    this.trackNode(osc);
+    osc.start(now);
+    osc.stop(now + 0.13);
+    this.playFilteredNoise(ctx, 0.06, 700, 260, 0.14, 'lowpass', 1.1);
+  }
+
+  public playThrowWhoosh() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.canPlay('throw_whoosh', 120)) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(180, now);
+    osc.frequency.exponentialRampToValueAtTime(520, now + 0.14);
+    osc.frequency.exponentialRampToValueAtTime(130, now + 0.28);
+    g.gain.setValueAtTime(0.11, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.29);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    this.trackNode(osc);
+    osc.start(now);
+    osc.stop(now + 0.3);
+    this.playFilteredNoise(ctx, 0.26, 420, 2100, 0.22, 'bandpass', 1.2);
+  }
+
+  public playFloorSlam() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.canPlay('floor_slam', 130)) return;
+    const now = ctx.currentTime;
+    [92, 54].forEach((freq, i) => {
+      if (this.activeVoices >= this.maxVoices) return;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = i === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(24, now + 0.32);
+      g.gain.setValueAtTime(0.32, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      this.trackNode(osc);
+      osc.start(now);
+      osc.stop(now + 0.35);
+    });
+    this.playFilteredNoise(ctx, 0.26, 1600, 140, 0.28, 'lowpass', 1.0);
+  }
+
+  public playWallSplat() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.canPlay('wall_splat', 130)) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(160, now);
+    osc.frequency.exponentialRampToValueAtTime(45, now + 0.18);
+    g.gain.setValueAtTime(0.2, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    this.trackNode(osc);
+    osc.start(now);
+    osc.stop(now + 0.21);
+    this.playFilteredNoise(ctx, 0.2, 2400, 280, 0.26, 'bandpass', 1.3);
+  }
+
+  public playAirSpike() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.canPlay('air_spike', 120)) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(420, now);
+    osc.frequency.exponentialRampToValueAtTime(38, now + 0.24);
+    g.gain.setValueAtTime(0.24, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    this.trackNode(osc);
+    osc.start(now);
+    osc.stop(now + 0.26);
+    this.playFilteredNoise(ctx, 0.22, 3000, 220, 0.24, 'bandpass', 1.4);
+  }
+
+  public playAirLaunch() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.canPlay('air_launch', 110)) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(160, now);
+    osc.frequency.exponentialRampToValueAtTime(640, now + 0.16);
+    g.gain.setValueAtTime(0.18, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    this.trackNode(osc);
+    osc.start(now);
+    osc.stop(now + 0.19);
+    this.playFilteredNoise(ctx, 0.16, 480, 2600, 0.16, 'bandpass', 1.8);
+  }
+
+  public playDominoImpact() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.canPlay('domino', 100)) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.exponentialRampToValueAtTime(48, now + 0.14);
+    g.gain.setValueAtTime(0.24, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    this.trackNode(osc);
+    osc.start(now);
+    osc.stop(now + 0.16);
+    this.playFilteredNoise(ctx, 0.11, 1200, 320, 0.18, 'lowpass', 1.0);
+  }
+
+  public playProjectileDeflect() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.canPlay('deflect', 85)) return;
+    const now = ctx.currentTime;
+    [1380, 2180].forEach((freq, i) => {
+      if (this.activeVoices >= this.maxVoices) return;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = i === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.4, now + 0.12);
+      g.gain.setValueAtTime(0.14, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      this.trackNode(osc);
+      osc.start(now);
+      osc.stop(now + 0.16);
+    });
+  }
+
+  public playGrappleBreak() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.canPlay('grapple_break', 120)) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(220, now);
+    osc.frequency.exponentialRampToValueAtTime(520, now + 0.08);
+    osc.frequency.exponentialRampToValueAtTime(110, now + 0.18);
+    g.gain.setValueAtTime(0.16, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    this.trackNode(osc);
+    osc.start(now);
+    osc.stop(now + 0.21);
+    this.playFilteredNoise(ctx, 0.14, 1800, 500, 0.18, 'bandpass', 1.4);
+  }
+
+  public playInjuryCrack() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.canPlay('injury_crack', 240)) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(320, now);
+    osc.frequency.exponentialRampToValueAtTime(75, now + 0.12);
+    g.gain.setValueAtTime(0.12, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    this.trackNode(osc);
+    osc.start(now);
+    osc.stop(now + 0.14);
+    this.playFilteredNoise(ctx, 0.12, 3400, 620, 0.16, 'bandpass', 2.1);
+  }
+
+  public playJump() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.canPlay('jump', 95)) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(185, now);
+    osc.frequency.exponentialRampToValueAtTime(390, now + 0.1);
+    g.gain.setValueAtTime(0.09, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    this.trackNode(osc);
+    osc.start(now);
+    osc.stop(now + 0.12);
+    this.playFilteredNoise(ctx, 0.08, 600, 1400, 0.07, 'bandpass', 1.4);
+  }
+
+  public playLand(heavy = false) {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.canPlay('land', 95)) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(heavy ? 95 : 115, now);
+    osc.frequency.exponentialRampToValueAtTime(32, now + (heavy ? 0.14 : 0.08));
+    g.gain.setValueAtTime(heavy ? 0.2 : 0.1, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.15 : 0.09));
+    osc.connect(g);
+    g.connect(ctx.destination);
+    this.trackNode(osc);
+    osc.start(now);
+    osc.stop(now + 0.16);
+    this.playFilteredNoise(ctx, heavy ? 0.11 : 0.06, 650, 180, heavy ? 0.14 : 0.07, 'lowpass', 1.0);
+  }
+
+  public playSweep() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.canPlay('sweep', 110)) return;
+    this.playFilteredNoise(ctx, 0.16, 1500, 320, 0.18, 'bandpass', 2.2);
+  }
+
+  public playDash() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.canPlay('dash', 90)) return;
+    this.playFilteredNoise(ctx, 0.11, 2400, 720, 0.13, 'bandpass', 1.8);
+  }
+
+  public playCritHit() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.canPlay('crit_hit', 90)) return;
+    const now = ctx.currentTime;
+    [980, 1460].forEach((freq, i) => {
+      if (this.activeVoices >= this.maxVoices) return;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = i === 0 ? 'sawtooth' : 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.42, now + 0.14);
+      g.gain.setValueAtTime(0.14, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      this.trackNode(osc);
+      osc.start(now);
+      osc.stop(now + 0.17);
+    });
+    this.playFilteredNoise(ctx, 0.13, 3600, 900, 0.2, 'bandpass', 1.4);
+  }
+
+  public playTaunt() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.canPlay('taunt', 320)) return;
+    const now = ctx.currentTime;
+    [330, 440, 554].forEach((freq, idx) => {
+      if (this.activeVoices >= this.maxVoices) return;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      const t = now + idx * 0.055;
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.08, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      this.trackNode(osc);
+      osc.start(t);
+      osc.stop(t + 0.15);
+    });
+  }
+
+  public playGroundPound() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.canPlay('ground_pound', 100)) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(100, now);
+    osc.frequency.exponentialRampToValueAtTime(36, now + 0.15);
+    g.gain.setValueAtTime(0.28, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    this.trackNode(osc);
+    osc.start(now);
+    osc.stop(now + 0.17);
+    this.playFilteredNoise(ctx, 0.12, 900, 200, 0.18, 'lowpass', 1.0);
+  }
+
+  public playDragScrape() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.canPlay('drag_scrape', 95)) return;
+    this.playFilteredNoise(ctx, 0.18, 950, 2400, 0.14, 'bandpass', 2.4);
+  }
+
+  public playBiteCrunch() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.canPlay('bite_crunch', 90)) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(290, now);
+    osc.frequency.exponentialRampToValueAtTime(58, now + 0.13);
+    g.gain.setValueAtTime(0.22, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    this.trackNode(osc);
+    osc.start(now);
+    osc.stop(now + 0.15);
+    this.playFilteredNoise(ctx, 0.11, 2600, 480, 0.22, 'bandpass', 1.6);
+  }
+
+  public playBeatdownKnee() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.canPlay('beatdown_knee', 75)) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(195, now);
+    osc.frequency.exponentialRampToValueAtTime(48, now + 0.11);
+    g.gain.setValueAtTime(0.24, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    this.trackNode(osc);
+    osc.start(now);
+    osc.stop(now + 0.13);
+    this.playFilteredNoise(ctx, 0.08, 1600, 320, 0.16, 'lowpass', 1.2);
+  }
+
+  public playAirShoot() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.canPlay('air_shoot', 70)) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(760, now);
+    osc.frequency.exponentialRampToValueAtTime(190, now + 0.12);
+    g.gain.setValueAtTime(0.14, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    this.trackNode(osc);
+    osc.start(now);
+    osc.stop(now + 0.14);
+    this.playFilteredNoise(ctx, 0.1, 3000, 820, 0.12, 'bandpass', 1.6);
+  }
+
+  public playFinisherSurge() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.canPlay('finisher_surge', 260)) return;
+    const now = ctx.currentTime;
+    [110, 220, 440, 660].forEach((freq, idx) => {
+      if (this.activeVoices >= this.maxVoices) return;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = idx === 0 ? 'sawtooth' : 'triangle';
+      const t0 = now + idx * 0.035;
+      osc.frequency.setValueAtTime(freq, t0);
+      osc.frequency.exponentialRampToValueAtTime(freq * (idx === 0 ? 0.35 : 1.5), t0 + 0.34);
+      g.gain.setValueAtTime(0.16 / (idx * 0.4 + 1), t0);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.36);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      this.trackNode(osc);
+      osc.start(t0);
+      osc.stop(t0 + 0.38);
+    });
+    this.playFilteredNoise(ctx, 0.28, 2200, 320, 0.2, 'bandpass', 1.4);
+  }
+
+  public playComboMilestone(comboCount: number) {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.canPlay('combo_milestone', 160)) return;
+    const now = ctx.currentTime;
+    const base = 440 + Math.min(8, comboCount) * 38;
+    [base, base * 1.25, base * 1.5].forEach((freq, i) => {
+      if (this.activeVoices >= this.maxVoices) return;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      const t = now + i * 0.03;
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.08, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      this.trackNode(osc);
+      osc.start(t);
+      osc.stop(t + 0.15);
     });
   }
 }

@@ -1,8 +1,8 @@
 import { ARCHETYPES } from './archetypes';
 import { NODE_ELBOW_L, NODE_ELBOW_R, NODE_FOOT_L, NODE_FOOT_R, NODE_HAND_L, NODE_HAND_R, NODE_HEAD, NODE_NECK, NODE_PELVIS } from './physics';
-import { getFighterEffectiveSpecials } from './evolutions';
 import { AccessoryStyle, Fighter, TrimPattern } from './types';
 import { drawHorrorHeadgear, drawHorrorWeapon, renderHorrorBack, renderHorrorFront } from './characterHorror';
+import { drawAnimeOriginalHeadgear, drawAnimeOriginalWeapon } from './characterAnimeOriginals';
 
 /**
  * Procedural detail layer drawn on top of (and behind) the base rig: costume accessories, trim motifs,
@@ -755,9 +755,7 @@ export function renderAccessoriesFront(ctx: CanvasRenderingContext2D, f: Fighter
 }
 
 /**
- * Additive rim light from behind the fighter plus the per-fighter aura identity: a flickering flame aura
- * in the fighter's auraColor during special windups, stronger during ultimates, and a pulse when the super
- * meter is full.
+ * Subtle crisp specular rim light from behind the fighter — without glowing aurora blobs or flame clouds.
  */
 export function renderRimAndAura(ctx: CanvasRenderingContext2D, f: Fighter, s: number, isFlash: boolean) {
   if (f.action === 'dead' || isFlash) return;
@@ -765,84 +763,25 @@ export function renderRimAndAura(ctx: CanvasRenderingContext2D, f: Fighter, s: n
   const head = f.nodes[NODE_HEAD];
   const neck = f.nodes[NODE_NECK];
   const pelvis = f.nodes[NODE_PELVIS];
-  const footL = f.nodes[NODE_FOOT_L];
-  const footR = f.nodes[NODE_FOOT_R];
-  const t = (typeof performance !== 'undefined' ? performance.now() : 0) * 0.001 + f.id;
+  if (!head || !neck || !pelvis) return;
+  if (!Number.isFinite(head.x) || !Number.isFinite(head.y) || !Number.isFinite(neck.x) || !Number.isFinite(pelvis.y)) return;
+
   const dir = f.facing;
+  const safeS = Math.max(0.25, s);
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
 
-  // Rim light: thin bright edge on the back side of head and torso
-  ctx.strokeStyle = tint(def.auraColor, 1.25, 0.32);
-  ctx.lineWidth = 2 * s;
+  // Crisp subtle rim edge on the back side of head and torso (no aura/aurora blobs)
+  ctx.strokeStyle = tint(def.auraColor, 1.25, f.counterTimer > 0 ? 0.52 : 0.24);
+  ctx.lineWidth = (f.counterTimer > 0 ? 2.4 : 1.6) * safeS;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.arc(head.x, head.y, 10 * s, dir === 1 ? Math.PI * 0.6 : -Math.PI * 0.4, dir === 1 ? Math.PI * 1.4 : Math.PI * 0.4);
+  ctx.arc(head.x, head.y, 10 * safeS, dir === 1 ? Math.PI * 0.6 : -Math.PI * 0.4, dir === 1 ? Math.PI * 1.4 : Math.PI * 0.4);
   ctx.stroke();
   ctx.beginPath();
-  ctx.moveTo(neck.x - dir * 8 * s, neck.y + 2 * s);
-  ctx.quadraticCurveTo((neck.x + pelvis.x) * 0.5 - dir * 11 * s, (neck.y + pelvis.y) * 0.5, pelvis.x - dir * 8 * s, pelvis.y);
+  ctx.moveTo(neck.x - dir * 8 * safeS, neck.y + 2 * safeS);
+  ctx.quadraticCurveTo((neck.x + pelvis.x) * 0.5 - dir * 11 * safeS, (neck.y + pelvis.y) * 0.5, pelvis.x - dir * 8 * safeS, pelvis.y);
   ctx.stroke();
-
-  const sp = f.activeSpecialIndex >= 0 ? getFighterEffectiveSpecials(f)[f.activeSpecialIndex] : undefined;
-  const casting = (f.action === 'special_windup' || f.action === 'special_active') && !!sp;
-  const ultimate = casting && !!sp?.isUltimate;
-  const ready = f.superMeter >= 100;
-  if (casting || ready || f.counterTimer > 0) {
-    const color = def.auraColor;
-    const strength = ultimate ? 1 : casting ? 0.62 : f.counterTimer > 0 ? 0.5 : 0.28 + Math.sin(t * 6) * 0.1;
-    const cx = (neck.x + pelvis.x) * 0.5;
-    const top = head.y - 16 * s;
-    const bottom = Math.max(footL.y, footR.y) + 4 * s;
-    const h = bottom - top;
-    const g = ctx.createRadialGradient(cx, (top + bottom) * 0.5, 4, cx, (top + bottom) * 0.5, h * 0.75);
-    g.addColorStop(0, tint(color, 1.4, 0.4 * strength));
-    g.addColorStop(0.6, tint(color, 1, 0.22 * strength));
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.ellipse(cx, (top + bottom) * 0.5, h * 0.42, h * 0.62, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // Flame tongues rising from the feet
-    ctx.fillStyle = tint(color, 1.1, 0.45 * strength);
-    ctx.beginPath();
-    ctx.moveTo(cx - 16 * s, bottom);
-    for (let k = -3; k <= 3; k++) {
-      const flick = Math.sin(t * 14 + k * 1.7) * 6 * s;
-      const tip = (30 + (3 - Math.abs(k)) * 9) * s * (0.7 + strength * 0.6) + flick;
-      ctx.lineTo(cx + k * 6 * s, bottom - tip);
-      ctx.lineTo(cx + (k + 0.5) * 5 * s, bottom - tip * 0.4);
-    }
-    ctx.lineTo(cx + 16 * s, bottom);
-    ctx.closePath();
-    ctx.fill();
-    if (ultimate) {
-      ctx.strokeStyle = tint(color, 1.5, 0.8);
-      ctx.lineWidth = 1.4 * s;
-      for (let k = 0; k < 3; k++) {
-        const a = t * 4 + k * 2.1;
-        const x = cx + Math.cos(a) * 18 * s;
-        const y = (top + bottom) * 0.5 + Math.sin(a * 1.3) * 26 * s;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + 4 * s, y - 7 * s);
-        ctx.lineTo(x - 2 * s, y - 12 * s);
-        ctx.stroke();
-      }
-    }
-    // Glowing weapon hand while casting
-    if (casting) {
-      const hand = f.nodes[NODE_HAND_R];
-      const hg = ctx.createRadialGradient(hand.x, hand.y, 1, hand.x, hand.y, 14 * s);
-      hg.addColorStop(0, 'rgba(255,255,255,0.8)');
-      hg.addColorStop(0.35, tint(color, 1.2, 0.6));
-      hg.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = hg;
-      ctx.beginPath();
-      ctx.arc(hand.x, hand.y, 14 * s, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
   ctx.restore();
 }
 
@@ -1111,7 +1050,7 @@ export function drawNewHeadgear(ctx: CanvasRenderingContext2D, f: Fighter, s: nu
       return true;
     }
     default:
-      return drawHorrorHeadgear(ctx, f, s, dir, isFlash);
+      return drawHorrorHeadgear(ctx, f, s, dir, isFlash) || drawAnimeOriginalHeadgear(ctx, f, s, dir, isFlash);
   }
 }
 
@@ -1327,6 +1266,6 @@ export function drawNewWeapon(ctx: CanvasRenderingContext2D, f: Fighter, s: numb
       return true;
     }
     default:
-      return drawHorrorWeapon(ctx, f, s, isFlash);
+      return drawHorrorWeapon(ctx, f, s, isFlash) || drawAnimeOriginalWeapon(ctx, f, s, isFlash);
   }
 }

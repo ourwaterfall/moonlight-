@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Play, Search, Shield, Sparkles, Swords, X, Zap } from 'lucide-react';
 import {
+  ANIME_INSPIRED_LIST,
   ARCHETYPES,
   ARCHETYPE_LIST,
   MONSTER_LIST,
@@ -8,7 +9,10 @@ import {
   NIGHTMARE_LIST,
   ELDRITCH_LIST,
   WARRIOR_LIST,
+  getFighterReferenceLabel,
+  matchesFighterSearch,
 } from '../game/archetypes';
+import { getFighterAiProfile } from '../game/aiProfiles';
 import { renderFullCharacter } from '../game/characterRenderer';
 import { ArenaBounds, createFighter, NODE_HAND_R, stepFighterPhysics } from '../game/physics';
 import { ArchetypeId, STATUS_EFFECT_LIST, STATUS_META } from '../game/types';
@@ -193,38 +197,37 @@ export const CharacterInfoModal: React.FC<Props> = ({
   const [viewMode, setViewMode] = useState<'codex' | 'effects'>('codex');
   const [animMode, setAnimMode] = useState<PreviewAnimMode>('combo');
   const [specialIdx, setSpecialIdx] = useState(0);
-  const [tab, setTab] = useState<'all' | 'new_blood' | 'eldritch' | 'nightmare' | 'warriors' | 'monsters'>(
-    ARCHETYPES[initialArchetypeId]?.isNewBlood
-      ? 'new_blood'
-      : ARCHETYPES[initialArchetypeId]?.isEldritch
-        ? 'eldritch'
-      : ARCHETYPES[initialArchetypeId]?.isNightmare
-        ? 'nightmare'
-        : 'all'
+  const [tab, setTab] = useState<'all' | 'anime_inspired' | 'new_blood' | 'eldritch' | 'nightmare' | 'warriors' | 'monsters'>(
+    ARCHETYPES[initialArchetypeId]?.isAnimeInspired
+      ? 'anime_inspired'
+      : ARCHETYPES[initialArchetypeId]?.isNewBlood
+        ? 'new_blood'
+        : ARCHETYPES[initialArchetypeId]?.isEldritch
+          ? 'eldritch'
+          : ARCHETYPES[initialArchetypeId]?.isNightmare
+            ? 'nightmare'
+            : 'all'
   );
   const [query, setQuery] = useState('');
 
   const list = useMemo(() => {
     const base =
-      tab === 'new_blood'
-        ? NEW_BLOOD_LIST
-        : tab === 'eldritch'
-          ? ELDRITCH_LIST
-        : tab === 'nightmare'
-          ? NIGHTMARE_LIST
-          : tab === 'monsters'
-            ? MONSTER_LIST
-            : tab === 'warriors'
-              ? WARRIOR_LIST
-              : ARCHETYPE_LIST;
-    const q = query.trim().toLowerCase();
+      tab === 'anime_inspired'
+        ? ANIME_INSPIRED_LIST
+        : tab === 'new_blood'
+          ? NEW_BLOOD_LIST
+          : tab === 'eldritch'
+            ? ELDRITCH_LIST
+            : tab === 'nightmare'
+              ? NIGHTMARE_LIST
+              : tab === 'monsters'
+                ? MONSTER_LIST
+                : tab === 'warriors'
+                  ? WARRIOR_LIST
+                  : ARCHETYPE_LIST;
+    const q = query.trim();
     if (!q) return base;
-    return base.filter(
-      (a) =>
-        a.name.toLowerCase().includes(q) ||
-        a.title.toLowerCase().includes(q) ||
-        a.role.toLowerCase().includes(q)
-    );
+    return base.filter((a) => matchesFighterSearch(a, q));
   }, [tab, query]);
 
   const def = ARCHETYPES[selectedId];
@@ -252,7 +255,7 @@ export const CharacterInfoModal: React.FC<Props> = ({
               FIGHTER &amp; MONSTER CODEX
             </h2>
             <span className="font-mono-num text-xs text-stone-400 hidden sm:inline">
-              {NEW_BLOOD_LIST.length} New · {ELDRITCH_LIST.length} Eld · {WARRIOR_LIST.length} War · {MONSTER_LIST.length} Mon · {NIGHTMARE_LIST.length} NM
+              {ANIME_INSPIRED_LIST.length} Anime · {NEW_BLOOD_LIST.length} New · {ELDRITCH_LIST.length} Eld · {WARRIOR_LIST.length} War · {MONSTER_LIST.length} Mon · {NIGHTMARE_LIST.length} NM
             </span>
           </div>
 
@@ -351,7 +354,7 @@ export const CharacterInfoModal: React.FC<Props> = ({
                     type="text"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Search fighters, MK, monsters..."
+                    placeholder="Search fighters, references..."
                     className="w-full pl-8 pr-2.5 py-1.5 bg-[#090b10] border border-white/12 rounded text-xs text-stone-100 placeholder:text-stone-500 focus:outline-none focus:border-amber-400"
                   />
                 </div>
@@ -365,6 +368,16 @@ export const CharacterInfoModal: React.FC<Props> = ({
                     }`}
                   >
                     All ({ARCHETYPE_LIST.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTab('anime_inspired')}
+                    className={`px-2 py-1 text-[10px] font-semibold rounded-xs cursor-pointer whitespace-nowrap shrink-0 ${
+                      tab === 'anime_inspired' ? 'bg-cyan-400 text-stone-950 font-bold' : 'text-stone-400 hover:text-white'
+                    }`}
+                    title="Anime-Inspired Originals"
+                  >
+                    Anime-Inspired ({ANIME_INSPIRED_LIST.length})
                   </button>
                   <button
                     type="button"
@@ -445,23 +458,27 @@ export const CharacterInfoModal: React.FC<Props> = ({
                           <span className="text-xs font-bold truncate">{item.name}</span>
                           <span
                             className={`text-[10px] font-mono-num px-1 rounded-xs ${
-                              item.isNewBlood
-                                ? 'bg-violet-500/20 text-violet-300'
-                                : item.isEldritch
-                                  ? 'bg-fuchsia-500/20 text-fuchsia-300'
-                                : item.isNightmare
-                                    ? 'bg-rose-500/20 text-rose-300'
+                              item.isAnimeInspired
+                                ? 'bg-cyan-500/20 text-cyan-300'
+                                : item.isNewBlood
+                                  ? 'bg-violet-500/20 text-violet-300'
+                                  : item.isEldritch
+                                    ? 'bg-fuchsia-500/20 text-fuchsia-300'
+                                    : item.isNightmare
+                                      ? 'bg-rose-500/20 text-rose-300'
                                       : item.isMonster
                                         ? 'bg-emerald-500/15 text-emerald-300'
                                         : 'bg-white/8 text-stone-400'
                             }`}
                           >
-                            {item.isNewBlood
-                              ? 'NEW'
-                              : item.isEldritch
-                                ? 'HORROR'
-                                : item.isNightmare
-                                  ? 'NIGHTMARE'
+                            {item.isAnimeInspired
+                              ? 'ANIME'
+                              : item.isNewBlood
+                                ? 'NEW'
+                                : item.isEldritch
+                                  ? 'HORROR'
+                                  : item.isNightmare
+                                    ? 'NIGHTMARE'
                                     : item.isMonster
                                       ? 'MONSTER'
                                       : item.tier.toUpperCase()}
@@ -469,6 +486,13 @@ export const CharacterInfoModal: React.FC<Props> = ({
                         </div>
                         <div className="text-[10px] text-stone-400 font-mono-num truncate">
                           {item.maxHp}HP · {item.basicCombo.length} Hit Combo · {item.specials.length} Arts
+                        </div>
+                        <div
+                          className={`text-[9px] truncate ${
+                            item.inspiredBy ? 'text-amber-300/90' : 'text-stone-500'
+                          }`}
+                        >
+                          {getFighterReferenceLabel(item)}
                         </div>
                       </div>
                     </button>
@@ -523,26 +547,30 @@ export const CharacterInfoModal: React.FC<Props> = ({
                         </h3>
                         <span
                           className={`px-1.5 py-0.5 rounded-xs text-[10px] font-mono-num font-bold uppercase border ${
-                            def.isEldritch
-                              ? 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/45'
-                              : def.isNightmare
-                              ? 'bg-rose-500/15 text-rose-300 border-rose-500/45'
-                              : def.isNewBlood
-                                ? 'bg-violet-500/15 text-violet-300 border-violet-500/40'
-                                : def.isMonster
-                                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
-                                  : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                            def.isAnimeInspired
+                              ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/45'
+                              : def.isEldritch
+                                ? 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/45'
+                                : def.isNightmare
+                                  ? 'bg-rose-500/15 text-rose-300 border-rose-500/45'
+                                  : def.isNewBlood
+                                    ? 'bg-violet-500/15 text-violet-300 border-violet-500/40'
+                                    : def.isMonster
+                                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                                      : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
                           }`}
                         >
-                          {def.isEldritch
-                            ? 'Eldritch & Horror'
-                            : def.isNightmare
-                            ? 'Nightmare Horror'
-                            : def.isNewBlood
-                              ? 'New Blood Legend'
-                              : def.isMonster
-                                ? 'Monster'
-                                : 'Warrior'}{' '}
+                          {def.isAnimeInspired
+                            ? 'Anime-Inspired Originals'
+                            : def.isEldritch
+                              ? 'Eldritch & Horror'
+                              : def.isNightmare
+                                ? 'Nightmare Horror'
+                                : def.isNewBlood
+                                  ? 'New Blood Legend'
+                                  : def.isMonster
+                                    ? 'Monster'
+                                    : 'Warrior'}{' '}
                           · {def.tier}
                         </span>
                       </div>
@@ -551,6 +579,14 @@ export const CharacterInfoModal: React.FC<Props> = ({
                         <span>
                           {def.title} · {def.role}
                         </span>
+                      </p>
+                      <p
+                        data-testid="codex-reference-label"
+                        className={`text-xs mt-1 font-medium ${
+                          def.inspiredBy ? 'text-cyan-300' : 'text-stone-400'
+                        }`}
+                      >
+                        {getFighterReferenceLabel(def)}
                       </p>
                     </div>
 
@@ -613,6 +649,37 @@ export const CharacterInfoModal: React.FC<Props> = ({
                       </div>
                     </div>
                   </div>
+                  {(() => {
+                    const ai = getFighterAiProfile(def.id);
+                    return (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                        <div className="bg-[#131722] border border-cyan-500/20 rounded px-2.5 py-1">
+                          <div className="text-[10px] text-stone-400 uppercase">Combat IQ</div>
+                          <div className="font-mono-num text-xs font-bold text-cyan-300">
+                            {Math.round(ai.intelligence * 100)} / 100
+                          </div>
+                        </div>
+                        <div className="bg-[#131722] border border-cyan-500/20 rounded px-2.5 py-1">
+                          <div className="text-[10px] text-stone-400 uppercase">Reaction</div>
+                          <div className="font-mono-num text-xs font-bold text-cyan-200">
+                            {Math.round(ai.reactionTime * 1000)}ms
+                          </div>
+                        </div>
+                        <div className="bg-[#131722] border border-amber-500/20 rounded px-2.5 py-1">
+                          <div className="text-[10px] text-stone-400 uppercase">Grapple Style</div>
+                          <div className="font-mono-num text-xs font-bold text-amber-300 capitalize">
+                            {ai.preferredThrow} ({Math.round(ai.grappleTendency * 100)}%)
+                          </div>
+                        </div>
+                        <div className="bg-[#131722] border border-violet-500/20 rounded px-2.5 py-1">
+                          <div className="text-[10px] text-stone-400 uppercase">Air Pursuit</div>
+                          <div className="font-mono-num text-xs font-bold text-violet-300">
+                            {Math.round(ai.aerialAggression * 100)}%
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
 
@@ -727,6 +794,35 @@ export const CharacterInfoModal: React.FC<Props> = ({
                       </button>
                     );
                   })}
+                </div>
+              </div>
+
+              {/* Super-Meter Ultimate & Signature Finisher */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="bg-[#151924] border border-amber-400/25 rounded p-3 flex flex-col gap-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-mono-num font-bold uppercase text-amber-400">
+                      Super-Meter Ultimate
+                    </span>
+                    <span className="font-mono-num text-xs font-bold text-amber-300">
+                      {def.ultimate.damage} DMG
+                    </span>
+                  </div>
+                  <div className="text-sm font-bold text-stone-100">{def.ultimate.name}</div>
+                  <p className="text-xs text-stone-300">{def.ultimate.description}</p>
+                </div>
+
+                <div className="bg-[#151924] border border-rose-400/25 rounded p-3 flex flex-col gap-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-mono-num font-bold uppercase text-rose-400">
+                      Signature Finisher
+                    </span>
+                    <span className="font-mono-num text-[10px] font-bold uppercase text-stone-400">
+                      {def.finisher.style}
+                    </span>
+                  </div>
+                  <div className="text-sm font-bold text-stone-100">{def.finisher.name}</div>
+                  <p className="text-xs text-stone-300">{def.finisher.description}</p>
                 </div>
               </div>
             </section>

@@ -17,12 +17,15 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ANIME_INSPIRED_LIST,
   ARCHETYPES,
   ARCHETYPE_LIST,
   NEW_BLOOD_LIST,
   MONSTER_LIST,
   NIGHTMARE_LIST,
   ELDRITCH_LIST,
+  getFighterReferenceLabel,
+  matchesFighterSearch,
 } from '../game/archetypes';
 import {
   getArchetypeCost,
@@ -42,7 +45,14 @@ interface Props {
 }
 
 type DiffFilter = 'all' | MissionDifficulty;
-type RosterFilter = 'all' | 'new_blood' | 'eldritch' | 'nightmare' | 'monsters' | FighterCategory;
+type RosterFilter =
+  | 'all'
+  | 'anime_inspired'
+  | 'new_blood'
+  | 'eldritch'
+  | 'nightmare'
+  | 'monsters'
+  | FighterCategory;
 
 const DIFF_FILTERS: { id: DiffFilter; label: string }[] = [
   { id: 'all', label: `All (${MISSIONS.length})` },
@@ -54,6 +64,7 @@ const DIFF_FILTERS: { id: DiffFilter; label: string }[] = [
 
 const ROSTER_FILTERS: { id: RosterFilter; label: string }[] = [
   { id: 'all', label: `All (${ARCHETYPE_LIST.length})` },
+  { id: 'anime_inspired', label: `Anime-Inspired Originals (${ANIME_INSPIRED_LIST.length})` },
   { id: 'new_blood', label: `New Blood (${NEW_BLOOD_LIST.length})` },
   { id: 'eldritch', label: `Eldritch & Horror (${ELDRITCH_LIST.length})` },
   { id: 'nightmare', label: `Nightmare (${NIGHTMARE_LIST.length})` },
@@ -123,21 +134,25 @@ export const MissionsModal: React.FC<Props> = ({
 
   const filteredRoster = useMemo(() => {
     let base = ARCHETYPE_LIST;
-    if (rosterFilter === 'new_blood') base = NEW_BLOOD_LIST;
+    if (rosterFilter === 'anime_inspired') base = ANIME_INSPIRED_LIST;
+    else if (rosterFilter === 'new_blood') base = NEW_BLOOD_LIST;
     else if (rosterFilter === 'eldritch') base = ELDRITCH_LIST;
     else if (rosterFilter === 'nightmare') base = NIGHTMARE_LIST;
     else if (rosterFilter === 'monsters') base = MONSTER_LIST;
     else if (rosterFilter !== 'all') {
-      base = ARCHETYPE_LIST.filter((a) => !a.isMonster && !a.isNightmare && !a.isNewBlood && !a.isEldritch && a.category === rosterFilter);
-    }
-    const q = searchQuery.trim().toLowerCase();
-    if (q) {
-      base = base.filter(
+      base = ARCHETYPE_LIST.filter(
         (a) =>
-          a.name.toLowerCase().includes(q) ||
-          a.role.toLowerCase().includes(q) ||
-          a.title.toLowerCase().includes(q)
+          !a.isMonster &&
+          !a.isNightmare &&
+          !a.isNewBlood &&
+          !a.isEldritch &&
+          !a.isAnimeInspired &&
+          a.category === rosterFilter
       );
+    }
+    const q = searchQuery.trim();
+    if (q) {
+      base = base.filter((a) => matchesFighterSearch(a, q));
     }
     return [...base].sort((a, b) => getArchetypeCost(a.id) - getArchetypeCost(b.id));
   }, [rosterFilter, searchQuery]);
@@ -554,8 +569,8 @@ export const MissionsModal: React.FC<Props> = ({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search fighter..."
-                  className="pl-7 pr-2.5 py-1 bg-[#141822] border border-white/15 rounded text-xs text-stone-100 placeholder:text-stone-500 focus:outline-none focus:border-amber-400/60 w-full sm:w-44"
+                  placeholder="Search fighter or reference..."
+                  className="pl-7 pr-2.5 py-1 bg-[#141822] border border-white/15 rounded text-xs text-stone-100 placeholder:text-stone-500 focus:outline-none focus:border-amber-400/60 w-full sm:w-48"
                 />
               </div>
             </div>
@@ -602,6 +617,13 @@ export const MissionsModal: React.FC<Props> = ({
                         </div>
                         <div className="text-[10px] font-mono-num text-stone-300 mt-0.5">
                           {def.maxHp} HP · {def.basicCombo.length} Hit · {def.specials.length} Arts
+                        </div>
+                        <div
+                          className={`text-[9px] truncate ${
+                            def.inspiredBy ? 'text-amber-300/90' : 'text-stone-500'
+                          }`}
+                        >
+                          {getFighterReferenceLabel(def)}
                         </div>
                       </div>
                     </div>

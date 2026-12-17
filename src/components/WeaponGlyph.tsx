@@ -394,6 +394,53 @@ export const WeaponGlyph: React.FC<Props> = ({ archetypeId, color, size = 20 }) 
           <circle cx="10" cy="12" r="1.3" fill="#22d3ee" /><circle cx="14" cy="15" r="1.3" fill="#22d3ee" /><circle cx="16" cy="19" r="1.2" fill="#22d3ee" />
         </>
       )}
+      {weaponType === 'sky_quarterstaff' && (
+        <>
+          <path d="M4 20L20 4" stroke="#dc2626" strokeWidth="3" strokeLinecap="round" />
+          <circle cx="6" cy="18" r="1.8" fill="#facc15" /><circle cx="18" cy="6" r="1.8" fill="#facc15" />
+        </>
+      )}
+      {(weaponType === 'pulse_gauntlets' || weaponType === 'seismic_cestus') && (
+        <>
+          <rect x="6" y="7" width="11" height="10" rx="2.5" fill={color} stroke="#090b10" strokeWidth="1.5" />
+          <path d="M10 7V17" stroke="#fef08a" strokeWidth="1.8" />
+        </>
+      )}
+      {(weaponType === 'chrono_sabre' || weaponType === 'rift_claymore') && (
+        <>
+          <path d="M5 19L19 5" stroke={color} strokeWidth="2.6" strokeLinecap="round" />
+          <path d="M7 14L10 17" stroke="#f8fafc" strokeWidth="2" strokeLinecap="round" />
+        </>
+      )}
+      {weaponType === 'harmonic_bracers' && (
+        <>
+          <rect x="6" y="6" width="5" height="12" rx="1.5" fill={color} stroke="#090b10" strokeWidth="1.3" />
+          <rect x="13" y="6" width="5" height="12" rx="1.5" fill={color} stroke="#090b10" strokeWidth="1.3" />
+        </>
+      )}
+      {(weaponType === 'halo_discs' || weaponType === 'photon_rings' || weaponType === 'phantom_chakram') && (
+        <>
+          <circle cx="12" cy="12" r="6.5" stroke={color} strokeWidth="2.2" />
+          <circle cx="12" cy="12" r="2.2" fill={color} />
+        </>
+      )}
+      {weaponType === 'lattice_blades' && (
+        <>
+          <path d="M4 17L19 5L14 14L20 18L4 17Z" fill={color} stroke="#090b10" strokeWidth="1.4" strokeLinejoin="round" />
+        </>
+      )}
+      {weaponType === 'elastic_mallets' && (
+        <>
+          <path d="M5 19L14 10" stroke="#facc15" strokeWidth="2.4" strokeLinecap="round" />
+          <rect x="12" y="4" width="8" height="8" rx="2" transform="rotate(45 16 8)" fill={color} stroke="#090b10" strokeWidth="1.4" />
+        </>
+      )}
+      {weaponType === 'null_spheres' && (
+        <>
+          <circle cx="12" cy="12" r="6.5" fill={color} stroke="#f5d0fe" strokeWidth="1.5" />
+          <circle cx="12" cy="12" r="2.5" fill="#ffffff" />
+        </>
+      )}
     </svg>
   );
 };

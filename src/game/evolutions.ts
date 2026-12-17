@@ -261,6 +261,67 @@ const SEEDS: Record<ArchetypeId, [StageSeed, StageSeed, StageSeed]> = {
     S('Assimilant, Mimic', 'Wearing Your Shape', 'Cellular Haste: haste', '#67e8f9', 'Mimicry: Perfect Copy', { passive: 'haste' }),
     S('Assimilant, Hive', 'All Become One', 'Absorption: lifesteal + regen', '#a5f3fc', 'Split: Brood', { lifesteal: 0.18, passive: 'regen' }),
   ],
+  // ==================== ANIME-INSPIRED ORIGINALS ====================
+  aurel_vane: [
+    S('Aurel Vane, Dawn-Sworn', 'Amber Kineticist', 'Sun-Iron Momentum: haste aura', '#fbbf24', 'Vaulting Pole Lash: Sky Spire', { passive: 'haste' }),
+    S('Aurel Vane, Star-Crowned', 'Radiant Gale', 'Solar Knuckles: hits burn', '#facc15', 'Dawn-Palm Volley: Five Suns', { onHit: 'burn' }),
+    S('Aurel Vane, Zenith Ascendant', 'Unbound Horizon', 'Pure Instinct: haste + lifesteal', '#fef08a', 'Sunchord Resonance: Apex Lance', { passive: 'haste', lifesteal: 0.12, onHit: 'stun' }),
+  ],
+  veyran_korr: [
+    S('Veyran Korr, Iron Prince', 'Rival-Breaker', 'Royal Fury: battle rage', '#818cf8', 'Sovereign Gauntlet: Crown Crusher', { passive: 'rage' }),
+    S('Veyran Korr, Cobalt Regent', 'Storm of Pride', 'Shattering Blows: armour break on hit', '#6366f1', 'Starfall Salvo: Indigo Meteor', { onHit: 'armor_break' }),
+    S('Veyran Korr, Astral Sovereign', 'No Equal Alive', 'Pride Unbroken: unstoppable + shock', '#c7d2fe', 'Royal Gravity Crush: Throne Fall', { passive: 'unstoppable', onHit: 'shock' }),
+  ],
+  calen_vey: [
+    S('Calen Vey, Vow-Keeper', 'Focused Sabre', 'Awakening Pulse: hits shear wind', '#34d399', "Scholar's Flash-Step: Quiet Edge", { onHit: 'wind_shear' }),
+    S('Calen Vey, Hidden Tempest', 'Dormant Storm', 'Second Wind: regenerates aura', '#10b981', 'Latent Surge Wave: Twin Tide', { passive: 'regen' }),
+    S('Calen Vey, Awakened Sage', 'True Potential', 'White-Gold Resonance: haste + lifesteal', '#a7f3d0', 'Emergent Gale: Zenith Gale', { passive: 'haste', lifesteal: 0.1, onHit: 'armor_break' }),
+  ],
+  zuri_en: [
+    S('Zuri En, Mantle-Shed', 'Unweighted Ascetic', 'Sonic Guard: hits silence', '#4ade80', 'Coiled Arm Lash: Serpent Whip', { onHit: 'silence' }),
+    S('Zuri En, Twin-Chime', 'Monastic Tactician', 'Meditative Flesh: regenerates', '#22c55e', 'Spiral Drill Lance: Twin Bore', { passive: 'regen' }),
+    S('Zuri En, World Resonator', 'Heart of Jade', 'Ancient Harmony: unstoppable + lifesteal', '#bbf7d0', 'Tri-Echo Split: Five Shadows', { passive: 'unstoppable', lifesteal: 0.1, onHit: 'armor_break' }),
+  ],
+  serakai: [
+    S('Serakai, Second Form', 'Amethyst Regalia', 'Cruel Precision: hits bleed', '#e879f9', 'Pinpoint Star-Ray: Crimson Barrage', { onHit: 'bleed' }),
+    S('Serakai, Polished Tyrant', 'True Pale Form', 'Imperial Poise: haste aura', '#d946ef', 'Orbiting Razor Halo: Quad Disc', { passive: 'haste' }),
+    S('Serakai, Gilded Emperor', 'Golden Star', 'Cold Perfection: curse + lifesteal', '#fae8ff', 'Imperial Tele-Grip: Star Crush', { onHit: 'curse', lifesteal: 0.12 }),
+  ],
+  myx_4: [
+    S('MYX-4, Second Stage', 'Chitin Evolved', 'Bio-Siphon: lifesteal', '#a3e635', 'Bio-Stinger Drain: Deep Siphon', { lifesteal: 0.12 }),
+    S('MYX-4, Winged Frame', 'Apex Prototype', 'Neural Overclock: haste', '#84cc16', 'Chimera Replicate: Hive Matrix', { passive: 'haste' }),
+    S('MYX-4, Perfected Omega', 'Flawless Specimen', 'Bio-Static: regenerates + acid', '#ecfccb', 'Lattice Cyclone: Plasma Tempest', { passive: 'regen', onHit: 'acid', lifesteal: 0.14 }),
+  ],
+  gumori: [
+    S('Gumori, Balloon-Born', 'Hyper-Elastic', 'Gummy Rebound: hits daze', '#f472b6', 'Rubber Meteor Bounce: Pinball Chaos', { onHit: 'daze' }),
+    S('Gumori, Condensed', 'Sharp-Witted Phantom', 'Pink Vapor: rapid regeneration', '#ec4899', 'Sweet-Hex Volley: Sugar Storm', { passive: 'regen' }),
+    S('Gumori, Unfettered', 'Pure Mischief', 'Boundless Sponge: unstoppable + lifesteal', '#fbcfe8', 'Pink Vapor Reform: Double Mirage', { passive: 'unstoppable', lifesteal: 0.14 }),
+  ],
+  tala_voss: [
+    S('Tala Voss, Edge-Tempered', 'Storm Courier', 'Clean Cut: hits bleed', '#38bdf8', 'Rift Flash-Draw: Twin Sever', { onHit: 'bleed' }),
+    S('Tala Voss, Rift-Walker', 'Second Timeline', 'Slipstream Step: haste', '#0ea5e9', 'Chrono Stasis Seal: Frozen Second', { passive: 'haste' }),
+    S('Tala Voss, Sovereign Blade', 'Hope of Broken Worlds', 'Hope-Forged Edge: armour break + burn', '#bae6fd', 'Silver-Edge Rain: Skyfall Choir', { onHit: 'armor_break', passive: 'unstoppable' }),
+  ],
+  axi_9: [
+    S('Axi-9, Overclocked', 'Zero-Decay Core', 'Voltage Kick: hits shock', '#22d3ee', 'Zero-Decay Impulse: Triple Heel', { onHit: 'shock' }),
+    S('Axi-9, Perpetual Matrix', 'No Fatigue', 'Infinite Capacitor: haste', '#06b6d4', 'Photon Barrier Counter: Prism Shell', { passive: 'haste' }),
+    S('Axi-9, Singularity Frame', 'Absolute Efficiency', 'Precision Reactor: regen + armour break', '#cffafe', 'Arcing Photon Fan: Nine-Ring Halo', { passive: 'regen', onHit: 'armor_break' }),
+  ],
+  brakka_orr: [
+    S('Brakka Orr, Unshackled', 'Snapped Chains', 'Boiling Rage: passive rage', '#22c55e', 'Shackle-Breaker Stampede: Colosseum Wreck', { passive: 'rage' }),
+    S('Brakka Orr, Savage Hulk', 'Emerald Storm', 'Seismic Muscle: unstoppable', '#16a34a', 'Crater Wall-Slam: Bedrock Splitter', { passive: 'unstoppable' }),
+    S('Brakka Orr, Cataclysm Born', 'Unbounded Titan', 'World-Cracker: knockdown + lifesteal', '#bbf7d0', 'Overload Roar: Sky-Shattering Howl', { onHit: 'knockdown', lifesteal: 0.12, passive: 'unstoppable' }),
+  ],
+  rillo_venn: [
+    S('Rillo Venn, Stage-Stealer', 'High-Wire Rogue', 'Flashy Footwork: haste', '#f0abfc', 'Phantom Sprite Tag: Sextet Party', { passive: 'haste' }),
+    S('Rillo Venn, Turbo Acrobat', 'Encore Ready', 'Dizzying Tricks: hits daze', '#e879f9', 'Spinning Kite-Ring: Ring Prison', { onHit: 'daze' }),
+    S('Rillo Venn, Starlight Showman', 'Grand Finale', 'Hyper-Stage: regen + burn', '#fae8ff', 'Showoff Meteor Drop: Comet Encore', { passive: 'regen', onHit: 'burn' }),
+  ],
+  oryx_ten: [
+    S('Oryx Ten, Stirring', 'Half-Awake Arbiter', 'Withering Scorn: hits curse', '#a855f7', 'Flick of Dismissal: World Flick', { onHit: 'curse' }),
+    S('Oryx Ten, Keen-Eyed', 'Focus Engaged', 'Astral Poise: haste', '#9333ea', 'Sphere of Ruin: Gravity Collapse', { passive: 'haste' }),
+    S('Oryx Ten, Fully Awakened', 'Balance Unmade', 'Annihilating Touch: armour break + regen', '#e9d5ff', 'Drowsy Sidestep: Instant Void', { onHit: 'armor_break', passive: 'regen' }),
+  ],
 };
 
 function upgradeSpecial(base: SpecialAttackDef, stageIdx: number, seed: StageSeed): SpecialAttackDef {

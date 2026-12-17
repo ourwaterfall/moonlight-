@@ -4,6 +4,7 @@ import { CharacterInfoModal } from './components/CharacterInfoModal';
 import { PauseModal, VictoryModal } from './components/GameModals';
 import { BottomSpawnerDock, HudOverlay, PresetId } from './components/HudOverlay';
 import { MissionsModal } from './components/MissionsModal';
+import { TeamDeathmatchModal } from './components/TeamDeathmatchModal';
 import { TitleScreen } from './components/TitleScreen';
 import { ARCHETYPE_LIST } from './game/archetypes';
 import { SandboxEngine } from './game/engine';
@@ -92,6 +93,7 @@ const INITIAL_HUD: HudSnapshot = {
   bossTotalHp: 0,
   bossTotalMaxHp: 0,
   bossVictory: null,
+  teamDeathmatch: null,
 };
 
 export default function App() {
@@ -106,14 +108,16 @@ export default function App() {
   const [toolMode, setToolMode] = useState<ToolMode>('spawn');
   const [muted, setMuted] = useState(false);
   const [codexArchetype, setCodexArchetype] = useState<ArchetypeId | null>(null);
+  const lastTdmRostersRef = useRef<{ player: ArchetypeId[]; enemy: ArchetypeId[] } | null>(null);
   const [missionsOpen, setMissionsOpen] = useState(false);
   const [bossesOpen, setBossesOpen] = useState(false);
+  const [tdmOpen, setTdmOpen] = useState(false);
   const [rosterOpen, setRosterOpen] = useState(false);
   const [dockCollapsed, setDockCollapsed] = useState(false);
 
   useEffect(() => {
-    engineRef.current?.setModalSuspended(missionsOpen || bossesOpen || codexArchetype !== null);
-  }, [missionsOpen, bossesOpen, codexArchetype]);
+    engineRef.current?.setModalSuspended(missionsOpen || bossesOpen || tdmOpen || codexArchetype !== null);
+  }, [missionsOpen, bossesOpen, tdmOpen, codexArchetype]);
 
   // Mount Canvas2D Engine once
   useEffect(() => {
@@ -184,10 +188,28 @@ export default function App() {
     engineRef.current?.startBossBattle(bossBattleId, true);
   }, []);
 
+  const handleStartTeamDeathmatch = useCallback(
+    (playerTeam: ArchetypeId[], enemyTeam: ArchetypeId[]) => {
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+      lastTdmRostersRef.current = { player: [...playerTeam], enemy: [...enemyTeam] };
+      setTdmOpen(false);
+      setMissionsOpen(false);
+      setBossesOpen(false);
+      setCodexArchetype(null);
+      setSelectedTeam('crimson');
+      setToolMode('spawn');
+      engineRef.current?.startTeamDeathmatch(playerTeam, enemyTeam, true);
+    },
+    []
+  );
+
   const handleGoHome = useCallback(() => {
     const eng = engineRef.current;
     setMissionsOpen(false);
     setBossesOpen(false);
+    setTdmOpen(false);
     setCodexArchetype(null);
     if (!eng) return;
     eng.clearMissionState();
@@ -215,6 +237,17 @@ export default function App() {
     eng.winnerTeam = null;
     eng.winnerName = null;
     setBossesOpen(true);
+  }, []);
+
+  const handleAbandonTeamDeathmatch = useCallback(() => {
+    const eng = engineRef.current;
+    if (!eng) return;
+    eng.clearMissionState();
+    eng.matchMode = false;
+    eng.ffaMode = false;
+    eng.winnerTeam = null;
+    eng.winnerName = null;
+    setTdmOpen(true);
   }, []);
 
   const handleBeginBossFight = useCallback(() => {
@@ -372,13 +405,17 @@ export default function App() {
           setBossesOpen(false);
           return;
         }
+        if (tdmOpen) {
+          setTdmOpen(false);
+          return;
+        }
         if (codexArchetype !== null) {
           setCodexArchetype(null);
           return;
         }
       }
 
-      if (rosterOpen || missionsOpen || bossesOpen || codexArchetype !== null) return;
+      if (rosterOpen || missionsOpen || bossesOpen || tdmOpen || codexArchetype !== null) return;
 
       if (eng.phase === 'title') {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -405,7 +442,9 @@ export default function App() {
       } else if (e.key.toLowerCase() === 'm') {
         handleToggleMute();
       } else if (e.key.toLowerCase() === 'r') {
-        if (eng.activeBossBattleId) {
+        if (eng.isTeamDeathmatchActive) {
+          eng.restartTeamDeathmatch();
+        } else if (eng.activeBossBattleId) {
           eng.startBossBattle(eng.activeBossBattleId, false);
         } else if (eng.activeMissionId) {
           eng.startMission(eng.activeMissionId, false);
@@ -433,6 +472,7 @@ export default function App() {
     codexArchetype,
     missionsOpen,
     bossesOpen,
+    tdmOpen,
     rosterOpen,
   ]);
 
@@ -457,6 +497,7 @@ export default function App() {
               onStart={handleStart}
               onOpenMissions={() => setMissionsOpen(true)}
               onOpenBossBattles={() => setBossesOpen(true)}
+              onOpenTeamDeathmatch={() => setTdmOpen(true)}
               onOpenCodex={(id) => setCodexArchetype(id ?? 'umbra')}
             />
           )}
@@ -487,6 +528,8 @@ export default function App() {
               onAbandonMission={handleAbandonMission}
               onOpenBossBattles={() => setBossesOpen(true)}
               onAbandonBossBattle={handleAbandonBossBattle}
+              onOpenTeamDeathmatch={() => setTdmOpen(true)}
+              onAbandonTeamDeathmatch={handleAbandonTeamDeathmatch}
               onBeginBossFight={handleBeginBossFight}
               onRefundBossUnit={handleRefundBossUnit}
               onClearBossTeam={handleClearBossTeam}
@@ -538,6 +581,16 @@ export default function App() {
         />
       )}
 
+      {tdmOpen && (
+        <TeamDeathmatchModal
+          initialPlayerRoster={lastTdmRostersRef.current?.player}
+          initialEnemyRoster={lastTdmRostersRef.current?.enemy}
+          onClose={() => setTdmOpen(false)}
+          onGoHome={handleGoHome}
+          onStartTeamDeathmatch={handleStartTeamDeathmatch}
+        />
+      )}
+
       {codexArchetype !== null && (
         <CharacterInfoModal
           initialArchetypeId={codexArchetype}
@@ -561,7 +614,9 @@ export default function App() {
           onRestart={() => {
             const eng = engineRef.current;
             if (!eng) return;
-            if (eng.activeBossBattleId) {
+            if (eng.isTeamDeathmatchActive) {
+              eng.restartTeamDeathmatch();
+            } else if (eng.activeBossBattleId) {
               eng.startBossBattle(eng.activeBossBattleId);
             } else if (eng.activeMissionId) {
               eng.startMission(eng.activeMissionId);
@@ -578,6 +633,10 @@ export default function App() {
             engineRef.current?.setPhase('playing');
             setBossesOpen(true);
           }}
+          onOpenTeamDeathmatch={() => {
+            engineRef.current?.setPhase('playing');
+            setTdmOpen(true);
+          }}
           onResetEmpty={() => {
             engineRef.current?.clearArena();
             engineRef.current?.setPhase('playing');
@@ -592,7 +651,9 @@ export default function App() {
           onRematch={() => {
             const eng = engineRef.current;
             if (!eng) return;
-            if (eng.activeBossBattleId) {
+            if (eng.isTeamDeathmatchActive) {
+              eng.restartTeamDeathmatch();
+            } else if (eng.activeBossBattleId) {
               eng.startBossBattle(eng.activeBossBattleId);
             } else if (eng.activeMissionId) {
               eng.startMission(eng.activeMissionId);
@@ -612,6 +673,7 @@ export default function App() {
           }}
           onOpenMissions={() => setMissionsOpen(true)}
           onOpenBossBattles={() => setBossesOpen(true)}
+          onOpenTeamDeathmatch={() => setTdmOpen(true)}
           onNextMission={handleStartMission}
           onNextBossBattle={handleStartBossBattle}
           onTitle={handleGoHome}

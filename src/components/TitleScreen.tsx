@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { BookOpen, Flame, Play, Skull, Swords, Trophy } from 'lucide-react';
-import { ARCHETYPE_LIST, ELDRITCH_LIST, NEW_BLOOD_LIST } from '../game/archetypes';
+import { ANIME_INSPIRED_LIST, ARCHETYPE_LIST, ELDRITCH_LIST, NEW_BLOOD_LIST } from '../game/archetypes';
 import { BOSS_BATTLES, loadBossProgress } from '../game/bossBattles';
 import { loadMissionProgress, MISSIONS } from '../game/missions';
 import { ArchetypeId, STATUS_EFFECT_LIST } from '../game/types';
@@ -10,6 +10,7 @@ interface Props {
   onStart: (preset: 'skirmish' | 'duel' | 'empty' | 'legends_5v5') => void;
   onOpenMissions: () => void;
   onOpenBossBattles: () => void;
+  onOpenTeamDeathmatch: () => void;
   onOpenCodex: (archetypeId?: ArchetypeId) => void;
 }
 
@@ -17,6 +18,7 @@ export const TitleScreen: React.FC<Props> = ({
   onStart,
   onOpenMissions,
   onOpenBossBattles,
+  onOpenTeamDeathmatch,
   onOpenCodex,
 }) => {
   const progress = useMemo(() => loadMissionProgress(), []);
@@ -53,6 +55,8 @@ export const TitleScreen: React.FC<Props> = ({
         </div>
         <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 text-stone-300">
           <span>{ARCHETYPE_LIST.length} Fighters &amp; Beasts</span>
+          <span className="text-stone-600">·</span>
+          <span className="text-cyan-300 font-bold">{ANIME_INSPIRED_LIST.length} Anime-Inspired Originals</span>
           <span className="text-stone-600">·</span>
           <span className="text-amber-300 font-bold">{NEW_BLOOD_LIST.length} New Blood</span>
           <span className="text-stone-600">·</span>
@@ -122,6 +126,19 @@ export const TitleScreen: React.FC<Props> = ({
           >
             <Play size={16} className="fill-stone-950" />
             <span>Enter Sandbox</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="title-tdm-btn"
+            onClick={onOpenTeamDeathmatch}
+            className="flex items-center gap-2 px-4 sm:px-5 py-2 sm:py-2.5 bg-[#111d29] hover:bg-[#192b3d] text-cyan-100 border border-cyan-400/55 font-display text-base sm:text-lg font-bold tracking-wide rounded shadow-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <Swords size={15} className="text-cyan-300" />
+            <span>Team Deathmatch</span>
+            <span className="font-mono-num text-xs text-cyan-300 font-bold ml-0.5">
+              3v3
+            </span>
           </button>
 
           <button

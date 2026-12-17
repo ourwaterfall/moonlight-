@@ -373,7 +373,7 @@ export function renderFullCharacter(
   ctx.save();
   ctx.globalAlpha = baseAlpha;
 
-  // 0. Weapon / limb motion trail: tapered filled ribbon (soft glow pass + coloured body + hot white core)
+  // 0. Weapon / limb motion trail: high-impact tapered filled ribbon + core streak
   if (!isDead && f.weaponTrail && f.weaponTrail.length >= 3) {
     const tr = f.weaponTrail;
     const n2 = tr.length;
@@ -387,7 +387,7 @@ export function renderFullCharacter(
         const p0 = tr[Math.max(0, i - 1)];
         const p1 = tr[Math.min(n2 - 1, i + 1)];
         const ang = Math.atan2(p1.y - p0.y, p1.x - p0.x) + Math.PI / 2;
-        const w = (i / (n2 - 1)) ** 1.4 * widthMul * s;
+        const w = (i / (n2 - 1)) ** 1.28 * widthMul * s;
         left.push({ x: tr[i].x + Math.cos(ang) * w, y: tr[i].y + Math.sin(ang) * w });
         right.push({ x: tr[i].x - Math.cos(ang) * w, y: tr[i].y - Math.sin(ang) * w });
       }
@@ -405,9 +405,35 @@ export function renderFullCharacter(
       ctx.fillStyle = g;
       ctx.fill();
     };
-    pass(12, 0.22, null);
-    pass(6.5, 0.6, null);
-    pass(2.2, 0.85, '#ffffff');
+    pass(16, 0.28, null);
+    pass(8.5, 0.72, null);
+    pass(3.0, 0.95, '#ffffff');
+    ctx.restore();
+  }
+
+  // 0b. High-velocity kinetic wind streaks behind dashing/air-launched combatants
+  const velMag = Math.hypot(f.vx, f.vy);
+  if (!isDead && velMag > 360) {
+    const streakAlpha = Math.min(0.65, (velMag - 360) / 700) * baseAlpha;
+    const vxN = f.vx / velMag;
+    const vyN = f.vy / velMag;
+    const perpX = -vyN;
+    const perpY = vxN;
+    const streakLen = Math.min(48, 16 + velMag * 0.036) * s;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = evo?.auraColor ?? def.glowColor;
+    ctx.lineCap = 'round';
+    for (let k = -1; k <= 1; k++) {
+      const ox = f.x + perpX * (k * 12 * s) - vxN * 10 * s;
+      const oy = f.y - 18 * s + perpY * (k * 12 * s) - vyN * 10 * s;
+      ctx.globalAlpha = streakAlpha * (k === 0 ? 0.9 : 0.65);
+      ctx.lineWidth = (k === 0 ? 2.4 : 1.5) * s;
+      ctx.beginPath();
+      ctx.moveTo(ox, oy);
+      ctx.lineTo(ox - vxN * streakLen, oy - vyN * streakLen);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -540,80 +566,8 @@ export function renderFullCharacter(
     // Back accessories: wings, packs, rear halves of orbiting objects, extra capes
     renderAccessoriesBack(ctx, f, s, isFlash, primary, secondary);
 
-    // Evolution aura behind torso (ascended forms flare with flame tongues, arcs and a hover ring)
     const neck = n[NODE_NECK];
     const pelvis = n[NODE_PELVIS];
-    const isActivelyCharging = false;
-    const hasEvoAura = f.evolutionStage > 0;
-    if (!isFlash && !isDead && hasEvoAura) {
-      const auraNow = performance.now() * 0.014 + f.id * 1.7;
-      const isPowering = f.action === 'special_windup' || f.action === 'special_active' || f.superMeter >= 100;
-      const chargeBoost = 0;
-      const auraScale = (isPowering ? 1.28 : 1.0) + chargeBoost + f.evolutionStage * 0.08;
-      const auraColor = evo?.auraColor ?? def.auraColor ?? glow;
-      const centerX = (neck.x + pelvis.x) * 0.5;
-      const centerY = (neck.y + pelvis.y) * 0.5 - 4 * s;
-      const auraOuterR = Math.max(8, 42 * s * auraScale);
-
-      ctx.save();
-      ctx.globalAlpha = isPowering ? 0.3 : 0.14;
-      const auraGrad = ctx.createRadialGradient(centerX, centerY, Math.max(2, 4 * s), centerX, centerY, auraOuterR);
-      auraGrad.addColorStop(0, '#ffffff');
-      auraGrad.addColorStop(0.42, auraColor);
-      auraGrad.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = auraGrad;
-      ctx.beginPath();
-      ctx.ellipse(centerX, centerY, Math.max(4, 27 * s * auraScale), Math.max(6, 40 * s * auraScale), 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Flickering flame tongues rising upward on ascended forms
-      if (f.evolutionStage >= 1) {
-        ctx.globalAlpha = isPowering ? 0.45 : 0.18;
-        ctx.fillStyle = auraColor;
-        ctx.beginPath();
-        ctx.moveTo(pelvis.x - 16 * s * auraScale, pelvis.y + 12 * s);
-        for (let flame = -3; flame <= 3; flame++) {
-          const flick = Math.sin(auraNow * 2.2 + flame * 1.9) * 5.5 * s;
-          const tipH = (26 + (3 - Math.abs(flame)) * 6) * s * auraScale + flick;
-          ctx.lineTo(centerX + flame * 7 * s * auraScale, neck.y - tipH * 0.65);
-          ctx.lineTo(centerX + (flame + 0.5) * 6 * s * auraScale, neck.y - tipH * 0.28);
-        }
-        ctx.lineTo(pelvis.x + 16 * s * auraScale, pelvis.y + 12 * s);
-        ctx.closePath();
-        ctx.fill();
-      }
-
-      // Flight hover cushion ring underneath feet when airborne
-      if (f.isFlying && !f.grounded) {
-        ctx.globalAlpha = 0.48;
-        ctx.strokeStyle = auraColor;
-        ctx.lineWidth = 2.2 * s;
-        ctx.beginPath();
-        ctx.ellipse(f.x, f.y + 30 * s, Math.max(4, 18 * s + Math.sin(auraNow * 2) * 3 * s), 5 * s, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-
-      // Crackling bio-electric / ascended evolution aura arcs
-      if (
-        f.evolutionStage >= 1 ||
-        isPowering
-      ) {
-        ctx.globalAlpha = isPowering ? 0.85 : 0.55;
-        ctx.strokeStyle = evo?.glowColor ?? '#7dd3fc';
-        ctx.lineWidth = 1.5 * s;
-        for (let z = 0; z < 3; z++) {
-          const zAng = auraNow * 1.5 + z * 2.1;
-          const zx = centerX + Math.cos(zAng) * 18 * s;
-          const zy = centerY + Math.sin(zAng * 1.3) * 22 * s;
-          ctx.beginPath();
-          ctx.moveTo(zx, zy);
-          ctx.lineTo(zx + Math.cos(zAng + 1) * 7 * s, zy - 7 * s);
-          ctx.lineTo(zx - Math.sin(zAng) * 5 * s, zy - 13 * s);
-          ctx.stroke();
-        }
-      }
-      ctx.restore();
-    }
 
     if (!isFlash && f.archetypeId === 'engineer') {
       ctx.save();
@@ -1601,15 +1555,15 @@ function renderAllStatusOverlays(
 
   if (f.shieldBuffTimer > 0) {
     ctx.save();
-    const safeShieldR = Math.max(10, 38 * s);
-    const g = ctx.createRadialGradient(f.x, f.y - 16 * s, Math.max(2, 8 * s), f.x, f.y - 16 * s, safeShieldR);
-    g.addColorStop(0, 'rgba(253, 224, 71, 0)');
-    g.addColorStop(0.75, 'rgba(253, 224, 71, 0.14)');
-    g.addColorStop(1, 'rgba(253, 224, 71, 0.48)');
-    ctx.fillStyle = g;
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.72)';
+    ctx.lineWidth = 2 * s;
+    const shieldR = Math.max(10, 28 * s);
     ctx.beginPath();
-    ctx.arc(f.x, f.y - 16 * s, safeShieldR, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.arc(f.x, f.y - 16 * s, shieldR, -Math.PI * 0.3, Math.PI * 0.3);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(f.x, f.y - 16 * s, shieldR, Math.PI * 0.7, Math.PI * 1.3);
+    ctx.stroke();
     ctx.restore();
   }
 

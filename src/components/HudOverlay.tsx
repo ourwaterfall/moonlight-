@@ -30,12 +30,15 @@ import {
 } from 'lucide-react';
 import { getUnitCost } from '../game/bossBattles';
 import {
+  ANIME_INSPIRED_LIST,
   ARCHETYPES,
   ARCHETYPE_LIST,
   NEW_BLOOD_LIST,
   MONSTER_LIST,
   NIGHTMARE_LIST,
   ELDRITCH_LIST,
+  getFighterReferenceLabel,
+  matchesFighterSearch,
 } from '../game/archetypes';
 import {
   ArchetypeId,
@@ -87,6 +90,8 @@ interface Props {
   onAbandonMission: () => void;
   onOpenBossBattles: () => void;
   onAbandonBossBattle: () => void;
+  onOpenTeamDeathmatch: () => void;
+  onAbandonTeamDeathmatch: () => void;
   onBeginBossFight: () => void;
   onRefundBossUnit: () => void;
   onClearBossTeam: () => void;
@@ -101,10 +106,18 @@ interface Props {
 const TEAM_IDS: TeamId[] = ['crimson', 'azure', 'emerald', 'amber'];
 const SPEED_OPTIONS = [0.25, 0.5, 1, 2];
 
-type CategoryFilter = 'all' | 'new_blood' | 'eldritch' | 'nightmare' | 'monsters' | FighterCategory;
+type CategoryFilter =
+  | 'all'
+  | 'anime_inspired'
+  | 'new_blood'
+  | 'eldritch'
+  | 'nightmare'
+  | 'monsters'
+  | FighterCategory;
 
 const CATEGORY_TABS: { id: CategoryFilter; label: string; groupTitle: string }[] = [
   { id: 'all', label: 'All', groupTitle: 'All Entities' },
+  { id: 'anime_inspired', label: 'Anime-Inspired Originals', groupTitle: 'Anime-Inspired Originals' },
   { id: 'new_blood', label: 'New Blood', groupTitle: 'New Blood Legends' },
   { id: 'eldritch', label: 'Eldritch', groupTitle: 'Eldritch & Horror' },
   { id: 'nightmare', label: 'Nightmare', groupTitle: 'Nightmare Horror Entities' },
@@ -146,6 +159,14 @@ function formatActionLabel(action: FighterActionState): string {
     case 'special_windup':
     case 'special_active':
       return 'Special Art';
+    case 'grab_hold':
+      return 'Grappling';
+    case 'grab_throw':
+      return 'Throwing';
+    case 'air_slam':
+      return 'Air Slam';
+    case 'taunt':
+      return 'Taunting';
     case 'charge':
       return 'Charging Aura';
     case 'ragdoll':
@@ -160,6 +181,7 @@ function formatActionLabel(action: FighterActionState): string {
 function getCategoryCounts(): Record<CategoryFilter, number> {
   const counts: Record<CategoryFilter, number> = {
     all: ARCHETYPE_LIST.length,
+    anime_inspired: ANIME_INSPIRED_LIST.length,
     new_blood: NEW_BLOOD_LIST.length,
     eldritch: ELDRITCH_LIST.length,
     nightmare: NIGHTMARE_LIST.length,
@@ -171,30 +193,34 @@ function getCategoryCounts(): Record<CategoryFilter, number> {
     heavy: 0,
   };
   for (const a of ARCHETYPE_LIST) {
-    if (!a.isMonster && !a.isNightmare && !a.isNewBlood && !a.isEldritch) counts[a.category] += 1;
+    if (!a.isMonster && !a.isNightmare && !a.isNewBlood && !a.isEldritch && !a.isAnimeInspired) {
+      counts[a.category] += 1;
+    }
   }
   return counts;
 }
 
 function filterArchetypes(categoryFilter: CategoryFilter, queryText: string) {
   let base = ARCHETYPE_LIST;
-  if (categoryFilter === 'new_blood') base = NEW_BLOOD_LIST;
+  if (categoryFilter === 'anime_inspired') base = ANIME_INSPIRED_LIST;
+  else if (categoryFilter === 'new_blood') base = NEW_BLOOD_LIST;
   else if (categoryFilter === 'eldritch') base = ELDRITCH_LIST;
   else if (categoryFilter === 'nightmare') base = NIGHTMARE_LIST;
   else if (categoryFilter === 'monsters') base = MONSTER_LIST;
   else if (categoryFilter !== 'all') {
     base = ARCHETYPE_LIST.filter(
-      (a) => !a.isMonster && !a.isNightmare && !a.isNewBlood && !a.isEldritch && a.category === categoryFilter
+      (a) =>
+        !a.isMonster &&
+        !a.isNightmare &&
+        !a.isNewBlood &&
+        !a.isEldritch &&
+        !a.isAnimeInspired &&
+        a.category === categoryFilter
     );
   }
-  const q = queryText.trim().toLowerCase();
+  const q = queryText.trim();
   if (!q) return base;
-  return base.filter(
-    (a) =>
-      a.name.toLowerCase().includes(q) ||
-      a.role.toLowerCase().includes(q) ||
-      a.title.toLowerCase().includes(q)
-  );
+  return base.filter((a) => matchesFighterSearch(a, q));
 }
 
 export const HudOverlay: React.FC<Props> = ({
@@ -222,6 +248,8 @@ export const HudOverlay: React.FC<Props> = ({
   onAbandonMission,
   onOpenBossBattles,
   onAbandonBossBattle,
+  onOpenTeamDeathmatch,
+  onAbandonTeamDeathmatch,
   onBeginBossFight,
   onRefundBossUnit,
   onClearBossTeam,
@@ -521,6 +549,18 @@ export const HudOverlay: React.FC<Props> = ({
 
             <button
               type="button"
+              onClick={onOpenTeamDeathmatch}
+              aria-label="Open Team Deathmatch"
+              data-testid="hud-tdm-btn"
+              title="Team Deathmatch — Pick 3v3 1-at-a-Time Relay Elimination"
+              className="flex items-center gap-1 px-1.5 py-1 bg-cyan-500/18 hover:bg-cyan-500/32 text-cyan-200 border border-cyan-500/45 rounded text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Swords size={12} />
+              <span>TDM</span>
+            </button>
+
+            <button
+              type="button"
               onClick={onOpenBossBattles}
               aria-label="Open Boss Battles"
               data-testid="hud-bosses-btn"
@@ -777,6 +817,129 @@ export const HudOverlay: React.FC<Props> = ({
             </div>
           </div>
         )}
+
+        {/* Active Team Deathmatch 1-at-a-Time Relay Banner */}
+        {hud.teamDeathmatch?.active && (
+          <div
+            data-testid="active-tdm-banner"
+            className="pointer-events-auto self-center w-full max-w-4xl flex flex-col gap-1 px-2.5 sm:px-3 py-1.5 bg-[#0e141f]/95 border border-cyan-500/40 rounded-md shadow-xl text-[11px] sm:text-xs"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Swords size={13} className="text-cyan-300 shrink-0" />
+                <span className="font-display text-xs sm:text-sm font-bold tracking-wide uppercase text-cyan-200">
+                  Team Deathmatch · Round {hud.teamDeathmatch.roundNumber}
+                </span>
+                <span className="text-[10px] text-stone-400 hidden sm:inline">
+                  1v1 Relay Elimination
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="font-mono-num text-stone-300 font-semibold">
+                  {hud.teamDeathmatch.elapsed.toFixed(1)}s
+                </span>
+                <button
+                  type="button"
+                  onClick={onOpenTeamDeathmatch}
+                  className="px-2 py-0.5 bg-white/8 hover:bg-cyan-500/25 text-cyan-200 rounded text-[11px] font-semibold cursor-pointer"
+                >
+                  Edit Teams
+                </button>
+                <button
+                  type="button"
+                  onClick={onAbandonTeamDeathmatch}
+                  className="px-2 py-0.5 bg-white/8 hover:bg-red-500/25 text-stone-300 hover:text-red-200 rounded text-[11px] font-semibold cursor-pointer"
+                >
+                  Exit TDM
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              {/* Crimson Player Relay Slots */}
+              <div className="flex items-center gap-1 bg-black/35 border border-red-500/25 rounded px-1.5 py-1 overflow-x-auto dock-scroll">
+                <span className="text-[10px] font-bold text-red-400 uppercase shrink-0 mr-0.5">
+                  You
+                </span>
+                {hud.teamDeathmatch.playerTeam.map((slot, idx) => {
+                  const def = ARCHETYPES[slot.archetypeId];
+                  const pct = slot.maxHp > 0 ? Math.max(0, Math.min(100, (slot.hp / slot.maxHp) * 100)) : 0;
+                  return (
+                    <div
+                      key={`${slot.archetypeId}-${idx}`}
+                      className={`flex-1 min-w-[92px] flex items-center gap-1 px-1.5 py-0.5 rounded border ${
+                        slot.status === 'active'
+                          ? 'bg-red-500/18 border-red-400/70'
+                          : slot.status === 'ko'
+                            ? 'bg-black/40 border-white/5 opacity-45'
+                            : 'bg-[#131824] border-white/10'
+                      }`}
+                    >
+                      <FighterPortrait archetypeId={slot.archetypeId} size={18} className="rounded-xs shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1 text-[10px] leading-tight">
+                          <span className={`truncate font-bold ${slot.status === 'ko' ? 'line-through text-stone-500' : 'text-stone-100'}`}>
+                            {def.name}
+                          </span>
+                          <span className="font-mono-num text-[9px] text-stone-400 shrink-0">
+                            {slot.status === 'ko' ? 'KO' : slot.status === 'active' ? `${Math.round(pct)}%` : `#${idx + 1}`}
+                          </span>
+                        </div>
+                        <div className="w-full h-1 bg-black/70 rounded-xs overflow-hidden mt-0.5">
+                          <div
+                            className={`h-full transition-all duration-100 ${slot.status === 'ko' ? 'bg-stone-600' : 'bg-red-500'}`}
+                            style={{ width: `${slot.status === 'ko' ? 0 : slot.status === 'queued' ? 100 : pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Azure Opponent Relay Slots */}
+              <div className="flex items-center gap-1 bg-black/35 border border-sky-500/25 rounded px-1.5 py-1 overflow-x-auto dock-scroll">
+                <span className="text-[10px] font-bold text-sky-400 uppercase shrink-0 mr-0.5">
+                  Foe
+                </span>
+                {hud.teamDeathmatch.enemyTeam.map((slot, idx) => {
+                  const def = ARCHETYPES[slot.archetypeId];
+                  const pct = slot.maxHp > 0 ? Math.max(0, Math.min(100, (slot.hp / slot.maxHp) * 100)) : 0;
+                  return (
+                    <div
+                      key={`${slot.archetypeId}-${idx}`}
+                      className={`flex-1 min-w-[92px] flex items-center gap-1 px-1.5 py-0.5 rounded border ${
+                        slot.status === 'active'
+                          ? 'bg-sky-500/18 border-sky-400/70'
+                          : slot.status === 'ko'
+                            ? 'bg-black/40 border-white/5 opacity-45'
+                            : 'bg-[#131824] border-white/10'
+                      }`}
+                    >
+                      <FighterPortrait archetypeId={slot.archetypeId} size={18} className="rounded-xs shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1 text-[10px] leading-tight">
+                          <span className={`truncate font-bold ${slot.status === 'ko' ? 'line-through text-stone-500' : 'text-stone-100'}`}>
+                            {def.name}
+                          </span>
+                          <span className="font-mono-num text-[9px] text-stone-400 shrink-0">
+                            {slot.status === 'ko' ? 'KO' : slot.status === 'active' ? `${Math.round(pct)}%` : `#${idx + 1}`}
+                          </span>
+                        </div>
+                        <div className="w-full h-1 bg-black/70 rounded-xs overflow-hidden mt-0.5">
+                          <div
+                            className={`h-full transition-all duration-100 ${slot.status === 'ko' ? 'bg-stone-600' : 'bg-sky-500'}`}
+                            style={{ width: `${slot.status === 'ko' ? 0 : slot.status === 'queued' ? 100 : pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* MIDDLE AREA: Clear Arena Center + Optional Right Inspector Drawer */}
@@ -800,6 +963,24 @@ export const HudOverlay: React.FC<Props> = ({
                   <p className="text-xs text-stone-400 truncate">
                     {TEAM_META[inspected.team].label} · {formatActionLabel(inspected.action)}
                     {injuryStatus ? ` · ${injuryStatus}` : ''}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-mono-num mt-0.5">
+                    <span className="text-cyan-300">
+                      IQ {Math.round(inspected.intelligence * 100)} · Reflex {Math.round(inspected.reactionTime * 1000)}ms
+                    </span>
+                    {inspected.injurySeverity > 0 && (
+                      <span className="text-rose-400 font-bold">
+                        -{Math.round((1 - inspected.injuryPowerMult) * 100)}% Power
+                      </span>
+                    )}
+                  </div>
+                  <p
+                    data-testid="inspector-reference-label"
+                    className={`text-[10px] truncate mt-0.5 ${
+                      inspectedDef.inspiredBy ? 'text-amber-300/95 font-medium' : 'text-stone-400'
+                    }`}
+                  >
+                    {getFighterReferenceLabel(inspectedDef)}
                   </p>
                 </div>
               </div>
@@ -1037,7 +1218,7 @@ export const HudOverlay: React.FC<Props> = ({
                   type="text"
                   value={rosterSearch}
                   onChange={(e) => setRosterSearch(e.target.value)}
-                  placeholder="Search fighters..."
+                  placeholder="Search fighters or references..."
                   className="w-full pl-7 pr-2 py-1 bg-[#090b10] border border-white/15 rounded text-xs text-stone-100 placeholder:text-stone-500 focus:outline-none focus:border-amber-400"
                 />
               </div>
@@ -1074,16 +1255,24 @@ export const HudOverlay: React.FC<Props> = ({
               (tab) => tab.id !== 'all' && (categoryFilter === 'all' || categoryFilter === tab.id)
             ).map((cat) => {
               const items =
-                cat.id === 'new_blood'
-                  ? filteredArchetypes.filter((a) => !!a.isNewBlood)
-                  : cat.id === 'eldritch'
-                    ? filteredArchetypes.filter((a) => !!a.isEldritch)
-                  : cat.id === 'nightmare'
-                    ? filteredArchetypes.filter((a) => !!a.isNightmare)
-                    : cat.id === 'monsters'
-                      ? filteredArchetypes.filter((a) => !!a.isMonster && !a.isNightmare && !a.isEldritch)
-                      : filteredArchetypes.filter(
-                              (a) => !a.isMonster && !a.isNightmare && !a.isNewBlood && !a.isEldritch && a.category === cat.id
+                cat.id === 'anime_inspired'
+                  ? filteredArchetypes.filter((a) => !!a.isAnimeInspired)
+                  : cat.id === 'new_blood'
+                    ? filteredArchetypes.filter((a) => !!a.isNewBlood)
+                    : cat.id === 'eldritch'
+                      ? filteredArchetypes.filter((a) => !!a.isEldritch)
+                      : cat.id === 'nightmare'
+                        ? filteredArchetypes.filter((a) => !!a.isNightmare)
+                        : cat.id === 'monsters'
+                          ? filteredArchetypes.filter((a) => !!a.isMonster && !a.isNightmare && !a.isEldritch)
+                          : filteredArchetypes.filter(
+                              (a) =>
+                                !a.isMonster &&
+                                !a.isNightmare &&
+                                !a.isNewBlood &&
+                                !a.isEldritch &&
+                                !a.isAnimeInspired &&
+                                a.category === cat.id
                             );
               if (items.length === 0) return null;
               return (
@@ -1091,7 +1280,13 @@ export const HudOverlay: React.FC<Props> = ({
                   <div className="flex items-center justify-between border-b border-white/8 pb-1">
                     <h3
                       className={`font-display text-xs font-bold tracking-wider uppercase ${
-                        cat.id === 'nightmare' ? 'text-rose-400' : cat.id === 'eldritch' ? 'text-fuchsia-400' : 'text-amber-400'
+                        cat.id === 'nightmare'
+                          ? 'text-rose-400'
+                          : cat.id === 'eldritch'
+                            ? 'text-fuchsia-400'
+                            : cat.id === 'anime_inspired'
+                              ? 'text-cyan-300'
+                              : 'text-amber-400'
                       }`}
                     >
                       {cat.groupTitle}
@@ -1103,6 +1298,7 @@ export const HudOverlay: React.FC<Props> = ({
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-1.5">
                     {items.map((arch) => {
                       const active = selectedArchetype === arch.id && toolMode === 'spawn';
+                      const refLabel = getFighterReferenceLabel(arch);
                       return (
                         <button
                           key={arch.id}
@@ -1123,10 +1319,17 @@ export const HudOverlay: React.FC<Props> = ({
                             size={32}
                             className="rounded-xs border border-white/15 shrink-0"
                           />
-                          <div className="min-w-0">
+                          <div className="min-w-0 flex-1">
                             <div className="text-xs font-bold truncate">{arch.name}</div>
                             <div className="text-[10px] text-stone-400 font-mono-num truncate">
                               {arch.maxHp}HP · {arch.specials.length}Sp
+                            </div>
+                            <div
+                              className={`text-[9px] truncate ${
+                                arch.inspiredBy ? 'text-amber-300/90' : 'text-stone-500'
+                              }`}
+                            >
+                              {refLabel}
                             </div>
                           </div>
                         </button>
@@ -1325,8 +1528,8 @@ export const BottomSpawnerDock: React.FC<BottomSpawnerDockProps> = React.memo(({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search..."
-              aria-label="Filter fighters by name"
+              placeholder="Search name / ref..."
+              aria-label="Filter fighters by name or reference"
               className="w-full pl-5 pr-1.5 py-0 bg-[#090b10] border border-white/15 rounded text-[10px] text-stone-100 placeholder:text-stone-500 focus:outline-none focus:border-amber-400 h-5"
             />
           </div>
@@ -1394,7 +1597,7 @@ export const BottomSpawnerDock: React.FC<BottomSpawnerDockProps> = React.memo(({
                   if (toolMode !== 'spawn') onSelectTool('spawn');
                 }}
                 aria-label={`Select ${arch.name} (${arch.role})`}
-                title={`${arch.name} — ${arch.role} · ${arch.maxHp} HP · ${arch.specials.length} Specials${
+                title={`${arch.name} — ${arch.role} · ${getFighterReferenceLabel(arch)} · ${arch.maxHp} HP · ${arch.specials.length} Specials${
                   inBossMode ? ` · ${cost}g` : ''
                 }`}
                 className={`flex items-center gap-1 px-1.5 py-0.5 rounded border text-left transition-colors cursor-pointer min-w-0 ${

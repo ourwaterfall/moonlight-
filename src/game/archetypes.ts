@@ -1,14 +1,12 @@
 import { ArchetypeDef, ArchetypeId } from './types';
 
-// Brawlforge roster: 45 original fighters (the Eldritch & Horror group lives in archetypesEldritch.ts). Every fighter has a unique 4-5 hit combo, 3-4 specials with
-// distinct styles, a super-meter ultimate and a signature finisher. Styles marked as choreographed are
-// executed by the beat system in specialChoreography.ts; the rest have bespoke handlers in the engine.
+// Brawlforge roster: 57 fighters across original warriors/beasts, Eldritch & Horror, and Anime-Inspired Originals.
+// Every fighter has a unique 4-5 hit combo, 3-4 specials with distinct styles, a super-meter ultimate and a signature finisher.
+// Styles marked as choreographed are executed by the beat system in specialChoreography.ts; the rest have bespoke handlers in the engine.
 
 import { cb, sp, ult } from './archetypeHelpers';
 import { ELDRITCH_ARCHETYPES } from './archetypesEldritch';
-import { COMBO_KITS } from './comboKits';
-import { FINISHER_SEQUENCES } from './finisherSequences';
-import { BALANCE } from './balance';
+import { ANIME_ORIGINALS_ARCHETYPES } from './archetypesAnimeOriginals';
 
 export const ARCHETYPES: Record<ArchetypeId, ArchetypeDef> = {
   // ==================== BLADE & STEEL ====================
@@ -1928,26 +1926,36 @@ export const ARCHETYPES: Record<ArchetypeId, ArchetypeDef> = {
   },
   // ==================== ELDRITCH & HORROR ====================
   ...ELDRITCH_ARCHETYPES,
+  // ==================== ANIME-INSPIRED ORIGINALS ====================
+  ...ANIME_ORIGINALS_ARCHETYPES,
 };
 
-// Attach each fighter's combo identity (per-hit poses, impact and closing flourish) and finisher sequence.
-for (const a of Object.values(ARCHETYPES)) {
-  const kit = COMBO_KITS[a.id];
-  a.comboKit = { impact: kit.impact, finale: kit.finale };
-  a.basicCombo = a.basicCombo.map((c, i) => ({ ...c, pose: c.pose ?? kit.poses[Math.min(i, kit.poses.length - 1)] }));
-  a.finisher = { ...a.finisher, sequence: FINISHER_SEQUENCES[a.id] };
-  const bal = BALANCE[a.id];
-  if (bal) {
-    a.maxHp = Math.round(a.maxHp * bal.hp);
-    a.basicDamage = Math.max(2, Math.round(a.basicDamage * bal.dmg));
-    a.specials = a.specials.map((sp) => ({ ...sp, damage: Math.round(sp.damage * bal.dmg) }));
-    a.ultimate = { ...a.ultimate, damage: Math.round(a.ultimate.damage * bal.dmg) };
-  }
-}
-
 export const ARCHETYPE_LIST: ArchetypeDef[] = Object.values(ARCHETYPES);
-export const WARRIOR_LIST: ArchetypeDef[] = ARCHETYPE_LIST.filter((a) => !a.isMonster && !a.isNightmare && !a.isNewBlood && !a.isEldritch);
+export const WARRIOR_LIST: ArchetypeDef[] = ARCHETYPE_LIST.filter(
+  (a) => !a.isMonster && !a.isNightmare && !a.isNewBlood && !a.isEldritch && !a.isAnimeInspired
+);
 export const MONSTER_LIST: ArchetypeDef[] = ARCHETYPE_LIST.filter((a) => !!a.isMonster && !a.isNightmare && !a.isEldritch);
 export const NIGHTMARE_LIST: ArchetypeDef[] = ARCHETYPE_LIST.filter((a) => !!a.isNightmare);
 export const NEW_BLOOD_LIST: ArchetypeDef[] = ARCHETYPE_LIST.filter((a) => !!a.isNewBlood);
 export const ELDRITCH_LIST: ArchetypeDef[] = ARCHETYPE_LIST.filter((a) => !!a.isEldritch);
+export const ANIME_INSPIRED_LIST: ArchetypeDef[] = ARCHETYPE_LIST.filter((a) => !!a.isAnimeInspired);
+
+export const ORIGINAL_CHARACTER_LABEL = 'Original character · no direct reference';
+
+export function getFighterReferenceLabel(def: Pick<ArchetypeDef, 'inspiredBy'>): string {
+  return def.inspiredBy ? `Inspired by: ${def.inspiredBy}` : ORIGINAL_CHARACTER_LABEL;
+}
+
+export function matchesFighterSearch(def: ArchetypeDef, queryText: string): boolean {
+  const q = queryText.trim().toLowerCase();
+  if (!q) return true;
+  const refLabel = getFighterReferenceLabel(def).toLowerCase();
+  return (
+    def.name.toLowerCase().includes(q) ||
+    def.title.toLowerCase().includes(q) ||
+    def.role.toLowerCase().includes(q) ||
+    def.category.toLowerCase().includes(q) ||
+    (def.inspiredBy ? def.inspiredBy.toLowerCase().includes(q) : false) ||
+    refLabel.includes(q)
+  );
+}

@@ -139,9 +139,20 @@ export type ArchetypeId =
   | 'somnus'
   | 'mirelle'
   | 'marsh_butcher'
-  | 'assimilant';
-  // Energy-beam special styles
-  // 16 Iconic Anime Crossover Fighters (One Piece, Chainsaw Man, One Punch Man, Jujutsu Kaisen)
+  | 'assimilant'
+  // Anime-Inspired Originals
+  | 'aurel_vane'
+  | 'veyran_korr'
+  | 'calen_vey'
+  | 'zuri_en'
+  | 'serakai'
+  | 'myx_4'
+  | 'gumori'
+  | 'tala_voss'
+  | 'axi_9'
+  | 'brakka_orr'
+  | 'rillo_venn'
+  | 'oryx_ten';
 
 export type WeaponType =
   | 'axe'
@@ -182,9 +193,20 @@ export type WeaponType =
   | 'needle_fingers'
   | 'reed_lash'
   | 'billhook'
-  | 'tendril_mass';
-  // Energy weapons & limbs
-  // 16 Anime Crossover Signature Weapons
+  | 'tendril_mass'
+  // Anime-Inspired Original weapons
+  | 'sky_quarterstaff'
+  | 'pulse_gauntlets'
+  | 'chrono_sabre'
+  | 'harmonic_bracers'
+  | 'halo_discs'
+  | 'lattice_blades'
+  | 'elastic_mallets'
+  | 'rift_claymore'
+  | 'photon_rings'
+  | 'seismic_cestus'
+  | 'phantom_chakram'
+  | 'null_spheres';
 
 export type HeadgearStyle =
   | 'antler_hood'
@@ -224,9 +246,20 @@ export type HeadgearStyle =
   | 'porcelain_mask'
   | 'drowned_hair'
   | 'sack_hood'
-  | 'parasite_bloom';
-  // Additional head styles
-  // 16 Anime Crossover Signature Headgear
+  | 'parasite_bloom'
+  // Anime-Inspired Original headgear
+  | 'suncrest_band'
+  | 'vanguard_crown'
+  | 'scholar_ribbon'
+  | 'jade_turban'
+  | 'prism_crest'
+  | 'chimera_carapace'
+  | 'puffy_hood'
+  | 'chrono_visor'
+  | 'optic_halo'
+  | 'rage_collar'
+  | 'plume_crest'
+  | 'arbiter_mask';
 
 export type BehaviorPolicy =
   | 'duelist'
@@ -252,10 +285,61 @@ export type FighterActionState =
   | 'basic_active'
   | 'special_windup'
   | 'special_active'
+  | 'grab_hold'
+  | 'grab_drag'
+  | 'grab_beatdown'
+  | 'grab_bite'
+  | 'grab_throw'
+  | 'air_slam'
+  | 'air_shoot'
+  | 'finisher_active'
+  | 'taunt'
   | 'charge'
   | 'recovery'
   | 'ragdoll'
   | 'dead';
+
+export type GrappleThrowKind =
+  | 'collar'
+  | 'chokeslam'
+  | 'suplex'
+  | 'wall_hurl'
+  | 'spin'
+  | 'air_slam'
+  | 'crowd_bowl'
+  | 'drag_slam'
+  | 'bite_maul'
+  | 'beatdown_launch'
+  | 'powerbomb'
+  | 'izuna_drop'
+  | 'meteor_throw';
+
+export interface FighterAiProfile {
+  /** Tactical intellect (0.20 = instinctual brute, 0.98 = grandmaster tactician). */
+  intelligence: number;
+  /** Decision/reflex interval in seconds (0.04s lightning fast .. 0.39s deliberate). */
+  reactionTime: number;
+  /** Individualized locomotion/action tempo multiplier (0.82 .. 1.26). */
+  speedProfile: number;
+  /** Individualized attack windup/cooldown tempo multiplier (0.78 .. 1.28; higher = faster strikes). */
+  attackTempo: number;
+  /** Propensity to chase, cancel, air-juggle, and extend combos indefinitely (0.25 .. 0.96). */
+  comboExtendBias: number;
+  /** Propensity to initiate grabs, chokeholds, suplexes & wall throws (0.06 .. 0.65). */
+  grappleTendency: number;
+  /** Propensity to clamp-bite held targets (feral, vampire, dragon, horror) (0.04 .. 0.85). */
+  biteTendency: number;
+  /** Propensity to drag held targets across the arena floor before slamming (0.06 .. 0.75). */
+  dragTendency: number;
+  /** Propensity to jump-chase airborne foes, juggle & spike downward (0.10 .. 0.88). */
+  aerialAggression: number;
+  /** Probability of deflecting projectiles or parrying close strikes (0.08 .. 0.88). */
+  deflectSkill: number;
+  /** Brutality bias for ground-and-pound, heavy slams & relentless pursuit (0.10 .. 0.96). */
+  brutality: number;
+  /** Preferred throw finish when holding an enemy. */
+  preferredThrow: GrappleThrowKind;
+}
 
 export type SpecialVisualStyle =
   // Bespoke engine handlers
@@ -473,7 +557,56 @@ export type SpecialVisualStyle =
   | 'mimicry'
   | 'crawler_split'
   | 'infest'
-  | 'ult_total_assimilation';
+  | 'ult_total_assimilation'
+  // Anime-Inspired Originals (48 distinct choreographies)
+  | 'vane_pole_vault'
+  | 'vane_dawn_volley'
+  | 'vane_sunchord'
+  | 'ult_vane_zenith'
+  | 'korr_sovereign_rush'
+  | 'korr_starfall_salvo'
+  | 'korr_gravity_crush'
+  | 'ult_korr_astral_flare'
+  | 'calen_flash_step'
+  | 'calen_surge_wave'
+  | 'calen_emerald_gale'
+  | 'ult_calen_horizon'
+  | 'zuri_coiled_lash'
+  | 'zuri_drill_lance'
+  | 'zuri_tri_echo'
+  | 'ult_zuri_world_chime'
+  | 'serakai_pinpoint'
+  | 'serakai_saw_halo'
+  | 'serakai_tele_crush'
+  | 'ult_serakai_cold_star'
+  | 'myx_stinger_drain'
+  | 'myx_lattice_mirror'
+  | 'myx_cyclone_burst'
+  | 'ult_myx_omega_core'
+  | 'gumori_rubber_rebound'
+  | 'gumori_sugar_spark'
+  | 'gumori_vapor_mend'
+  | 'ult_gumori_pink_tempest'
+  | 'tala_flash_draw'
+  | 'tala_chrono_cage'
+  | 'tala_blazing_rain'
+  | 'ult_tala_rift_finale'
+  | 'axi_impulse_kick'
+  | 'axi_barrier_counter'
+  | 'axi_photon_fan'
+  | 'ult_axi_infinite_cascade'
+  | 'brakka_shackle_dash'
+  | 'brakka_crater_drag'
+  | 'brakka_seismic_roar'
+  | 'ult_brakka_cataclysm'
+  | 'rillo_sprite_tag'
+  | 'rillo_kite_ring'
+  | 'rillo_meteor_drop'
+  | 'ult_rillo_mischief_nova'
+  | 'oryx_flick'
+  | 'oryx_ruin_sphere'
+  | 'oryx_yawn_step'
+  | 'ult_oryx_unmaking';
 
 export interface ComboStepDef {
   name: string;
@@ -665,6 +798,10 @@ export interface ArchetypeDef {
   isNewBlood?: boolean;
   /** Eldritch & Horror roster group. */
   isEldritch?: boolean;
+  /** Anime-Inspired Originals roster group. */
+  isAnimeInspired?: boolean;
+  /** Credible direct inspiration label when mapped in the project; undefined for pure originals. */
+  inspiredBy?: string;
   /** Passive: rises once from a lethal blow with part of its health. */
   riseAgain?: boolean;
   /** Passive: takes reduced damage and shrugs off ragdolls while advancing. */
@@ -713,8 +850,10 @@ export interface ArchetypeDef {
   /** Procedural costume pieces drawn by the character renderer. */
   accessories: AccessoryStyle[];
   trimPattern: TrimPattern;
-  /** Per-fighter VFX identity colour for auras, trails and special flashes. */
+  /** Per-fighter VFX identity colour for trails and flashes. */
   auraColor: string;
+  /** Optional explicit AI intellect, reflex, grapple & aerial personality overrides. */
+  aiProfile?: Partial<FighterAiProfile>;
 }
 
 export type FinisherStyle =
@@ -1038,6 +1177,27 @@ export interface Fighter {
   wasGrounded: boolean;
   isBoss?: boolean;
   damageMultiplier?: number;
+  // Grapple / Throw / Hold / Injury / AI Reflex state
+  grabbingTargetId: number | null;
+  grabbedById: number | null;
+  grabTimer: number;
+  grabDuration: number;
+  grabType: GrappleThrowKind | null;
+  grabCooldown: number;
+  grabPummelsDone: number;
+  airChaseCooldown: number;
+  aiThinkTimer: number;
+  injurySeverity: 0 | 1 | 2 | 3;
+  injuryPowerMult: number;
+  wasSpiked?: boolean;
+  secondWindUsed?: boolean;
+  lastVaultCooldown: number;
+  tauntCooldown: number;
+  airJumpsUsed: number;
+  finisherTargetId: number | null;
+  finisherCooldown: number;
+  dragDir: 1 | -1;
+  comboExtendBudget: number;
 }
 
 export interface SpeechBubble {
@@ -1407,6 +1567,30 @@ export interface InspectedFighterSnapshot {
   nextEvolutionName: string | null;
   evolutionPerks: string[];
   unlockedSpecials: SpecialAttackDef[];
+  injurySeverity: 0 | 1 | 2 | 3;
+  injuryPowerMult: number;
+  intelligence: number;
+  reactionTime: number;
+}
+
+export interface TeamDeathmatchSlotState {
+  archetypeId: ArchetypeId;
+  status: 'queued' | 'active' | 'ko';
+  maxHp: number;
+  hp: number;
+  kills: number;
+  fighterId: number | null;
+}
+
+export interface TeamDeathmatchHudState {
+  active: boolean;
+  playerTeam: TeamDeathmatchSlotState[];
+  enemyTeam: TeamDeathmatchSlotState[];
+  playerCurrentIndex: number;
+  enemyCurrentIndex: number;
+  roundNumber: number;
+  elapsed: number;
+  winner: 'crimson' | 'azure' | null;
 }
 
 export interface HudSnapshot {
@@ -1443,6 +1627,7 @@ export interface HudSnapshot {
   bossTotalHp: number;
   bossTotalMaxHp: number;
   bossVictory: boolean | null;
+  teamDeathmatch: TeamDeathmatchHudState | null;
 }
 
 export const TEAM_META: Record<

@@ -1,4 +1,5 @@
-import { checkFfaVictory, checkTeamVictory, decideFighterAi, findNearestEnemy, isHostile } from './ai';
+import { AiCommand, checkFfaVictory, checkTeamVictory, decideFighterAi, findNearestEnemy, isHostile } from './ai';
+import { getFighterAiProfile } from './aiProfiles';
 import { ARCHETYPES } from './archetypes';
 import {
   BOSS_BATTLES,
@@ -8,6 +9,13 @@ import {
   saveBossProgress,
 } from './bossBattles';
 import { renderFullCharacter, renderSpeechBubble } from './characterRenderer';
+import {
+  evaluateAerialShotBonus,
+  evaluateContextualStrikeModifiers,
+  getGrappleHoldAnchor,
+  pickContextualGrappleSubAction,
+  pickContextualThrowType,
+} from './combatMechanics';
 import { pickDialogueLine } from './dialogue';
 import {
   getActiveEvolutionDef,
@@ -25,7 +33,10 @@ import {
   ArenaBounds,
   createFighter,
   enterRagdoll,
+  getFighterInjuryStage,
   getFighterRadius,
+  getInjuryPowerMultiplier,
+  getInjurySpeedMultiplier,
   NODE_HAND_R,
   NODE_HEAD,
   NODE_PELVIS,
@@ -34,13 +45,9 @@ import {
   stepFighterPhysics,
 } from './physics';
 import { sound } from './sound';
+import { advanceTeamDeathmatchOnKo, cloneTeamDeathmatchSnapshot, createTeamDeathmatchState, TeamDeathmatchState } from './teamDeathmatch';
 import { drawHorrorParticle, drawHorrorProjectile, drawHorrorZone, drawMadnessOverlay } from './horrorVfx';
 import { BeatVfx, getChoreography, getChoreographyForSpecial, SpecialBeatSpec } from './specialChoreography';
-import { FINISHER_SEQUENCES, PendingFinisherStep, runFinisherStep } from './finishers';
-import { playFinaleFx, playImpactFx } from './comboKits';
-import { KitHost, moveKitProjectile, runKitBeat, spawnSkyfall, tickChannel, tickKitFighter, tryReflect } from './attackKit';
-import { drawKitZone, drawStyledBeam, tickKitZone, triggerKitZone } from './kitZones';
-import { drawKitParticle, drawKitProjectile, KIT_GROUND_PROJECTILES, KIT_TETHERED_PROJECTILES, skyfallImpact, tickKitProjectile } from './kitProjectiles';
 import {
   Afterimage,
   ArchetypeId,
@@ -157,6 +164,12 @@ export class SandboxEngine {
   private bossInitialCrimsonHp = 0;
   private spawnedBossSquadStack: { fighterId: number; cost: number }[] = [];
 
+  // Team Deathmatch (1-at-a-time 3v3 relay elimination) state
+  private teamDeathmatchState: TeamDeathmatchState | null = null;
+  private tdmPlayerRoster: ArchetypeId[] = [];
+  private tdmEnemyRoster: ArchetypeId[] = [];
+  private tdmTransitionDelay = 0;
+
   // User sandbox tool state
   public selectedTeam: TeamId = 'crimson';
   public selectedArchetype: ArchetypeId = 'ronin';
@@ -208,9 +221,10 @@ export class SandboxEngine {
   private cinematicFocusY = 0;
   private slowmoTimer = 0;
   private pendingStrikes: { attackerId: number; targetId: number; delay: number; damage: number; kbX: number; kbY: number; rag: number; color: string; range: number }[] = [];
+  private cachedAiCmds = new Map<number, AiCommand>();
+  private dominoCooldowns = new Map<string, number>();
   private finisherBanner: { text: string; sub: string; color: string; life: number; maxLife: number } | null = null;
   private trauma = 0;
-  private finisherQueue: PendingFinisherStep[] = [];
   /** Seconds of eldritch madness screen distortion (chromatic jitter) left. */
   private madnessTimer = 0;
   private reflectingDamage = false;
@@ -274,8 +288,8 @@ export class SandboxEngine {
   }
 
   private initPools() {
-    this.flashes = Array.from({ length: 28 }, () => ({ active: false, x: 0, y: 0, color: '#fff', life: 0, maxLife: 0.12, scale: 1, rot: 0 }));
-    this.particles = Array.from({ length: 520 }, () => ({
+    this.flashes = Array.from({ length: 48 }, () => ({ active: false, x: 0, y: 0, color: '#fff', life: 0, maxLife: 0.12, scale: 1, rot: 0 }));
+    this.particles = Array.from({ length: 620 }, () => ({
       active: false,
       x: 0,
       y: 0,
@@ -293,7 +307,7 @@ export class SandboxEngine {
       spin: 0,
     }));
 
-    this.slashes = Array.from({ length: 44 }, () => ({
+    this.slashes = Array.from({ length: 72 }, () => ({
       active: false,
       x: 0,
       y: 0,
@@ -307,7 +321,7 @@ export class SandboxEngine {
       facing: 1,
     }));
 
-    this.rings = Array.from({ length: 36 }, () => ({
+    this.rings = Array.from({ length: 52 }, () => ({
       active: false,
       x: 0,
       y: 0,
@@ -319,7 +333,7 @@ export class SandboxEngine {
       width: 4,
     }));
 
-    this.bolts = Array.from({ length: 28 }, () => ({
+    this.bolts = Array.from({ length: 34 }, () => ({
       active: false,
       points: [],
       color: '#60a5fa',
@@ -328,7 +342,7 @@ export class SandboxEngine {
       width: 3,
     }));
 
-    this.floaters = Array.from({ length: 70 }, () => ({
+    this.floaters = Array.from({ length: 84 }, () => ({
       active: false,
       x: 0,
       y: 0,
@@ -341,7 +355,7 @@ export class SandboxEngine {
       maxLife: 0.75,
     }));
 
-    this.blooms = Array.from({ length: 32 }, () => ({
+    this.blooms = Array.from({ length: 44 }, () => ({
       active: false,
       x: 0,
       y: 0,
@@ -352,16 +366,16 @@ export class SandboxEngine {
       intensity: 0.7,
     }));
 
-    this.afterimages = Array.from({ length: 40 }, () => ({
+    this.afterimages = Array.from({ length: 64 }, () => ({
       active: false,
       points: [],
       color: '#38bdf8',
       life: 0,
-      maxLife: 0.24,
+      maxLife: 0.26,
       scale: 1,
     }));
 
-    this.starbursts = Array.from({ length: 24 }, () => ({
+    this.starbursts = Array.from({ length: 42 }, () => ({
       active: false,
       x: 0,
       y: 0,
@@ -418,7 +432,10 @@ export class SandboxEngine {
     const isShortLandscape = !isNarrow && this.height < 560;
     const padX = isNarrow ? 12 : isShortLandscape ? 20 : 44;
 
-    const hasBanner = this.activeMissionId !== null || this.activeBossBattleId !== null;
+    const hasBanner =
+      this.activeMissionId !== null ||
+      this.activeBossBattleId !== null ||
+      this.teamDeathmatchState !== null;
     const topReserve =
       this.phase === 'playing'
         ? isNarrow
@@ -668,6 +685,81 @@ export class SandboxEngine {
     this.missionInitialCrimsonHp = 0;
     this.lastMissionSquad = null;
     this.clearBossBattleState();
+    this.clearTeamDeathmatchState();
+  }
+
+  public clearTeamDeathmatchState() {
+    this.teamDeathmatchState = null;
+    this.tdmTransitionDelay = 0;
+  }
+
+  public get isTeamDeathmatchActive(): boolean {
+    return this.teamDeathmatchState !== null;
+  }
+
+  public startTeamDeathmatch(
+    playerRoster: ArchetypeId[],
+    enemyRoster: ArchetypeId[],
+    fromUserGesture = true
+  ) {
+    const pCopy = playerRoster.slice(0, 3);
+    const eCopy = enemyRoster.slice(0, 3);
+    if (pCopy.length === 0 || eCopy.length === 0) return;
+    if (fromUserGesture) sound.unlock();
+
+    this.clearArena();
+    this.tdmPlayerRoster = pCopy;
+    this.tdmEnemyRoster = eCopy;
+    this.teamDeathmatchState = createTeamDeathmatchState(pCopy, eCopy);
+    this.tdmTransitionDelay = 0;
+
+    this.simPaused = false;
+    this.matchMode = true;
+    this.ffaMode = false;
+    this.selectedTeam = 'crimson';
+    this.selectedArchetype = pCopy[0];
+    this.toolMode = 'spawn';
+    this.setPhase('playing');
+
+    const b = this.getBounds();
+    const span = b.right - b.left;
+    const y = b.floorY - 90;
+    const pX = b.left + Math.max(120, span * 0.26);
+    const eX = b.right - Math.max(120, span * 0.26);
+
+    const pFighter = this.spawnFighter(pCopy[0], 'crimson', pX, y, 1);
+    const eFighter = this.spawnFighter(eCopy[0], 'azure', eX, y, -1);
+
+    const pSlot = this.teamDeathmatchState.playerTeam[0];
+    pSlot.fighterId = pFighter.id;
+    pSlot.maxHp = pFighter.maxHp;
+    pSlot.hp = pFighter.hp;
+
+    const eSlot = this.teamDeathmatchState.enemyTeam[0];
+    eSlot.fighterId = eFighter.id;
+    eSlot.maxHp = eFighter.maxHp;
+    eSlot.hp = eFighter.hp;
+
+    this.spawnRing(pFighter.x, pFighter.y - 16, 95, TEAM_META.crimson.color, 0.38, 4.5);
+    this.spawnRing(eFighter.x, eFighter.y - 16, 95, TEAM_META.azure.color, 0.38, 4.5);
+    this.spawnBloom(pFighter.x, pFighter.y - 20, 120, TEAM_META.crimson.color, 0.32, 0.75);
+    this.spawnBloom(eFighter.x, eFighter.y - 20, 120, TEAM_META.azure.color, 0.32, 0.75);
+    this.finisherBanner = {
+      text: 'TEAM DEATHMATCH · ROUND 1',
+      sub: `${ARCHETYPES[pCopy[0]].name} vs ${ARCHETYPES[eCopy[0]].name}`,
+      color: '#fbbf24',
+      life: 0,
+      maxLife: 2.0,
+    };
+    sound.playBreakerBlow();
+    this.pausedFrameRendered = false;
+    this.wakeLoop();
+    this.emitHud();
+  }
+
+  public restartTeamDeathmatch() {
+    if (this.tdmPlayerRoster.length === 0 || this.tdmEnemyRoster.length === 0) return;
+    this.startTeamDeathmatch(this.tdmPlayerRoster, this.tdmEnemyRoster, true);
   }
 
   public clearBossBattleState() {
@@ -934,8 +1026,9 @@ export class SandboxEngine {
   }
 
   public clearArena() {
-    this.finisherQueue = [];
     this.pendingStrikes = [];
+    this.cachedAiCmds.clear();
+    this.dominoCooldowns.clear();
     this.fighters = [];
     this.projectiles = [];
     this.hazards = [];
@@ -951,6 +1044,7 @@ export class SandboxEngine {
     for (const a of this.afterimages) a.active = false;
     for (const sb of this.starbursts) sb.active = false;
     for (const pl of this.pillars) pl.active = false;
+    for (const fl of this.flashes) fl.active = false;
     this.inspectedFighterId = null;
     this.grabbedFighterId = null;
     this.winnerTeam = null;
@@ -1137,6 +1231,18 @@ export class SandboxEngine {
     if (this.toolMode === 'inspect') {
       const f = this.findFighterAt(pt.x, pt.y, 58);
       this.inspectedFighterId = f ? f.id : null;
+      this.emitHud();
+      return;
+    }
+
+    // Team Deathmatch mode: 1 fighter per team in the arena at a time (clicks inspect instead of extra spawning)
+    if (this.teamDeathmatchState !== null) {
+      const clicked = this.findFighterAt(pt.x, pt.y, 64);
+      if (clicked) {
+        this.inspectedFighterId = clicked.id;
+      } else {
+        this.spawnFloater(pt.x, pt.y - 24, '1V1 RELAY ACTIVE', '#fbbf24', 0.9);
+      }
       this.emitHud();
       return;
     }
@@ -1345,28 +1451,42 @@ export class SandboxEngine {
       const prevVx = f.vx;
       const prevVy = f.vy;
       stepFighterPhysics(f, simDt, bounds, isGrabbed);
-      // Floor-bounce dust puffs & impact sparks when tumbling ragdolls rebound off the deck
+      // Floor-bounce & Meteor Spike Crater impacts when tumbling ragdolls rebound off the deck
       if (
         f.action === 'ragdoll' &&
-        prevVy > 260 &&
+        prevVy > 250 &&
         f.vy < 0 &&
-        f.y >= bounds.floorY - 8
+        f.y >= bounds.floorY - 46 * ARCHETYPES[f.archetypeId].scale
       ) {
-        this.spawnBurst(f.x, bounds.floorY - 3, '#cbd5e1', 7, 155, 'smoke');
-        this.spawnBurst(f.x, bounds.floorY - 4, '#fde047', 4, 130, 'spark');
-        this.spawnRing(f.x, bounds.floorY - 2, 34, '#e2e8f0', 0.2, 2.2);
+        const heavyCrater = prevVy > 460;
+        if (heavyCrater) {
+          sound.playFloorSlam();
+          this.addGroundDecal(f.x, bounds.floorY - 2, 46, '#475569');
+          this.spawnRing(f.x, bounds.floorY - 2, 72, '#fbbf24', 0.28, 4.2);
+          this.spawnGroundDust(f.x, bounds.floorY, 0, 14, '#cbd5e1');
+          const apexBonus = Math.min(18, Math.round((prevVy - 420) * 0.04));
+          f.hp = Math.max(1, f.hp - apexBonus);
+          this.spawnFloater(f.x, f.y - 46, `CRATER! -${apexBonus}`, '#fb923c', 1.0);
+          this.trauma = Math.min(1, this.trauma + 0.24);
+        } else {
+          sound.playLand(false);
+          this.spawnBurst(f.x, bounds.floorY - 3, '#cbd5e1', 7, 155, 'smoke');
+          this.spawnBurst(f.x, bounds.floorY - 4, '#fde047', 4, 130, 'spark');
+          this.spawnRing(f.x, bounds.floorY - 2, 34, '#e2e8f0', 0.2, 2.2);
+        }
       }
       // Wall-slam crush damage, blood spray, sparks & thud when violently launched into arena bounds
       if (
         f.action !== 'dead' &&
         (f.action === 'ragdoll' || f.staggerTimer > 0) &&
-        Math.abs(prevVx) > 320 &&
+        Math.abs(prevVx) > 310 &&
         (f.x <= bounds.left + getFighterRadius(f) + 5 || f.x >= bounds.right - getFighterRadius(f) - 5)
       ) {
-        const slamDmg = Math.min(22, Math.max(8, Math.round((Math.abs(prevVx) - 250) * 0.042)));
+        const slamDmg = Math.min(26, Math.max(8, Math.round((Math.abs(prevVx) - 240) * 0.048)));
         f.hp = Math.max(1, f.hp - slamDmg);
         f.hitFlashTimer = Math.max(f.hitFlashTimer, 0.14);
-        sound.playHit(true);
+        f.staggerTimer = Math.max(f.staggerTimer, 0.45);
+        sound.playWallSplat();
         this.spawnBurst(f.x, f.y - 12, '#cbd5e1', 10, 190, 'shard');
         this.spawnBurst(f.x, f.y - 12, '#fde047', 7, 220, 'spark');
         this.spawnStarburst(f.x, f.y - 14, 58, '#facc15', 8, 0.18);
@@ -1374,8 +1494,39 @@ export class SandboxEngine {
         if (this.goreEnabled) {
           this.spawnBloodSpray(f.x, f.y - 14, -Math.sign(prevVx || 1), 10, true, false);
         }
-        this.spawnFloater(f.x, f.y - 52, `WALL SLAM! -${slamDmg}`, '#f87171', 1.05);
+        this.spawnFloater(f.x, f.y - 52, `WALL SPLAT! -${slamDmg}`, '#f87171', 1.05);
         this.trauma = Math.min(1, this.trauma + 0.26);
+      }
+    }
+
+    // Domino Body-Bowling: high-velocity ragdolled/thrown fighters crash into and knock down bystanders!
+    for (const [k, rem] of this.dominoCooldowns) {
+      if (rem - simDt <= 0) this.dominoCooldowns.delete(k);
+      else this.dominoCooldowns.set(k, rem - simDt);
+    }
+    for (let i = 0; i < this.fighters.length; i++) {
+      const flying = this.fighters[i];
+      if (flying.action !== 'ragdoll' || flying.grabbedById !== null) continue;
+      const spd = Math.hypot(flying.vx, flying.vy);
+      if (spd < 290) continue;
+      const rF = getFighterRadius(flying);
+      for (let j = 0; j < this.fighters.length; j++) {
+        if (i === j) continue;
+        const bystander = this.fighters[j];
+        if (bystander.action === 'dead' || bystander.grabbedById !== null) continue;
+        if (bystander.id === flying.lastAttackerId) continue;
+        const key = `${Math.min(flying.id, bystander.id)}-${Math.max(flying.id, bystander.id)}`;
+        if (this.dominoCooldowns.has(key)) continue;
+        const rB = getFighterRadius(bystander);
+        if (Math.hypot(bystander.x - flying.x, bystander.y - flying.y) <= rF + rB + 8) {
+          this.dominoCooldowns.set(key, 0.55);
+          sound.playDominoImpact();
+          const bowlDmg = Math.min(20, Math.round(spd * 0.032));
+          const thrower = flying.lastAttackerId ? this.fighters.find((o) => o.id === flying.lastAttackerId) ?? null : null;
+          this.applyHitWithEffects(thrower, bystander, bowlDmg, Math.sign(flying.vx || 1) * 320, -210, 0.55, flying.x, false, '#fbbf24');
+          this.spawnFloater((flying.x + bystander.x) * 0.5, bystander.y - 54, 'DOMINO!', '#fde047', 1.0);
+          flying.vx *= 0.6;
+        }
       }
     }
 
@@ -1391,15 +1542,128 @@ export class SandboxEngine {
       this.projectiles.splice(0, this.projectiles.length - 90);
     }
     this.updateHazards(simDt, bounds);
-    this.tickFinisherQueue(simDt);
     if (this.hazards.length > 45) {
       this.hazards.splice(0, this.hazards.length - 45);
     }
     this.updateVfx(simDt);
     this.updateSpeechBubbles(simDt);
 
-    // Check Boss Battle Victory / Defeat
-    if (this.phase === 'playing' && this.activeBossBattleId && this.bossBattleStarted) {
+    // Team Deathmatch 1-at-a-Time Relay Elimination Logic
+    if (this.phase === 'playing' && this.teamDeathmatchState && this.teamDeathmatchState.active && !this.winnerTeam) {
+      this.teamDeathmatchState.elapsed += simDt;
+      const tdm = this.teamDeathmatchState;
+      const pSlot = tdm.playerTeam[tdm.playerCurrentIndex];
+      const eSlot = tdm.enemyTeam[tdm.enemyCurrentIndex];
+
+      const pActive = pSlot
+        ? this.fighters.find((f) => f.id === pSlot.fighterId) ??
+          this.fighters.find((f) => f.team === 'crimson' && f.action !== 'dead') ??
+          null
+        : null;
+      const eActive = eSlot
+        ? this.fighters.find((f) => f.id === eSlot.fighterId) ??
+          this.fighters.find((f) => f.team === 'azure' && f.action !== 'dead') ??
+          null
+        : null;
+
+      if (pSlot && pActive) {
+        pSlot.fighterId = pActive.id;
+        pSlot.maxHp = pActive.maxHp;
+        pSlot.hp = Math.max(0, Math.round(pActive.hp));
+        pSlot.kills = pActive.kills;
+      }
+      if (eSlot && eActive) {
+        eSlot.fighterId = eActive.id;
+        eSlot.maxHp = eActive.maxHp;
+        eSlot.hp = Math.max(0, Math.round(eActive.hp));
+        eSlot.kills = eActive.kills;
+      }
+
+      const playerDead = !pActive || pActive.action === 'dead';
+      const enemyDead = !eActive || eActive.action === 'dead';
+
+      if (playerDead || enemyDead) {
+        this.tdmTransitionDelay += realDt;
+        if (this.tdmTransitionDelay >= 0.85) {
+          this.tdmTransitionDelay = 0;
+
+          let spawnedPlayer: Fighter | null = null;
+          let spawnedEnemy: Fighter | null = null;
+
+          if (playerDead) {
+            if (pSlot) pSlot.hp = 0;
+            this.fighters = this.fighters.filter((f) => !(f.team === 'crimson' && f.action === 'dead'));
+            const adv = advanceTeamDeathmatchOnKo(tdm, 'crimson');
+            if (!adv.teamWiped && adv.nextSlot) {
+              const bnd = this.getBounds();
+              const enterX = bnd.left + 86;
+              const nf = this.spawnFighter(adv.nextSlot.archetypeId, 'crimson', enterX, bnd.floorY - 125, 1);
+              nf.vx = 360;
+              nf.vy = -210;
+              nf.grounded = false;
+              nf.invulnTimer = 0.7;
+              adv.nextSlot.fighterId = nf.id;
+              adv.nextSlot.maxHp = nf.maxHp;
+              adv.nextSlot.hp = nf.hp;
+              spawnedPlayer = nf;
+              this.spawnAfterimage(nf, TEAM_META.crimson.color);
+              this.spawnPillarBurst(nf.x, 76, TEAM_META.crimson.color, 0.55);
+              this.spawnRing(nf.x, nf.y - 16, 110, TEAM_META.crimson.color, 0.4, 5);
+              this.spawnStarburst(nf.x, nf.y - 20, 95, TEAM_META.crimson.color, 12, 0.28);
+            }
+          }
+
+          if (enemyDead && !tdm.winner) {
+            if (eSlot) eSlot.hp = 0;
+            this.fighters = this.fighters.filter((f) => !(f.team === 'azure' && f.action === 'dead'));
+            const adv = advanceTeamDeathmatchOnKo(tdm, 'azure');
+            if (!adv.teamWiped && adv.nextSlot) {
+              const bnd = this.getBounds();
+              const enterX = bnd.right - 86;
+              const nf = this.spawnFighter(adv.nextSlot.archetypeId, 'azure', enterX, bnd.floorY - 125, -1);
+              nf.vx = -360;
+              nf.vy = -210;
+              nf.grounded = false;
+              nf.invulnTimer = 0.7;
+              adv.nextSlot.fighterId = nf.id;
+              adv.nextSlot.maxHp = nf.maxHp;
+              adv.nextSlot.hp = nf.hp;
+              spawnedEnemy = nf;
+              this.spawnAfterimage(nf, TEAM_META.azure.color);
+              this.spawnPillarBurst(nf.x, 76, TEAM_META.azure.color, 0.55);
+              this.spawnRing(nf.x, nf.y - 16, 110, TEAM_META.azure.color, 0.4, 5);
+              this.spawnStarburst(nf.x, nf.y - 20, 95, TEAM_META.azure.color, 12, 0.28);
+            }
+          }
+
+          if (tdm.winner !== null) {
+            this.winnerTeam = tdm.winner;
+            this.winnerName = null;
+            this.setPhase('gameover');
+          } else if (spawnedPlayer || spawnedEnemy) {
+            // Grant surviving contender a modest 12% second-wind adrenaline heal
+            const survivor = spawnedPlayer && !spawnedEnemy ? eActive : spawnedEnemy && !spawnedPlayer ? pActive : null;
+            if (survivor && survivor.action !== 'dead') {
+              const heal = Math.round(survivor.maxHp * 0.12);
+              survivor.hp = Math.min(survivor.maxHp, survivor.hp + heal);
+              this.spawnFloater(survivor.x, survivor.y - 62, `+${heal} RELAY`, '#4ade80', 1.0);
+            }
+            const entrant = spawnedPlayer ?? spawnedEnemy!;
+            sound.playBreakerBlow();
+            this.finisherBanner = {
+              text: `ROUND ${tdm.roundNumber} · ${ARCHETYPES[entrant.archetypeId].name.toUpperCase()}`,
+              sub: spawnedPlayer ? 'CRIMSON REINFORCEMENT ENTERS' : 'OPPONENT CONTENDER ENTERS',
+              color: TEAM_META[entrant.team].color,
+              life: 0,
+              maxLife: 1.9,
+            };
+          }
+          this.emitHud();
+        }
+      } else {
+        this.tdmTransitionDelay = 0;
+      }
+    } else if (this.phase === 'playing' && this.activeBossBattleId && this.bossBattleStarted) {
       this.missionElapsed += simDt;
       if (!this.winnerTeam) {
         let crimsonAlive = 0;
@@ -1567,8 +1831,20 @@ export class SandboxEngine {
     }
 
     if (f.action === 'dead') {
+      if (f.grabbingTargetId !== null) {
+        const held = this.fighters.find((v) => v.id === f.grabbingTargetId) ?? null;
+        this.releaseGrapple(f, held);
+      }
+      f.grabbedById = null;
       f.deathFadeTimer -= dt;
       return;
+    }
+
+    if (f.grabbedById !== null) {
+      const holder = this.fighters.find((g) => g.id === f.grabbedById);
+      if (!holder || holder.action !== 'grab_hold' || holder.grabbingTargetId !== f.id) {
+        f.grabbedById = null;
+      }
     }
 
     // Counter stance, breathing cycle and rewind history (Seren's Rewind reads the oldest snapshot)
@@ -1586,11 +1862,12 @@ export class SandboxEngine {
       f.rewindSnapshots.push({ x: f.x, y: f.y, hp: f.hp });
       if (f.rewindSnapshots.length > 16) f.rewindSnapshots.shift();
     }
-    // Landing dust + squash when touching down from a real fall
+    // Landing dust + squash + footfall sound when touching down from a real fall
     f.landingDustTimer = Math.max(0, f.landingDustTimer - dt);
     if (f.grounded && !f.wasGrounded && f.landingDustTimer <= 0 && f.action !== 'ragdoll') {
       const b = this.getBounds();
       this.spawnGroundDust(f.x, b.floorY, 0, 8, '#d6d3d1');
+      sound.playLand(ARCHETYPES[f.archetypeId].mass >= 1.25);
       f.squashX = Math.max(f.squashX, 1.14);
       f.squashY = Math.min(f.squashY, 0.86);
       f.landingDustTimer = 0.25;
@@ -1601,9 +1878,45 @@ export class SandboxEngine {
     }
     f.wasGrounded = f.grounded;
 
+    // Progressive injury power loss tracking & Second-Wind adrenaline
+    const nextInjury = getFighterInjuryStage(f.hp, f.maxHp);
+    f.injuryPowerMult = getInjuryPowerMultiplier(f);
+    if (nextInjury > f.injurySeverity && f.hp > 0) {
+      f.injurySeverity = nextInjury;
+      sound.playInjuryCrack();
+      const pctLoss = Math.round((1 - f.injuryPowerMult) * 100);
+      const label =
+        nextInjury === 1
+          ? `WOUNDED -${pctLoss}% PWR`
+          : nextInjury === 2
+            ? `BLOODIED -${pctLoss}% PWR`
+            : `CRITICAL -${pctLoss}% PWR`;
+      this.spawnFloater(f.x, f.y - 68 * ARCHETYPES[f.archetypeId].scale, label, '#f87171', 0.92);
+      if (
+        nextInjury === 3 &&
+        !f.secondWindUsed &&
+        (ARCHETYPES[f.archetypeId].personality === 'proud' || ARCHETYPES[f.archetypeId].personality === 'feral')
+      ) {
+        f.secondWindUsed = true;
+        f.superMeter = Math.min(100, f.superMeter + 32);
+        f.statusEffects.unstoppable = Math.max(f.statusEffects.unstoppable ?? 0, 2.2);
+        this.spawnFloater(f.x, f.y - 88 * ARCHETYPES[f.archetypeId].scale, 'SECOND WIND!', '#fbbf24', 1.05);
+      }
+    } else if (nextInjury < f.injurySeverity) {
+      f.injurySeverity = nextInjury;
+    }
+
+    if (f.grabCooldown > 0) f.grabCooldown = Math.max(0, f.grabCooldown - dt);
+    if (f.airChaseCooldown > 0) f.airChaseCooldown = Math.max(0, f.airChaseCooldown - dt);
+    if (f.lastVaultCooldown > 0) f.lastVaultCooldown = Math.max(0, f.lastVaultCooldown - dt);
+    if (f.tauntCooldown > 0) f.tauntCooldown = Math.max(0, f.tauntCooldown - dt);
+    if (f.finisherCooldown > 0) f.finisherCooldown = Math.max(0, f.finisherCooldown - dt);
+    if (f.aiThinkTimer > 0) f.aiThinkTimer = Math.max(0, f.aiThinkTimer - dt);
+
     if (f.basicCooldownTimer > 0) {
+      const profileTempo = getFighterAiProfile(f.archetypeId).attackTempo;
       const hasteMult = (f.statusEffects?.haste ?? 0) > 0 ? 1.45 : (f.statusEffects?.frostbite ?? 0) > 0 ? 0.65 : 1.0;
-      f.basicCooldownTimer = Math.max(0, f.basicCooldownTimer - dt * hasteMult);
+      f.basicCooldownTimer = Math.max(0, f.basicCooldownTimer - dt * hasteMult * profileTempo);
     }
     if (f.specialGlobalCooldown > 0) {
       f.specialGlobalCooldown = Math.max(0, f.specialGlobalCooldown - dt);
@@ -1826,15 +2139,25 @@ export class SandboxEngine {
     const evoGlow = activeEvo?.glowColor ?? def.glowColor;
     const effScale = def.scale * getFighterScaleMultiplier(f);
 
-    // Record additive weapon swing trail ribbon during active swings
-    if (f.action === 'basic_active' || f.action === 'special_active') {
+    // Record additive weapon swing trail ribbon during active swings, aerial shots, and animated finishers
+    if (
+      f.action === 'basic_active' ||
+      f.action === 'special_active' ||
+      f.action === 'finisher_active' ||
+      f.action === 'air_shoot' ||
+      f.action === 'grab_throw'
+    ) {
       const hand = f.nodes[NODE_HAND_R] ?? f.nodes[NODE_HEAD];
       const baseTrail = activeEvo?.auraColor ?? def.auraColor ?? evoGlow;
-      const spColor = f.activeSpecialIndex >= 0 ? effectiveSpecials[f.activeSpecialIndex]?.accentColor ?? baseTrail : baseTrail;
+      const spColor =
+        f.action === 'finisher_active'
+          ? def.finisher.color
+          : f.activeSpecialIndex >= 0
+            ? effectiveSpecials[f.activeSpecialIndex]?.accentColor ?? baseTrail
+            : baseTrail;
       f.weaponTrail.push({ x: hand.x + f.facing * 10 * effScale, y: hand.y - 6 * effScale, color: spColor });
-      if (f.weaponTrail.length > 11) f.weaponTrail.shift();
+      if (f.weaponTrail.length > 13) f.weaponTrail.shift();
     } else if (f.weaponTrail.length > 0) {
-      // Let the ribbon shrink away over a few frames instead of popping out
       f.weaponTrail.shift();
       if (f.weaponTrail.length > 0) f.weaponTrail.shift();
     }
@@ -1958,12 +2281,22 @@ export class SandboxEngine {
 
         // Forward step-in lunge for melee combos so strikes feel weighty and kinetic
         if (!def.rangedBasicKind && f.rootTimer <= 0) {
-          f.vx = f.facing * Math.min(270, 125 + comboIdx * 36);
+          f.vx = f.facing * Math.min(285, 132 + comboIdx * 38);
+        }
+
+        const stepAura = activeEvo?.auraColor ?? (comboIdx >= 2 ? def.glowColor : def.primaryColor);
+        if (!f.grounded) {
+          // Aerial follow-up micro-hang + sonic ring beneath attacker
+          f.vy = Math.min(f.vy, -75);
+          this.spawnRing(f.x, f.y + 8, 36 * effScale, stepAura, 0.2, 2.5);
+          this.spawnAfterimage(f, stepAura);
+        } else if (comboIdx >= 2) {
+          this.spawnAfterimage(f, stepAura);
         }
 
         const arcRadius =
           (def.basicRange + (stepDef.rangeBonus ?? 0)) *
-          (stepDef.animStyle === 'slam' || stepDef.animStyle === 'uppercut' || stepDef.animStyle === 'spin' ? 0.96 : 0.78);
+          (stepDef.animStyle === 'slam' || stepDef.animStyle === 'uppercut' || stepDef.animStyle === 'spin' ? 1.05 : 0.86);
         const arcStyle =
           stepDef.animStyle === 'shot' || stepDef.animStyle === 'burst'
             ? undefined
@@ -1972,13 +2305,22 @@ export class SandboxEngine {
               : stepDef.animStyle;
         if (arcStyle) {
           this.spawnSlashArc(
-            f.x + f.facing * (arcStyle === 'thrust' ? 32 : 24) * def.scale,
+            f.x + f.facing * (arcStyle === 'thrust' ? 34 : 25) * def.scale,
             f.y - (arcStyle === 'uppercut' ? 25 : arcStyle === 'slam' ? 14 : 18) * def.scale,
             arcRadius,
-            comboIdx >= 2 ? def.glowColor : def.primaryColor,
+            stepAura,
             f.facing,
             arcStyle,
             comboIdx
+          );
+          // Kinetic swing sparks burst from every basic strike
+          this.spawnDirectionalSparks(
+            f.x + f.facing * 26 * effScale,
+            f.y - 20 * effScale,
+            f.facing,
+            stepAura,
+            comboIdx >= 2 ? 7 : 4,
+            210
           );
         }
       }
@@ -1994,9 +2336,15 @@ export class SandboxEngine {
       if (f.actionTimer >= f.actionDuration) {
         f.action = 'recovery';
         f.actionTimer = 0;
-        const inCombo = f.comboWindowTimer > 0 && f.comboStep > 0;
-        f.actionDuration = inCombo ? 0.25 : 0.36;
-        f.basicCooldownTimer = inCombo ? Math.max(0.76, def.basicCooldown * 0.74) : def.basicCooldown;
+        const profileTempo = getFighterAiProfile(f.archetypeId).attackTempo;
+        const inCombo = f.comboWindowTimer > 0 && f.comboCount > 0;
+        const airChain = !f.grounded && inCombo;
+        f.actionDuration = (airChain ? 0.09 : inCombo ? 0.16 : 0.31) / Math.max(0.75, profileTempo);
+        f.basicCooldownTimer = airChain
+          ? Math.max(0.24, (def.basicCooldown * 0.28) / profileTempo)
+          : inCombo
+            ? Math.max(0.45, (def.basicCooldown * 0.56) / profileTempo)
+            : def.basicCooldown / Math.max(0.75, profileTempo);
       }
       return;
     }
@@ -2064,16 +2412,236 @@ export class SandboxEngine {
       return;
     }
 
-    // AI Decision for idle / advance / retreat / evade / block / beg (supports Team & FFA modes)
-    const cmd = decideFighterAi(
-      f,
-      this.fighters,
-      bounds.right - bounds.left,
-      Math.random,
-      this.ffaMode,
-      this.projectiles,
-      this.hazards
-    );
+    // Active Grapple Hold / Drag / Beatdown / Bite: pin victim, execute sub-action, or unleash throw!
+    if (f.action === 'grab_hold' || f.action === 'grab_drag' || f.action === 'grab_beatdown' || f.action === 'grab_bite') {
+      const victim = f.grabbingTargetId !== null ? this.fighters.find((o) => o.id === f.grabbingTargetId) ?? null : null;
+      if (!victim || victim.action === 'dead' || f.stunTimer > 0 || f.freezeTimer > 0) {
+        this.releaseGrapple(f, victim);
+        return;
+      }
+      const prevTimer = f.grabTimer;
+      f.grabTimer += dt;
+      const anchor = getGrappleHoldAnchor(f, victim, bounds);
+      victim.x = anchor.x;
+      victim.y = anchor.y;
+      victim.vx = 0;
+      victim.vy = 0;
+      victim.grounded = f.action === 'grab_drag';
+      victim.facing = f.action === 'grab_drag' ? f.dragDir : ((f.facing * -1) as 1 | -1);
+
+      // Victim grapple break-free struggle check (harder to escape mid-beatdown/bite)
+      if (
+        f.action === 'grab_hold' &&
+        f.grabTimer >= 0.34 &&
+        f.grabPummelsDone === 1 &&
+        victim.stunTimer <= 0 &&
+        victim.freezeTimer <= 0 &&
+        victim.hp / Math.max(1, victim.maxHp) > 0.32 &&
+        Math.random() < Math.min(0.28, 0.14 * (ARCHETYPES[victim.archetypeId].mass / Math.max(0.5, def.mass)))
+      ) {
+        sound.playGrappleBreak();
+        this.releaseGrapple(f, victim);
+        applyImpulseToFighter(f, -f.facing * 260, -120, 0);
+        applyImpulseToFighter(victim, f.facing * 260, -140, 0);
+        this.spawnRing((f.x + victim.x) * 0.5, f.y - 20, 62, '#38bdf8', 0.24, 3);
+        this.spawnFloater(victim.x, victim.y - 68, 'BREAK FREE!', '#38bdf8', 1.0);
+        return;
+      }
+
+      if (f.action === 'grab_drag') {
+        f.vx = f.dragDir * 245;
+        f.facing = f.dragDir;
+        if (Math.floor(prevTimer * 7) !== Math.floor(f.grabTimer * 7)) {
+          sound.playDragScrape();
+          this.spawnGroundDust(victim.x, bounds.floorY, -f.dragDir, 6, '#cbd5e1');
+          this.spawnBurst(victim.x, bounds.floorY - 4, '#fb923c', 4, 140, 'spark');
+          this.applyHitWithEffects(f, victim, Math.max(4, Math.round(def.basicDamage * 0.28)), 0, 0, 0, f.x, true, '#fb923c');
+        }
+        // Slam straight into wall if dragged near arena boundary!
+        if (f.x <= bounds.left + 58 || f.x >= bounds.right - 58) {
+          this.executeGrappleThrow(f, victim, bounds);
+          return;
+        }
+      } else if (f.action === 'grab_beatdown') {
+        const stepMarks = [0.16, 0.34, 0.52];
+        for (let m = 0; m < stepMarks.length; m++) {
+          if (f.grabPummelsDone === m && f.grabTimer >= stepMarks[m]) {
+            f.grabPummelsDone = m + 1;
+            sound.playBeatdownKnee();
+            this.spawnImpactFlash(victim.x, victim.y - 18, def.glowColor, 1.1);
+            this.spawnBurst(victim.x, victim.y - 18, def.glowColor, 8, 220, 'spark');
+            this.applyHitWithEffects(f, victim, Math.max(6, Math.round(def.basicDamage * 0.42)), 0, 0, 0, f.x, true, def.glowColor);
+            if (m === 0) this.spawnFloater(victim.x, victim.y - 56, 'KNEE!', '#fb923c', 0.9);
+            else if (m === 2) this.spawnFloater(victim.x, victim.y - 62, 'HEADBUTT!', '#ef4444', 1.0);
+            break;
+          }
+        }
+      } else if (f.action === 'grab_bite') {
+        const biteMarks = [0.16, 0.4];
+        for (let m = 0; m < biteMarks.length; m++) {
+          if (f.grabPummelsDone === m && f.grabTimer >= biteMarks[m]) {
+            f.grabPummelsDone = m + 1;
+            sound.playBiteCrunch();
+            const biteDmg = Math.max(8, Math.round(def.basicDamage * 0.55));
+            const res = this.applyHitWithEffects(f, victim, biteDmg, 0, 0, 0, f.x, true, '#ef4444', 'bleed', 2.4);
+            const heal = Math.max(2, Math.round((res.finalDamage || biteDmg) * 0.38));
+            f.hp = Math.min(f.maxHp, f.hp + heal);
+            if (this.goreEnabled) {
+              this.spawnBloodSpray(victim.x, victim.y - 20, -f.facing, 9, true, false);
+            }
+            this.spawnFloater(victim.x, victim.y - 58, `BITE! +${heal}`, '#f43f5e', 0.95);
+            break;
+          }
+        }
+      } else {
+        // Spin throw clips nearby bystanders while whirling
+        if (f.grabType === 'spin' && Math.floor(prevTimer * 6) !== Math.floor(f.grabTimer * 6)) {
+          sound.playThrowWhoosh();
+          for (const bystander of this.fighters) {
+            if (bystander.id === victim.id || !isHostile(f, bystander, this.ffaMode) || bystander.action === 'dead') continue;
+            if (Math.hypot(bystander.x - f.x, bystander.y - f.y) <= 85) {
+              this.applyHitWithEffects(f, bystander, 14, (bystander.x >= f.x ? 1 : -1) * 340, -190, 0.45, f.x, false, '#fbbf24');
+            }
+          }
+        }
+        // Classic clinch pummel midway through hold
+        if (f.grabType !== 'air_slam' && f.grabType !== 'izuna_drop' && f.grabTimer >= 0.22 && f.grabPummelsDone === 0) {
+          f.grabPummelsDone = 1;
+          sound.playPummel();
+          this.applyHitWithEffects(f, victim, Math.max(6, Math.round(def.basicDamage * 0.5)), 0, 0, 0, f.x, true, def.glowColor);
+          this.spawnFloater(victim.x, victim.y - 54, 'PUMMEL!', '#fb923c', 0.85);
+        }
+      }
+
+      if (f.grabTimer >= f.grabDuration) {
+        this.executeGrappleThrow(f, victim, bounds);
+      }
+      return;
+    }
+
+    if (f.action === 'grab_throw') {
+      f.actionTimer += dt;
+      if (f.grabType === 'izuna_drop' && !f.grounded) {
+        f.vy = Math.max(f.vy, 480);
+      }
+      if (f.actionTimer >= f.actionDuration) {
+        f.action = 'recovery';
+        f.actionTimer = 0;
+        f.actionDuration = 0.2;
+      }
+      return;
+    }
+
+    if (f.action === 'air_shoot') {
+      f.actionTimer += dt;
+      f.vy = Math.min(f.vy, 38); // brief mid-air hang while firing
+      if (f.actionTimer >= 0.11 && !f.basicDidHit) {
+        f.basicDidHit = true;
+        this.executeAerialShot(f);
+      }
+      if (f.actionTimer >= f.actionDuration) {
+        const profileTempo = getFighterAiProfile(f.archetypeId).attackTempo;
+        f.action = 'recovery';
+        f.actionTimer = 0;
+        f.actionDuration = 0.12 / Math.max(0.75, profileTempo);
+        f.basicCooldownTimer = Math.max(0.32, (def.basicCooldown * 0.34) / profileTempo);
+      }
+      return;
+    }
+
+    if (f.action === 'finisher_active') {
+      const prevT = f.actionTimer;
+      f.actionTimer += dt;
+      const finVictim = f.finisherTargetId !== null ? this.fighters.find((o) => o.id === f.finisherTargetId) ?? null : null;
+      const p = f.actionDuration > 0 ? Math.min(1, f.actionTimer / f.actionDuration) : 1;
+      // Phase 1: rush / dash toward the defeated target
+      if (p < 0.35 && finVictim) {
+        const dxV = finVictim.x - f.x;
+        f.facing = dxV >= 0 ? 1 : -1;
+        if (Math.abs(dxV) > 48) {
+          f.vx = f.facing * 520;
+        } else {
+          f.vx *= 0.6;
+        }
+        if (Math.floor(prevT * 18) !== Math.floor(f.actionTimer * 18)) {
+          this.spawnAfterimage(f, def.finisher.color);
+        }
+      } else {
+        f.vx *= 0.7;
+      }
+      // Phase 2: execute signature finishing burst at impact peak!
+      if (p >= 0.36 && !f.specialDidTrigger) {
+        f.specialDidTrigger = true;
+        this.executeFinisherPeak(f, finVictim);
+      }
+      if (f.actionTimer >= f.actionDuration) {
+        f.action = 'idle';
+        f.finisherTargetId = null;
+      }
+      return;
+    }
+
+    if (f.action === 'air_slam') {
+      f.actionTimer += dt;
+      f.vy = Math.max(f.vy, 580);
+      f.vx = f.facing * 210;
+      const slamTarget = findNearestEnemy(f, this.fighters, this.ffaMode);
+      if (slamTarget && Math.hypot(slamTarget.x - f.x, slamTarget.y - f.y) <= 68 && f.actionTimer >= 0.06) {
+        sound.playAirSpike();
+        this.applyHitWithEffects(f, slamTarget, Math.round(def.basicDamage * 1.45), f.facing * 220, 560, 0.85, f.x, false, def.glowColor);
+        this.spawnRing(slamTarget.x, slamTarget.y, 76, '#fb923c', 0.28, 4.5);
+        this.spawnFloater(slamTarget.x, slamTarget.y - 60, 'AIR SPIKE!', '#fb923c', 1.15);
+        f.action = 'recovery';
+        f.actionTimer = 0;
+        f.actionDuration = 0.24;
+        return;
+      }
+      if (f.grounded || f.actionTimer >= 0.65) {
+        sound.playFloorSlam();
+        this.spawnGroundDust(f.x, bounds.floorY, 0, 12, '#cbd5e1');
+        this.spawnRing(f.x, bounds.floorY - 4, 88, def.glowColor, 0.28, 4.5);
+        for (const other of this.fighters) {
+          if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && Math.hypot(other.x - f.x, other.y - f.y) <= 92) {
+            this.applyHitWithEffects(f, other, Math.round(def.basicDamage * 1.2), (other.x >= f.x ? 1 : -1) * 320, -240, 0.58, f.x, false, def.glowColor);
+          }
+        }
+        f.action = 'recovery';
+        f.actionTimer = 0;
+        f.actionDuration = 0.26;
+      }
+      return;
+    }
+
+    if (f.action === 'taunt') {
+      f.actionTimer += dt;
+      f.vx = 0;
+      if (f.actionTimer >= f.actionDuration) {
+        f.superMeter = Math.min(100, f.superMeter + 12);
+        f.action = 'idle';
+      }
+      return;
+    }
+
+    // Grabbed victim is pinned by grappler
+    if (f.grabbedById !== null) {
+      return;
+    }
+
+    const profile = getFighterAiProfile(f.archetypeId);
+    let cmd = this.cachedAiCmds.get(f.id);
+    if (!cmd || f.aiThinkTimer <= 0 || f.action === 'block') {
+      cmd = decideFighterAi(
+        f,
+        this.fighters,
+        bounds.right - bounds.left,
+        Math.random,
+        this.ffaMode,
+        this.projectiles,
+        this.hazards
+      );
+      this.cachedAiCmds.set(f.id, cmd);
+      f.aiThinkTimer = profile.reactionTime;
+    }
     f.facing = cmd.newFacing;
 
     if (cmd.wantEvade) {
@@ -2082,10 +2650,113 @@ export class SandboxEngine {
       f.actionDuration = 0.24;
       f.evadeCooldown = 1.65;
       f.invulnTimer = 0.24;
-      f.vx = cmd.evadeDir * Math.max(430, def.moveSpeed * 2.15);
+      f.vx = cmd.evadeDir * Math.max(430, def.moveSpeed * 2.15 * profile.speedProfile);
       sound.playEvade();
+      sound.playDash();
       this.spawnAfterimage(f, def.glowColor);
       this.spawnBurst(f.x, bounds.floorY - 4, '#bae6fd', 6, 120, 'smoke');
+      return;
+    }
+
+    if (cmd.wantVault) {
+      f.lastVaultCooldown = 3.2;
+      f.vy = -Math.max(440, def.jumpForce * 0.82);
+      f.vx = f.facing * Math.max(360, def.moveSpeed * 1.45);
+      f.grounded = false;
+      f.invulnTimer = Math.max(f.invulnTimer, 0.22);
+      sound.playJump();
+      sound.playDash();
+      this.spawnAfterimage(f, def.glowColor);
+      this.spawnFloater(f.x, f.y - 62 * effScale, 'VAULT!', '#7dd3fc', 0.9);
+      return;
+    }
+
+    if (cmd.wantGrab) {
+      const grabTgt = findNearestEnemy(f, this.fighters, this.ffaMode, profile.intelligence);
+      if (grabTgt && grabTgt.action !== 'dead' && grabTgt.grabbedById === null && grabTgt.grabbingTargetId === null && Math.hypot(grabTgt.x - f.x, grabTgt.y - f.y) <= 84) {
+        this.startGrapple(f, grabTgt, bounds);
+        return;
+      }
+    }
+
+    if (cmd.wantAirExtendJump && !f.grounded && f.airJumpsUsed < 2) {
+      f.airJumpsUsed += 1;
+      f.vy = -Math.max(430, def.jumpForce * 0.85);
+      f.vx = f.facing * Math.max(230, def.moveSpeed * 1.15);
+      sound.playJump();
+      this.spawnRing(f.x, f.y + 18, 44, def.glowColor, 0.22, 3);
+      this.spawnAfterimage(f, def.glowColor);
+      this.spawnFloater(f.x, f.y - 54 * effScale, 'DOUBLE JUMP!', '#38bdf8', 0.88);
+      return;
+    }
+
+    if (cmd.wantAirShoot) {
+      if (f.grounded && cmd.wantJump) {
+        f.jumpCooldown = 1.15;
+        f.vy = -Math.max(465, def.jumpForce * 0.9);
+        f.vx = f.facing * Math.max(150, def.moveSpeed * 0.75);
+        f.grounded = false;
+        sound.playJump();
+        this.spawnBurst(f.x, bounds.floorY - 4, '#cbd5e1', 5, 95, 'smoke');
+      }
+      f.action = 'air_shoot';
+      f.actionTimer = 0;
+      f.actionDuration = 0.28 / Math.max(0.75, profile.attackTempo);
+      f.basicDidHit = false;
+      return;
+    }
+
+    if (cmd.wantComboDash) {
+      f.action = 'evade';
+      f.actionTimer = 0;
+      f.actionDuration = 0.16;
+      f.evadeCooldown = 0.85;
+      f.invulnTimer = Math.max(f.invulnTimer, 0.14);
+      f.vx = f.facing * Math.max(470, def.moveSpeed * 2.15 * profile.speedProfile);
+      sound.playDash();
+      this.spawnAfterimage(f, def.glowColor);
+      this.spawnFloater(f.x, f.y - 56 * effScale, 'CHAIN DASH!', '#f472b6', 0.9);
+      return;
+    }
+
+    if (cmd.wantAirSlam && !f.grounded) {
+      f.action = 'air_slam';
+      f.actionTimer = 0;
+      f.actionDuration = 0.55;
+      sound.playDash();
+      return;
+    }
+
+    if (cmd.wantAirChase && f.grounded) {
+      f.airChaseCooldown = 1.25;
+      f.jumpCooldown = 0.95;
+      f.vy = -Math.max(495, def.jumpForce * 0.96);
+      f.vx = f.facing * Math.max(270, def.moveSpeed * 1.25);
+      f.grounded = false;
+      sound.playAirLaunch();
+      this.spawnBurst(f.x, bounds.floorY - 4, def.glowColor, 6, 130, 'spark');
+      return;
+    }
+
+    if (cmd.wantGroundPound) {
+      const downedTgt = findNearestEnemy(f, this.fighters, this.ffaMode, profile.intelligence);
+      if (downedTgt && downedTgt.action === 'ragdoll' && Math.abs(downedTgt.x - f.x) <= 72) {
+        sound.playGroundPound();
+        f.basicCooldownTimer = Math.max(0.85, def.basicCooldown * 0.75);
+        this.applyHitWithEffects(f, downedTgt, Math.round(def.basicDamage * 1.1), f.facing * 120, -140, 0.35, f.x, true, def.glowColor);
+        this.spawnRing(downedTgt.x, bounds.floorY - 4, 48, '#ef4444', 0.22, 3);
+        this.spawnFloater(downedTgt.x, downedTgt.y - 52, 'GROUND POUND!', '#f87171', 0.95);
+        return;
+      }
+    }
+
+    if (cmd.wantTaunt) {
+      f.action = 'taunt';
+      f.actionTimer = 0;
+      f.actionDuration = 0.55;
+      f.tauntCooldown = 8.0;
+      sound.playTaunt();
+      this.speakLine(f, 'taunt', true);
       return;
     }
 
@@ -2112,7 +2783,7 @@ export class SandboxEngine {
       f.action = 'idle';
     }
 
-    // Bounded flight steering for aerial fighters & natural flyers
+    // Bounded flight steering strictly for genuinely winged creatures
     if (def.canFly && cmd.wantFly && f.flightEnergy > 14 && f.rootTimer <= 0) {
       if (!f.isFlying) {
         f.isFlying = true;
@@ -2122,15 +2793,12 @@ export class SandboxEngine {
           this.spawnBurst(f.x, bounds.floorY - 4, evoGlow, 7, 115, 'ember');
         }
       }
-      const flyTarget = findNearestEnemy(f, this.fighters, this.ffaMode);
+      const flyTarget = findNearestEnemy(f, this.fighters, this.ffaMode, profile.intelligence);
       const desiredY = flyTarget
         ? Math.max(bounds.top + 86 * effScale, Math.min(bounds.floorY - 96 * effScale, flyTarget.y - 26))
         : bounds.floorY - 125 * effScale;
       const dyAir = desiredY - f.y;
       f.vy += Math.max(-420, Math.min(420, dyAir * 4.5)) * dt;
-      if (Math.random() < dt * 10) {
-        this.spawnParticle(f.x + (Math.random() - 0.5) * 16, f.y + 18 * effScale, 0, 55, evoGlow, 2.8, 0.25, 'ember');
-      }
     } else if (f.isFlying && (!cmd.wantFly || f.flightEnergy <= 1)) {
       f.isFlying = false;
     }
@@ -2142,8 +2810,8 @@ export class SandboxEngine {
     if (cmd.triggerSpecialIndex >= 0) {
       if (f.comboWindowTimer > 0 && f.comboCount >= 1) {
         f.comboCount += 1;
-        f.comboDisplayTimer = 1.65;
-        f.comboWindowTimer = 1.05;
+        f.comboDisplayTimer = 1.9;
+        f.comboWindowTimer = 1.45;
       }
       this.startSpecial(f, cmd.triggerSpecialIndex);
       return;
@@ -2153,8 +2821,8 @@ export class SandboxEngine {
       f.action = 'basic_windup';
       f.actionTimer = 0;
       const hasteWindup = (f.statusEffects?.haste ?? 0) > 0 ? 0.78 : (f.statusEffects?.frostbite ?? 0) > 0 ? 1.32 : 1.0;
-      const stepTempo = def.basicCombo.length ? def.basicCombo[f.comboStep % def.basicCombo.length].pose?.t ?? 1 : 1;
-      f.actionDuration = def.basicWindup * (f.comboStep > 0 ? 0.78 : 1) * hasteWindup * Math.max(0.6, Math.min(1.5, stepTempo));
+      const tempoMult = 1 / Math.max(0.72, profile.attackTempo);
+      f.actionDuration = def.basicWindup * (f.comboCount > 0 ? 0.72 : 1) * hasteWindup * tempoMult;
       f.squashX = 1.1;
       f.squashY = 0.9;
       return;
@@ -2165,8 +2833,14 @@ export class SandboxEngine {
         (f.slowTimer > 0 || (f.statusEffects?.frostbite ?? 0) > 0 || (f.statusEffects?.shadow_bind ?? 0) > 0 ? 0.55 : 1.0) *
         ((f.statusEffects?.cripple ?? 0) > 0 ? 0.5 : 1.0);
       const hasteMult = (f.statusEffects?.haste ?? 0) > 0 ? 1.35 : 1.0;
-      const limpMult = f.hp / f.maxHp < 0.25 && f.archetypeId !== 'barbarian' ? 0.84 : 1.0;
-      const speedMult = (cmd.wantRetreat || f.fearTimer > 0 ? 1.12 : 1.0) * slowMult * hasteMult * limpMult * getFighterSpeedMultiplier(f);
+      const injSpeed = getInjurySpeedMultiplier(f);
+      const speedMult =
+        (cmd.wantRetreat || f.fearTimer > 0 ? 1.12 : 1.0) *
+        slowMult *
+        hasteMult *
+        injSpeed *
+        profile.speedProfile *
+        getFighterSpeedMultiplier(f);
       f.vx = cmd.moveDir * def.moveSpeed * speedMult;
       const wasRetreat = f.action === 'retreat';
       f.action = cmd.wantRetreat || f.fearTimer > 0 ? 'retreat' : 'advance';
@@ -2188,8 +2862,182 @@ export class SandboxEngine {
       f.grounded = false;
       f.squashX = 0.85;
       f.squashY = 1.18;
+      sound.playJump();
       this.spawnBurst(f.x, bounds.floorY - 4, '#94a3b8', 5, 80, 'smoke');
     }
+  }
+
+  private startGrapple(grappler: Fighter, victim: Fighter, bounds: ArenaBounds) {
+    const subAction = pickContextualGrappleSubAction(grappler, victim, bounds);
+    grappler.action = subAction;
+    grappler.actionTimer = 0;
+    grappler.grabbingTargetId = victim.id;
+    grappler.grabType = pickContextualThrowType(grappler, victim, this.fighters, bounds);
+    grappler.grabTimer = 0;
+    if (subAction === 'grab_drag') {
+      const center = (bounds.left + bounds.right) * 0.5;
+      grappler.dragDir = grappler.x < center ? -1 : 1; // drag toward closer wall/hazard!
+      grappler.facing = grappler.dragDir;
+      grappler.grabDuration = 0.68;
+    } else if (subAction === 'grab_beatdown') {
+      grappler.grabDuration = 0.66;
+    } else if (subAction === 'grab_bite') {
+      grappler.grabDuration = 0.58;
+    } else {
+      grappler.grabDuration = grappler.grabType === 'air_slam' || grappler.grabType === 'izuna_drop' ? 0.28 : grappler.grabType === 'spin' ? 0.72 : 0.56;
+    }
+    grappler.grabPummelsDone = 0;
+    grappler.grabCooldown = 2.8;
+
+    victim.grabbedById = grappler.id;
+    victim.action = 'idle';
+    victim.actionTimer = 0;
+    victim.activeSpecialIndex = -1;
+    victim.blockTimer = 0;
+    victim.vx = 0;
+    victim.vy = 0;
+    victim.lastAttackerId = grappler.id;
+
+    sound.playGrabCatch();
+    this.spawnRing(victim.x, victim.y - 18, 42, '#fbbf24', 0.2, 2.5);
+    const grabTag =
+      subAction === 'grab_drag'
+        ? 'DRAGGED!'
+        : subAction === 'grab_beatdown'
+          ? 'CLINCH LOCK!'
+          : subAction === 'grab_bite'
+            ? 'JAWS CLAMPED!'
+            : grappler.grabType === 'air_slam' || grappler.grabType === 'izuna_drop'
+              ? 'AIR CATCH!'
+              : 'GRABBED!';
+    this.spawnFloater(victim.x, victim.y - 58, grabTag, '#fbbf24', 0.98);
+  }
+
+  private releaseGrapple(grappler: Fighter, victim: Fighter | null) {
+    if (victim && victim.grabbedById === grappler.id) {
+      victim.grabbedById = null;
+    }
+    grappler.grabbingTargetId = null;
+    grappler.grabType = null;
+    grappler.grabTimer = 0;
+    if (
+      grappler.action === 'grab_hold' ||
+      grappler.action === 'grab_drag' ||
+      grappler.action === 'grab_beatdown' ||
+      grappler.action === 'grab_bite'
+    ) {
+      grappler.action = 'idle';
+    }
+  }
+
+  private executeGrappleThrow(grappler: Fighter, victim: Fighter, bounds: ArenaBounds) {
+    const def = ARCHETYPES[grappler.archetypeId];
+    const kind = grappler.grabType ?? 'chokeslam';
+    this.releaseGrapple(grappler, victim);
+    grappler.action = 'grab_throw';
+    grappler.actionTimer = 0;
+    grappler.actionDuration = kind === 'powerbomb' || kind === 'izuna_drop' ? 0.36 : 0.28;
+
+    const baseThrowDmg = Math.max(16, Math.round(def.basicDamage * 1.48));
+    const center = (bounds.left + bounds.right) * 0.5;
+    let kbX = grappler.facing * 480;
+    let kbY = -280;
+    let label = 'THROW!';
+
+    if (kind === 'chokeslam') {
+      label = 'CHOKESLAM!';
+      kbX = grappler.facing * 140;
+      kbY = 600;
+      victim.wasSpiked = true;
+      sound.playFloorSlam();
+      this.spawnGroundDust(victim.x, bounds.floorY, 0, 14, '#cbd5e1');
+      this.addGroundDecal(victim.x, bounds.floorY - 2, 48, '#475569');
+    } else if (kind === 'drag_slam') {
+      label = 'DRAG SLAM!';
+      kbX = grappler.facing * 320;
+      kbY = 580;
+      victim.wasSpiked = true;
+      sound.playFloorSlam();
+      this.spawnGroundDust(victim.x, bounds.floorY, 0, 16, '#fb923c');
+      this.addGroundDecal(victim.x, bounds.floorY - 2, 56, '#475569');
+    } else if (kind === 'powerbomb') {
+      label = 'POWERBOMB!';
+      kbX = grappler.facing * 165;
+      kbY = 650;
+      victim.wasSpiked = true;
+      sound.playFloorSlam();
+      sound.playExplosion();
+      this.spawnGroundDust(victim.x, bounds.floorY, 0, 18, '#fbbf24');
+      this.addGroundDecal(victim.x, bounds.floorY - 2, 62, '#1c1917');
+    } else if (kind === 'izuna_drop') {
+      label = 'IZUNA DROP!';
+      kbX = grappler.facing * 195;
+      kbY = 680;
+      victim.wasSpiked = true;
+      grappler.vy = 380;
+      sound.playAirSpike();
+      sound.playFloorSlam();
+      this.spawnStarburst(victim.x, victim.y, 92, '#c084fc', 10, 0.24);
+    } else if (kind === 'bite_maul') {
+      label = 'SAVAGE RIP!';
+      kbX = grappler.facing * 520;
+      kbY = -310;
+      sound.playBiteCrunch();
+      sound.playThrowWhoosh();
+      if (this.goreEnabled) this.spawnBloodSpray(victim.x, victim.y - 18, grappler.facing, 14, true, false);
+    } else if (kind === 'beatdown_launch') {
+      label = 'BEATDOWN LAUNCH!';
+      kbX = grappler.facing * 240;
+      kbY = -540;
+      sound.playAirLaunch();
+    } else if (kind === 'meteor_throw') {
+      label = 'METEOR HURL!';
+      kbX = grappler.facing * 560;
+      kbY = 580;
+      victim.wasSpiked = true;
+      sound.playAirSpike();
+    } else if (kind === 'suplex') {
+      label = 'SUPLEX!';
+      victim.x = Math.max(bounds.left + 32, Math.min(bounds.right - 32, grappler.x - grappler.facing * 36));
+      kbX = -grappler.facing * 420;
+      kbY = -360;
+      sound.playThrowWhoosh();
+      sound.playFloorSlam();
+    } else if (kind === 'wall_hurl') {
+      label = 'WALL HURL!';
+      const toLeftWall = grappler.x - bounds.left < bounds.right - grappler.x;
+      const hurlDir = toLeftWall ? -1 : 1;
+      kbX = hurlDir * 740;
+      kbY = -180;
+      sound.playThrowWhoosh();
+    } else if (kind === 'air_slam') {
+      label = 'AIR PILEDRIVER!';
+      kbX = grappler.facing * 180;
+      kbY = 660;
+      victim.wasSpiked = true;
+      grappler.vy = 420;
+      sound.playAirSpike();
+    } else if (kind === 'crowd_bowl') {
+      label = 'CROWD BOWL!';
+      const foes = this.fighters.filter((o) => o.id !== victim.id && isHostile(grappler, o, this.ffaMode) && o.action !== 'dead');
+      const targetCluster = foes.sort((a, b) => Math.abs(a.x - grappler.x) - Math.abs(b.x - grappler.x))[0];
+      const bowlDir = targetCluster ? (targetCluster.x >= grappler.x ? 1 : -1) : grappler.x < center ? 1 : -1;
+      kbX = bowlDir * 660;
+      kbY = -150;
+      sound.playThrowWhoosh();
+    } else {
+      label = 'CYCLONE THROW!';
+      kbX = grappler.facing * 600;
+      kbY = -340;
+      sound.playThrowWhoosh();
+    }
+
+    this.applyHitWithEffects(grappler, victim, baseThrowDmg, kbX, kbY, 0.92, grappler.x - Math.sign(kbX || 1) * 12, true, def.glowColor);
+    grappler.comboCount += 1;
+    grappler.comboWindowTimer = 1.95;
+    grappler.comboDisplayTimer = 1.95;
+    this.spawnRing(victim.x, victim.y - 16, 82, def.glowColor, 0.3, 4.5);
+    this.spawnFloater(victim.x, victim.y - 68, label, '#fbbf24', 1.15);
   }
 
   private startSpecial(f: Fighter, index: number) {
@@ -2246,8 +3094,81 @@ export class SandboxEngine {
     this.spawnBurst(f.x, f.y - 22 * effScale, def.auraColor, 6, 120, 'ember');
   }
 
+  private executeAerialShot(f: Fighter) {
+    const def = ARCHETYPES[f.archetypeId];
+    const profile = getFighterAiProfile(f.archetypeId);
+    const target = findNearestEnemy(f, this.fighters, this.ffaMode);
+    const kind: Projectile['kind'] = def.rangedBasicKind ?? 'spark_orb';
+    const evo = getActiveEvolutionDef(f.archetypeId, f.evolutionStage);
+    const color = evo?.auraColor ?? def.glowColor;
+    const speedMap: Record<string, number> = {
+      scatter: 920,
+      rifle_round: 1020,
+      bullet: 920,
+      bolt: 790,
+      arrow: 710,
+      wind_bolt: 790,
+      ice_lance: 660,
+      fireball: 570,
+      soul_skull: 580,
+      spark_orb: 590,
+      purple_orb: 590,
+      green_orb: 590,
+      shadow_ball: 580,
+      force_ball: 570,
+      eyebeam_bolt: 820,
+      feather_dart: 760,
+      razor_glaive: 700,
+      spirit_slash: 740,
+    };
+    const spd = speedMap[kind] ?? 620;
+    const muzzleX = f.x + f.facing * 24;
+    const muzzleY = f.y - 22;
+    let tx = target ? target.x : f.x + f.facing * 320;
+    let ty = target ? target.y - 18 : f.y + 40;
+    if (target) {
+      f.facing = target.x >= f.x ? 1 : -1;
+      const dist = Math.hypot(target.x - muzzleX, target.y - 18 - muzzleY);
+      const leadScale = Math.max(0.15, (profile.intelligence - 0.15) * 0.95);
+      const flightT = Math.min(0.45, dist / Math.max(320, spd)) * leadScale;
+      tx += target.vx * flightT;
+      ty += target.vy * flightT * 0.5;
+    }
+    const baseAngle = Math.atan2(ty - muzzleY, tx - muzzleX);
+    const burstCount = !f.grounded && (profile.aerialAggression >= 0.65 || f.comboCount >= 3) ? 3 : 2;
+    const spread = 0.13;
+    const dmg = Math.max(4, Math.round(def.basicDamage * 0.72));
+
+    for (let i = 0; i < burstCount; i++) {
+      const ang = baseAngle + (i - (burstCount - 1) / 2) * spread;
+      this.spawnProjectile(
+        f,
+        muzzleX,
+        muzzleY,
+        Math.cos(ang) * spd,
+        Math.sin(ang) * spd,
+        kind === 'boulder' ? 11 : 7,
+        dmg,
+        def.basicKnockback * 0.75,
+        target && !target.grounded ? -180 : -110,
+        0.08,
+        color,
+        kind,
+        kind === 'soul_wisp',
+        kind === 'rifle_round' || kind === 'spirit_slash'
+      );
+    }
+    sound.playAirShoot();
+    f.vy = Math.min(f.vy, -195);
+    f.grounded = false;
+    f.comboWindowTimer = Math.max(f.comboWindowTimer, 2.0);
+    this.spawnImpactFlash(muzzleX, muzzleY, color, 0.72);
+    this.spawnRing(f.x, f.y - 16, 44, color, 0.2, 2.6);
+  }
+
   private executeBasicStrike(f: Fighter) {
     const def = ARCHETYPES[f.archetypeId];
+    const profile = getFighterAiProfile(f.archetypeId);
     const target = findNearestEnemy(f, this.fighters, this.ffaMode);
     const comboIdx = f.comboStep % def.basicCombo.length;
     const stepDef = def.basicCombo[comboIdx];
@@ -2271,9 +3192,8 @@ export class SandboxEngine {
     // Ranged basic attacks: casters fire on shot/burst steps, or whenever the foe is out of melee reach
     const isShotStep = stepDef.animStyle === 'shot' || stepDef.animStyle === 'burst';
     if (def.rangedBasicKind && (isShotStep || !target || Math.abs(target.x - f.x) > 120)) {
-      const tx = target ? target.x : f.x + f.facing * 360;
-      const ty = target ? target.y - 16 : f.y - 20;
-      const angle = Math.atan2(ty - (f.y - 20), tx - f.x);
+      let tx = target ? target.x : f.x + f.facing * 360;
+      let ty = target ? target.y - 16 : f.y - 20;
       const speedMap: Record<string, number> = {
         scatter: 900,
         rifle_round: 980,
@@ -2305,6 +3225,14 @@ export class SandboxEngine {
         spirit_slash: 700,
       };
       const spd = speedMap[def.rangedBasicKind] ?? 540;
+      if (target) {
+        const dist = Math.hypot(tx - f.x, ty - (f.y - 20));
+        const leadScale = Math.max(0.1, (profile.intelligence - 0.15) * 0.92);
+        const leadT = Math.min(0.42, dist / Math.max(320, spd)) * leadScale;
+        tx += target.vx * leadT;
+        ty += target.vy * leadT * 0.45;
+      }
+      const angle = Math.atan2(ty - (f.y - 20), tx - f.x);
       const shots = Math.max(1, stepDef.projCount ?? 1);
       const spread = stepDef.projSpread ?? 0.14;
       for (let k = 1; k < shots; k++) {
@@ -2312,7 +3240,6 @@ export class SandboxEngine {
         this.spawnProjectile(f, f.x + f.facing * 24, f.y - 22, Math.cos(a2) * spd, Math.sin(a2) * spd, 6, Math.max(1, Math.round(strikeDamage * 0.7)), stepDef.knockbackX || def.basicKnockback, stepDef.knockbackY ?? -100, stepDef.ragdollForce ?? 0.05, stepColor, def.rangedBasicKind, !!stepDef.homing, !!stepDef.piercing, { status: stepDef.status, statusDuration: stepDef.statusDuration });
       }
       this.spawnImpactFlash(f.x + f.facing * 26, f.y - 22, stepColor, 0.5);
-      if (def.comboKit) playImpactFx(this.kit, stepDef.fx ?? def.comboKit.impact, f.x + f.facing * 30, f.y - 22, f.facing, stepColor);
       if (stepDef.aoeRadius && target && Math.abs(target.x - f.x) < stepDef.aoeRadius + 40) {
         this.spawnRing(f.x, f.y - 18, stepDef.aoeRadius, stepColor, 0.3, 3.5);
         for (const other of this.fighters) {
@@ -2355,8 +3282,30 @@ export class SandboxEngine {
       return;
     }
 
-    // Melee basic combo strike + Weapon Clash check!
+    // Melee basic combo strike + Projectile Deflection + Weapon Clash check!
     const effRange = (def.rangedBasicKind ? Math.min(def.basicRange, 105) : def.basicRange) + (stepDef.rangeBonus ?? 0);
+
+    // Melee Projectile Deflection: bat incoming projectiles straight back at enemies!
+    if (!def.rangedBasicKind) {
+      for (const proj of this.projectiles) {
+        if (proj.ownerId === f.id || !isHostile(f, { id: proj.ownerId, team: proj.team }, this.ffaMode)) continue;
+        if (Math.abs(proj.x - f.x) <= effRange + 28 && Math.abs(proj.y - (f.y - 20)) <= 62) {
+          proj.ownerId = f.id;
+          proj.team = f.team;
+          proj.vx = -proj.vx * 1.25;
+          proj.vy = -proj.vy * 1.05 - 25;
+          proj.damage = Math.round(proj.damage * 1.22);
+          proj.hitIds.clear();
+          proj.color = '#fde047';
+          sound.playProjectileDeflect();
+          this.spawnBloom(proj.x, proj.y, 75, '#fde047', 0.2, 0.8);
+          this.spawnBurst(proj.x, proj.y, '#fef08a', 10, 220, 'spark');
+          this.spawnFloater(f.x, f.y - 58 * def.scale, 'DEFLECT!', '#fde047', 1.1);
+          break;
+        }
+      }
+    }
+
     let hitLanded = false;
     const hitCount = Math.max(1, stepDef.hitCount ?? 1);
     for (let i = 0; i < this.fighters.length; i++) {
@@ -2394,14 +3343,27 @@ export class SandboxEngine {
 
         const strikeEvo = getActiveEvolutionDef(f.archetypeId, f.evolutionStage);
         const strikeColor = strikeEvo?.auraColor ?? def.glowColor;
-        const perHit = hitCount > 1 ? Math.max(1, Math.round((strikeDamage * 1.15) / hitCount)) : strikeDamage;
+        const basePerHit = hitCount > 1 ? Math.max(1, Math.round((strikeDamage * 1.15) / hitCount)) : strikeDamage;
+        const ctxMod = evaluateContextualStrikeModifiers(
+          f,
+          other,
+          stepDef,
+          basePerHit,
+          stepDef.knockbackX || def.basicKnockback,
+          stepDef.knockbackY ?? -130
+        );
+        const perHit = Math.max(1, Math.round(basePerHit * ctxMod.damageMult));
+        const finalKbX = ctxMod.kbXOverride ?? (stepDef.knockbackX || def.basicKnockback);
+        const finalKbY = ctxMod.kbYOverride ?? (stepDef.knockbackY ?? -130);
+        const finalRag = ctxMod.forceRagdoll ?? (stepDef.ragdollForce ?? 0.1);
+
         const res = this.applyHitWithEffects(
           f,
           other,
           perHit,
-          stepDef.knockbackX || def.basicKnockback,
-          stepDef.knockbackY ?? -130,
-          stepDef.ragdollForce ?? 0.1,
+          finalKbX,
+          finalKbY,
+          finalRag,
           f.x,
           false,
           strikeColor,
@@ -2410,6 +3372,29 @@ export class SandboxEngine {
         );
         if (res.finalDamage > 0 && !res.parried) {
           hitLanded = true;
+          if (!f.grounded || !other.grounded) {
+            // Keep attacker suspended slightly mid-air during aerial juggles!
+            f.vy = Math.min(f.vy, -120);
+            f.grounded = false;
+            this.spawnRing(other.x, other.y - 16, 48, strikeColor, 0.22, 3.2);
+          }
+          if (ctxMod.isCrit) {
+            sound.playCritHit();
+            this.spawnStarburst(other.x, other.y - 20, 88, '#fbbf24', 10, 0.22);
+            this.spawnSlashArc(other.x, other.y - 20, 58, '#ffffff', f.facing, 'backhand', comboIdx);
+          }
+          if (ctxMod.isAirSpike) sound.playAirSpike();
+          else if (finalKbY <= -350) sound.playAirLaunch();
+          else if (stepDef.animStyle === 'sweep') sound.playSweep();
+          if (ctxMod.tags.length > 0) {
+            this.spawnFloater(
+              other.x,
+              other.y - 78,
+              ctxMod.tags.slice(0, 2).join(' · '),
+              ctxMod.isCrit ? '#fbbf24' : ctxMod.isAirCombo ? '#38bdf8' : '#f472b6',
+              ctxMod.isCrit ? 1.08 : 0.96
+            );
+          }
           // Multi-hit steps queue their follow-up hits a few frames apart
           for (let k = 1; k < hitCount; k++) {
             this.pendingStrikes.push({ attackerId: f.id, targetId: other.id, delay: k * 0.075, damage: perHit, kbX: (stepDef.knockbackX || def.basicKnockback) * 0.5, kbY: (stepDef.knockbackY ?? -130) * 0.4, rag: 0.05, color: strikeColor, range: effRange * 1.4 });
@@ -2420,19 +3405,14 @@ export class SandboxEngine {
             this.spawnFloater(f.x, f.y - 60, `+${heal}`, '#f43f5e', 0.8);
           }
           if (stepDef.pullX) applyImpulseToFighter(other, Math.sign(f.x - other.x) * Math.abs(stepDef.pullX) * 1.4, -60, 0);
-          // Fighter-specific impact on every connecting hit, and its own closing flourish on the last one
-          const kit = def.comboKit;
-          if (kit) {
-            playImpactFx(this.kit, stepDef.fx ?? kit.impact, other.x - f.facing * 6, other.y - 22, f.facing, stepColor);
-            if (isLastStep) playFinaleFx(this.kit, kit.finale, other.x, other.y - 20, f.facing, stepColor, this.getBounds().floorY);
-            sound.playSignature(`${f.archetypeId}:${comboIdx}`, isLastStep);
-          } else if (isLastStep) {
-            this.spawnRing(other.x, other.y - 20, 54, stepColor, 0.26, 3.5);
-            this.spawnStarburst(other.x, other.y - 20, 70, stepColor, 8, 0.2);
+          if (isLastStep || ctxMod.isAirCombo) {
+            this.spawnRing(other.x, other.y - 20, isLastStep ? 64 : 46, stepColor, 0.26, 3.8);
+            this.spawnStarburst(other.x, other.y - 20, isLastStep ? 78 : 56, stepColor, 8, 0.2);
+            this.spawnBloom(other.x, other.y - 20, 74, stepColor, 0.2, 0.65);
           }
           if (f.evolutionStage > 0 && strikeEvo) {
             this.spawnRing(other.x, other.y - 18, 28 + f.evolutionStage * 12, strikeEvo.auraColor, 0.22, 2 + f.evolutionStage * 0.6);
-            this.spawnBurst(other.x, other.y - 18, strikeEvo.auraColor, 4 + f.evolutionStage * 3, 210, 'spark');
+            this.spawnBurst(other.x, other.y - 18, strikeEvo.auraColor, 5 + f.evolutionStage * 3, 225, 'spark');
           }
         }
       }
@@ -2456,16 +3436,25 @@ export class SandboxEngine {
 
     // Always cycle to next combo variation so basic attacks stay varied across every swing!
     f.comboStep = (f.comboStep + 1) % def.basicCombo.length;
-    f.comboWindowTimer = 1.45;
+    f.comboWindowTimer = !f.grounded ? 2.15 : 1.85;
     if (hitLanded) {
       f.comboCount += 1;
-      f.comboDisplayTimer = 1.65;
+      f.comboDisplayTimer = 1.95;
+      if (f.comboCount === 5 || f.comboCount === 8 || f.comboCount === 12 || f.comboCount === 18 || (f.comboCount >= 25 && f.comboCount % 5 === 0)) {
+        sound.playComboMilestone(f.comboCount);
+        this.spawnFloater(
+          f.x,
+          f.y - 92 * def.scale,
+          f.comboCount >= 12 ? `UNLIMITED x${f.comboCount}!` : `COMBO CHAIN x${f.comboCount}!`,
+          f.comboCount >= 12 ? '#f43f5e' : '#38bdf8',
+          1.22
+        );
+      }
     }
   }
 
   private onSpecialStart(f: Fighter, sp: SpecialAttackDef) {
     if (!sp.isUltimate) f.lastSpecialUsed = sp;
-    sound.playSignature(sp.id, !!sp.isUltimate);
     const target = findNearestEnemy(f, this.fighters, this.ffaMode);
     const dir = target ? (target.x >= f.x ? 1 : -1) : f.facing;
     f.facing = dir;
@@ -2476,9 +3465,39 @@ export class SandboxEngine {
     }
 
     switch (sp.style) {
+      case 'dash_slash': {
+        sound.playSlash(true);
+        this.spawnAfterimage(f, sp.accentColor);
+        this.spawnBloom(f.x, f.y - 18, 95, sp.accentColor, 0.22, 0.75);
+        f.vx = dir * 920;
+        f.invulnTimer = 0.2;
+        this.spawnSlashArc(f.x + dir * 32, f.y - 18, 65, sp.accentColor, dir);
+        break;
+      }
       case 'crescent_wave': {
         sound.playSlash(true);
         this.spawnProjectile(f, f.x + dir * 24, f.y - 18, dir * 640, 0, 22, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, sp.accentColor, 'crescent', false, true);
+        break;
+      }
+      case 'launcher_slam': {
+        sound.playSlash(true);
+        f.vy = -440;
+        f.vx = dir * 210;
+        f.grounded = false;
+        this.spawnSlashArc(f.x + dir * 26, f.y - 22, 72, sp.accentColor, dir);
+        break;
+      }
+      case 'shield_charge': {
+        sound.playSlash(true);
+        this.spawnAfterimage(f, sp.accentColor);
+        f.vx = dir * 690;
+        this.spawnRing(f.x, f.y - 14, 48, sp.accentColor, 0.25, 3);
+        break;
+      }
+      case 'sun_slam': {
+        f.vy = -510;
+        f.vx = dir * 230;
+        f.grounded = false;
         break;
       }
       case 'bastion_heal': {
@@ -2620,7 +3639,6 @@ export class SandboxEngine {
           kind: 'beam_line',
           triggered: true,
           hitIds: new Set(),
-          style: 'rail',
         });
         this.checkBeamHits(f, f.x, f.y - 22, endX, endY, sp, true);
         break;
@@ -2644,17 +3662,17 @@ export class SandboxEngine {
           id: this.nextHazardId++,
           ownerId: f.id,
           team: f.team,
-          x: Math.max(b.left + 80, Math.min(b.right - 80, f.x + dir * 120)),
+          x: f.x + dir * 40,
           y: b.floorY,
-          radius: 70,
-          delay: 0.3,
-          maxDelay: 0.3,
+          radius: 90,
+          delay: 0.25,
+          maxDelay: 0.25,
           duration: 7.0,
           damage: sp.damage,
           knockbackY: sp.knockbackY,
           ragdollForce: sp.ragdollForce,
           color: sp.accentColor,
-          kind: 'laser_trip',
+          kind: 'arc_mine',
           triggered: false,
           hitIds: new Set(),
         });
@@ -2753,6 +3771,13 @@ export class SandboxEngine {
         }
         break;
       }
+      case 'tornado_kick': {
+        sound.playSlash(true);
+        f.vy = -370;
+        f.vx = dir * 260;
+        f.grounded = false;
+        break;
+      }
       case 'thunderclap_dash': {
         sound.playZap();
         const enemies = this.fighters
@@ -2818,7 +3843,6 @@ export class SandboxEngine {
           kind: 'beam_line',
           triggered: true,
           hitIds: new Set(),
-          style: 'tempest',
         });
         this.checkBeamHits(f, f.x, f.y - 22, endX, endY, sp, true);
         break;
@@ -2876,6 +3900,17 @@ export class SandboxEngine {
         sound.playSlash(true);
         const angle = target ? Math.atan2(target.y - 16 - (f.y - 20), target.x - f.x) : dir === 1 ? 0 : Math.PI;
         this.spawnProjectile(f, f.x + dir * 24, f.y - 20, Math.cos(angle) * 580, Math.sin(angle) * 580, 22, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, sp.accentColor, 'boomerang_scythe', false, true);
+        break;
+      }
+      case 'blood_frenzy': {
+        sound.playSlash(true);
+        this.spawnAfterimage(f, sp.accentColor);
+        f.vx = dir * (sp.style === 'blood_frenzy' ? 760 : 540);
+        this.spawnSlashArc(f.x + dir * 28, f.y - 18, 56, sp.accentColor, dir);
+        {
+          this.spawnBloom(f.x, f.y - 18, 95, '#ef4444', 0.25, 0.8);
+          this.spawnBurst(f.x, f.y - 18, '#fb7185', 14, 210, 'ember');
+        }
         break;
       }
       case 'rally_cry': {
@@ -2979,17 +4014,15 @@ export class SandboxEngine {
         sound.playZap();
         [-0.25, 0, 0.25].forEach((offset) => {
           const a = (dir === 1 ? -0.35 : Math.PI + 0.35) + offset;
-          this.spawnProjectile(f, f.x + dir * 16, f.y - 22, Math.cos(a) * 370, Math.sin(a) * 370, 8, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, sp.accentColor, 'bat', true, false, { status: sp.status, statusDuration: sp.statusDuration });
+          this.spawnProjectile(f, f.x + dir * 16, f.y - 22, Math.cos(a) * 370, Math.sin(a) * 370, 9, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, sp.accentColor, 'soul_wisp', true, false);
         });
-        // A cloud of smaller bats screens the vampire as the swarm leaves
-        for (let i = 0; i < 8; i++) this.spawnParticle(f.x + (Math.random() - 0.5) * 50, f.y - 30 - Math.random() * 30, dir * (60 + Math.random() * 120), -40 - Math.random() * 80, '#1c1917', 4, 0.6, 'feather', -60);
         break;
       }
       case 'guillotine_chop': {
         sound.playHit(true);
-        const reach = 145;
+        const reach = sp.style === 'guillotine_chop' ? 145 : 95;
         this.spawnSlashArc(f.x + dir * 28, f.y - 22, reach * 0.75, sp.accentColor, dir);
-        {
+        if (sp.style === 'guillotine_chop') {
           this.trauma = Math.min(1, this.trauma + 0.5);
           this.spawnBloom(f.x + dir * 32, f.y - 16, 130, sp.accentColor, 0.26, 0.85);
         }
@@ -3038,14 +4071,22 @@ export class SandboxEngine {
         }
         break;
       }
+      case 'pounce_maul': {
+        sound.playMonsterRoar(sp.style === 'pounce_maul');
+        this.spawnAfterimage(f, sp.accentColor);
+        f.vx = dir * (sp.style === 'pounce_maul' ? 760 : 620);
+        f.vy = -210;
+        f.grounded = false;
+        this.spawnSlashArc(f.x + dir * 24, f.y - 16, 60, sp.accentColor, dir);
+        break;
+      }
       case 'hydra_barrage': {
         const isWeb = false;
         if (isWeb) sound.playBowShot();
         else sound.playPoison();
         const base = target ? Math.atan2(target.y - 16 - (f.y - 22), target.x - f.x) : dir === 1 ? 0 : Math.PI;
-        // Four heads spit lobbed venom that arcs and splashes, unlike a straight fire volley
-        const offsets = [-0.5, -0.32, -0.16, 0.02];
-        const kind: Projectile['kind'] = isWeb ? 'web_net' : 'venom_glob';
+        const offsets = sp.style === 'hydra_barrage' ? [-0.26, -0.09, 0.09, 0.26] : [-0.14, 0.14];
+        const kind: Projectile['kind'] = isWeb ? 'web_net' : sp.style === 'hydra_barrage' ? 'fireball' : 'venom_glob';
         offsets.forEach((offset) => {
           const a = base + offset;
           this.spawnProjectile(
@@ -3054,7 +4095,7 @@ export class SandboxEngine {
             f.y - 22,
             Math.cos(a) * 560,
             Math.sin(a) * 560,
-            11,
+            sp.style === 'hydra_barrage' ? 12 : 9,
             sp.damage,
             sp.knockbackX,
             sp.knockbackY,
@@ -3063,9 +4104,61 @@ export class SandboxEngine {
             kind,
             false,
             false,
-            { status: sp.status, statusDuration: sp.statusDuration, gravity: 620, applyPoison: true }
+            { status: sp.status, statusDuration: sp.statusDuration }
           );
         });
+        break;
+      }
+      case 'eyebeam':
+      case 'stone_gaze': {
+        sound.playRailgun();
+        this.spawnBloom(f.x + dir * 18, f.y - 24, 115, sp.accentColor, 0.24, 0.85);
+        const angle = target ? Math.atan2(target.y - 16 - (f.y - 24), target.x - f.x) : dir === 1 ? 0 : Math.PI;
+        const endX = f.x + Math.cos(angle) * sp.rangeMax;
+        const endY = f.y - 24 + Math.sin(angle) * sp.rangeMax;
+        this.hazards.push({
+          id: this.nextHazardId++,
+          ownerId: f.id,
+          team: f.team,
+          x: f.x + dir * 18,
+          y: f.y - 24,
+          endX,
+          endY,
+          radius: 22,
+          delay: 0,
+          maxDelay: 0.01,
+          duration: 0.24,
+          damage: sp.damage,
+          knockbackY: sp.knockbackY,
+          ragdollForce: sp.ragdollForce,
+          color: sp.accentColor,
+          kind: 'beam_line',
+          triggered: true,
+          hitIds: new Set(),
+          status: sp.status,
+          statusDuration: sp.statusDuration,
+        });
+        this.checkBeamHits(f, f.x, f.y - 24, endX, endY, sp, !!sp.unblockable);
+        break;
+      }
+      case 'wing_gust':
+      case 'fear_howl': {
+        sound.playMonsterRoar(true);
+        this.trauma = Math.min(1, this.trauma + 0.35);
+        this.spawnBloom(f.x, f.y - 18, sp.rangeMax, sp.accentColor, 0.3, 0.85);
+        this.spawnRing(f.x, f.y - 18, sp.rangeMax * 1.15, sp.accentColor, 0.38, 6);
+        this.spawnBurst(f.x, f.y - 18, sp.accentColor, 20, 320, 'spark');
+        for (const other of this.fighters) {
+          if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && Math.hypot(other.x - f.x, other.y - f.y) < sp.rangeMax) {
+            this.applyHitWithEffects(f, other, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, !!sp.unblockable, sp.accentColor, sp.status, sp.statusDuration);
+          }
+        }
+        break;
+      }
+      case 'dragon_fire':
+      case 'ice_breath': {
+        sound.playMagicCast(sp.style === 'ice_breath' ? 'ice' : 'fire');
+        this.spawnBloom(f.x + dir * 24, f.y - 22, 110, sp.accentColor, 0.3, 0.8);
         break;
       }
       case 'kraken_crush': {
@@ -3300,11 +4393,10 @@ export class SandboxEngine {
           kind: 'beam_line',
           triggered: true,
           hitIds: new Set(),
-          style: 'lens',
         });
         this.checkBeamHits(f, f.x + dir * 16, f.y - 34, endX, endY, sp, !!sp.unblockable);
         // Fire cursed eye orb alongside gaze
-        this.spawnProjectile(f, f.x + dir * 20, f.y - 34, Math.cos(angle) * 580, Math.sin(angle) * 580, 11, Math.round(sp.damage * 0.5), 140, -100, 0.25, sp.accentColor, 'lens_shard', false, true, {
+        this.spawnProjectile(f, f.x + dir * 20, f.y - 34, Math.cos(angle) * 580, Math.sin(angle) * 580, 11, Math.round(sp.damage * 0.5), 140, -100, 0.25, sp.accentColor, 'cursed_eye', true, false, {
           status: sp.status ?? 'nightmare',
           statusDuration: sp.statusDuration ?? 3.2,
         });
@@ -3370,11 +4462,6 @@ export class SandboxEngine {
     this.spawnRing(f.x, f.y - 18, 60, sp.accentColor, 0.26, 3);
   }
 
-  /** The engine exposes its pooled spawners to the attack kit modules through this view. */
-  private get kit(): KitHost {
-    return this as unknown as KitHost;
-  }
-
   private startChoreography(f: Fighter, sp: SpecialAttackDef) {
     f.choreoBeatIndex = 0;
     f.choreoOriginX = f.x;
@@ -3407,19 +4494,7 @@ export class SandboxEngine {
           if (!isHostile(f, other, this.ffaMode) || other.action === 'dead' || f.pendingHitTargetIds.has(other.id)) continue;
           if (Math.hypot(other.x - f.x, other.y - f.y) < (cd.hitRadius ?? 80)) {
             f.pendingHitTargetIds.add(other.id);
-            const kbX = cd.carry ? 0 : cd.launch ? sp.knockbackX * 0.25 : sp.knockbackX;
-            const kbY = cd.launch ? -Math.max(520, Math.abs(sp.knockbackY) * 1.5) : cd.carry ? -40 : sp.knockbackY;
-            this.applyHitWithEffects(f, other, Math.max(1, Math.round(sp.damage * share)), kbX, kbY, cd.carry ? 0 : sp.ragdollForce, f.x, !!sp.unblockable, sp.accentColor, cd.mark ? 'mark' : sp.status, cd.mark ? 2.5 : sp.statusDuration);
-          }
-        }
-        if (cd.carry) {
-          // Pin everything already struck to the front of the charge
-          for (const other of this.fighters) {
-            if (!f.pendingHitTargetIds.has(other.id) || other.action === 'dead' || !isHostile(f, other, this.ffaMode)) continue;
-            const b = this.getBounds();
-            other.x = Math.max(b.left + 20, Math.min(b.right - 20, f.x + f.facing * 46));
-            other.vx = f.vx;
-            other.vy = Math.min(other.vy, 0);
+            this.applyHitWithEffects(f, other, Math.max(1, Math.round(sp.damage * share)), sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, !!sp.unblockable, sp.accentColor, sp.status, sp.statusDuration);
           }
         }
       }
@@ -3485,8 +4560,6 @@ export class SandboxEngine {
 
   /** Eldritch & Horror per-fighter timers: infest drain, reflection curse, the bog butcher rising again. */
   private tickHorrorEffects(f: Fighter, dt: number) {
-    tickKitFighter(this.kit, f, dt);
-    if (f.channelKind) tickChannel(this.kit, f, f.action === 'special_active' ? getFighterEffectiveSpecials(f)[f.activeSpecialIndex] : undefined, dt);
     if ((f.infestTimer ?? 0) > 0) {
       f.infestTimer = Math.max(0, (f.infestTimer ?? 0) - dt);
       if (f.action !== 'dead') {
@@ -3523,12 +4596,7 @@ export class SandboxEngine {
       if (frontOnly && Math.sign(dx || f.facing) !== f.facing && Math.abs(dx) > 24) continue;
       if (Math.hypot(dx, other.y - 16 - cy) <= radius) {
         hits++;
-        const res = this.applyHitWithEffects(f, other, dmg, sp.knockbackX * km, sp.knockbackY * km, sp.ragdollForce * km, f.x, !!sp.unblockable, sp.accentColor, beat.status ?? sp.status, beat.statusDuration ?? sp.statusDuration);
-        if (beat.lifesteal && res.finalDamage > 0 && f.action !== 'dead') {
-          const amt = Math.max(1, Math.round(res.finalDamage * beat.lifesteal));
-          f.hp = Math.min(f.maxHp, f.hp + amt);
-          this.spawnFloater(f.x, f.y - 60, `+${amt}`, '#f43f5e', 0.8);
-        }
+        this.applyHitWithEffects(f, other, dmg, sp.knockbackX * km, sp.knockbackY * km, sp.ragdollForce * km, f.x, !!sp.unblockable, sp.accentColor, beat.status ?? sp.status, beat.statusDuration ?? sp.statusDuration);
       }
     }
     return hits;
@@ -3555,10 +4623,6 @@ export class SandboxEngine {
     this.beatSfx(beat.sfx);
     if (beat.shake) this.trauma = Math.min(1, this.trauma + beat.shake);
     if (beat.hitstop) this.hitstopTimer = Math.max(this.hitstopTimer, beat.hitstop);
-    if (runKitBeat(this.kit, f, sp, beat, color)) {
-      this.beatVfx(beat.vfx, f.x, f.y - 20, color, beat.radius ?? 90);
-      return;
-    }
 
     switch (beat.kind) {
       case 'slash': {
@@ -3587,16 +4651,7 @@ export class SandboxEngine {
         const count = beat.projCount ?? 1;
         const speed = beat.projSpeed ?? 600;
         const kind = beat.projKind ?? 'spark_orb';
-        const groundKind = kind === 'ground_wave' || kind === 'gear_saw' || kind === 'crawler' || kind === 'tide_wave' || KIT_GROUND_PROJECTILES.has(kind);
-        if (beat.fromSky) {
-          const anchors = beat.allEnemies ? this.livingEnemies(f) : target ? [target] : [];
-          const xs: number[] = [];
-          for (const a of anchors.length ? anchors : [{ x: f.x + dir * 180 } as Fighter]) for (let i = 0; i < count; i++) xs.push(a.x + (i - (count - 1) / 2) * (beat.spacing ?? 46));
-          const perSky = Math.max(1, Math.round(dmg / Math.max(1, Math.min(xs.length, 3) * 0.8)));
-          xs.slice(0, 12).forEach((x, i) => spawnSkyfall(this.kit, f, sp, { ...beat, status, statusDuration }, clampX(x, 30), perSky, color, i % 3));
-          this.beatVfx(beat.vfx, f.x, f.y - 40, color, 80);
-          break;
-        }
+        const groundKind = kind === 'ground_wave' || kind === 'gear_saw' || kind === 'crawler' || kind === 'tide_wave';
         const sx = f.x + dir * 24;
         const sy = groundKind ? b.floorY - 16 : f.y - 22 + (beat.offsetY ?? 0);
         const pdir = speed < 0 ? -dir : dir;
@@ -3627,7 +4682,6 @@ export class SandboxEngine {
         this.hazards.push({
           id: this.nextHazardId++, ownerId: f.id, team: f.team, x: sx, y: sy, endX: ex, endY: ey, radius: width, delay: 0, maxDelay: 0.01,
           duration: beat.beamDuration ?? 0.3, damage: 0, knockbackY: sp.knockbackY, ragdollForce: sp.ragdollForce, color, kind: 'beam_line', triggered: true, hitIds: new Set(),
-          style: beat.style,
         });
         this.spawnBloom(sx, sy, width * 4, color, 0.25, 0.9);
         if (share > 0) this.checkBeamHits(f, sx, sy, ex, ey, { ...sp, damage: dmg, status, statusDuration }, !!sp.unblockable, width + 18);
@@ -3652,16 +4706,15 @@ export class SandboxEngine {
           }
         }
         const perDmg = share > 0 ? Math.max(1, Math.round(dmg / Math.max(1, Math.min(points.length, 3) * 0.75))) : 0;
-        points.slice(0, 14).forEach((px, idx) => {
+        for (const px of points.slice(0, 14)) {
           const hx = clampX(px, 30);
-          const delay = (beat.hazardDelay ?? 0.3) + idx * (beat.stagger ?? 0);
           this.hazards.push({
-            id: this.nextHazardId++, ownerId: f.id, team: f.team, x: hx, y: b.floorY, radius, delay, maxDelay: delay,
+            id: this.nextHazardId++, ownerId: f.id, team: f.team, x: hx, y: b.floorY, radius, delay: beat.hazardDelay ?? 0.3, maxDelay: beat.hazardDelay ?? 0.3,
             duration: beat.hazardDuration ?? 0.5, damage: perDmg, knockbackY: sp.knockbackY, ragdollForce: sp.ragdollForce, color, kind, triggered: false, hitIds: new Set(),
-            status, statusDuration, style: beat.style,
+            status, statusDuration,
           });
           this.beatVfx(beat.vfx, hx, b.floorY - 30, color, radius);
-        });
+        }
         break;
       }
       case 'pull':
@@ -3786,12 +4839,7 @@ export class SandboxEngine {
           for (const other of this.fighters) {
             if (!isHostile(f, other, this.ffaMode) || other.action === 'dead') continue;
             if (Math.hypot(other.x - f.x, other.y - f.y) > radius) continue;
-            const rr = this.applyHitWithEffects(f, other, share > 0 ? dmg : 1, sp.knockbackX * (beat.knockbackMult ?? 0.8), sp.knockbackY, sp.ragdollForce * 0.6, f.x, !!sp.unblockable, color, status ?? 'daze', statusDuration ?? 2);
-            if (beat.lifesteal && rr.finalDamage > 0 && f.action !== 'dead') {
-              const amt = Math.max(1, Math.round(rr.finalDamage * beat.lifesteal));
-              f.hp = Math.min(f.maxHp, f.hp + amt);
-              this.spawnFloater(f.x, f.y - 60, `+${amt} DRAIN`, color, 0.8);
-            }
+            this.applyHitWithEffects(f, other, share > 0 ? dmg : 1, sp.knockbackX * (beat.knockbackMult ?? 0.8), sp.knockbackY, sp.ragdollForce * 0.6, f.x, !!sp.unblockable, color, status ?? 'daze', statusDuration ?? 2);
           }
         }
         this.beatVfx(beat.vfx, f.x, f.y - 20, color, radius * 0.6);
@@ -3966,6 +5014,102 @@ export class SandboxEngine {
   private onSpecialTick(f: Fighter, sp: SpecialAttackDef, dt: number) {
     if (getChoreography(sp.style)) {
       this.tickChoreography(f, sp, dt);
+      return;
+    }
+    if (
+      sp.style === 'dash_slash' ||
+      sp.style === 'shield_charge' ||
+      sp.style === 'blood_frenzy' ||
+      sp.style === 'pounce_maul' ||
+      sp.style === 'crusader_ram' ||
+      sp.style === 'bull_stampede'
+    ) {
+      if (Math.random() < dt * 32) {
+        this.spawnAfterimage(f, sp.accentColor);
+      }
+      if (Math.random() < 0.72) {
+        const pKind = 'spark';
+        this.spawnParticle(f.x, f.y - 18, -f.vx * 0.1, 0, sp.accentColor, 4.5, 0.24, pKind);
+      }
+      for (const other of this.fighters) {
+        if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && !f.pendingHitTargetIds.has(other.id)) {
+          if (Math.hypot(other.x - f.x, other.y - f.y) < 82) {
+            f.pendingHitTargetIds.add(other.id);
+            const res = this.applyHitWithEffects(f, other, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, !!sp.unblockable, sp.accentColor, sp.status, sp.statusDuration);
+            
+          }
+        }
+      }
+    } else if (
+      sp.style === 'whirlwind' ||
+      sp.style === 'tornado_kick' ||
+      sp.style === 'spear_wall' ||
+      sp.style === 'wolf_frenzy' ||
+      sp.style === 'hydra_thrash'
+    ) {
+      
+      if (Math.random() < dt * 20) {
+        sound.playSlash(false);
+        this.spawnSlashArc(f.x + (Math.random() - 0.5) * 36, f.y - 18, sp.rangeMax * 0.65, sp.accentColor, f.facing, 'flurry');
+        for (const other of this.fighters) {
+          if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && Math.hypot(other.x - f.x, other.y - f.y) < sp.rangeMax) {
+            this.applyHitWithEffects(f, other, Math.round(sp.damage * 0.28), sp.knockbackX * 0.35, sp.knockbackY * 0.45, sp.ragdollForce * 0.3, f.x, false, sp.accentColor, sp.status, sp.statusDuration);
+          }
+        }
+      }
+    } else if (sp.style === 'flame_jet' || sp.style === 'dragon_fire' || sp.style === 'ice_breath' || sp.style === 'hydra_cone') {
+      const isIce = sp.style === 'ice_breath';
+      if (Math.random() < dt * 45) {
+        this.spawnParticle(
+          f.x + f.facing * 24,
+          f.y - 22,
+          f.facing * (350 + Math.random() * 140),
+          (Math.random() - 0.5) * 90,
+          isIce ? (Math.random() < 0.5 ? '#bae6fd' : '#38bdf8') : Math.random() < 0.5 ? '#fb923c' : '#fde047',
+          7 + Math.random() * 5,
+          0.35,
+          isIce ? 'shard' : 'ember'
+        );
+      }
+      if (!f.specialDidTrigger || f.actionTimer > sp.activeTime * 0.5) {
+        if (f.actionTimer > sp.activeTime * 0.5) f.pendingHitTargetIds.clear();
+        f.specialDidTrigger = true;
+        for (const other of this.fighters) {
+          if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && !f.pendingHitTargetIds.has(other.id)) {
+            const dx = other.x - f.x;
+            if (Math.sign(dx || f.facing) === f.facing && Math.abs(dx) < sp.rangeMax && Math.abs(other.y - f.y) < 75) {
+              f.pendingHitTargetIds.add(other.id);
+              this.applyHitWithEffects(
+                f,
+                other,
+                Math.round(sp.damage * 0.52),
+                sp.knockbackX * 0.6,
+                sp.knockbackY,
+                sp.ragdollForce,
+                f.x,
+                false,
+                sp.accentColor,
+                sp.status ?? (isIce ? 'freeze' : 'burn'),
+                sp.statusDuration ?? (isIce ? 1.8 : 2.5)
+              );
+            }
+          }
+        }
+      }
+    } else if (sp.style === 'sun_slam' || sp.style === 'launcher_slam' || sp.style === 'gargoyle_drop' || sp.style === 'lich_dive' || sp.style === 'demon_dive') {
+      if (!f.specialDidTrigger && (f.grounded || f.actionTimer >= sp.activeTime * 0.85)) {
+        f.specialDidTrigger = true;
+        sound.playExplosion();
+        this.trauma = Math.min(1, this.trauma + 0.45);
+        this.spawnBloom(f.x, f.y + 8, sp.rangeMax * 1.15, sp.accentColor, 0.28, 0.82);
+        this.spawnRing(f.x, f.y + 12, sp.rangeMax, sp.accentColor, 0.35, 6);
+        this.spawnBurst(f.x, f.y + 12, sp.accentColor, 20, 300, 'spark');
+        for (const other of this.fighters) {
+          if (isHostile(f, other, this.ffaMode) && other.action !== 'dead' && Math.hypot(other.x - f.x, other.y - f.y) < sp.rangeMax) {
+            this.applyHitWithEffects(f, other, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, f.x, !!sp.unblockable, sp.accentColor, sp.status, sp.statusDuration);
+          }
+        }
+      }
     }
   }
 
@@ -4052,10 +5196,8 @@ export class SandboxEngine {
       if (p.life >= p.maxLife) continue;
 
       const owner = this.fighters.find((f) => f.id === p.ownerId) ?? null;
-      const orbiting = moveKitProjectile(this.kit, p, owner, dt);
-      if (p.life >= p.maxLife) continue;
 
-      if (p.homing && !orbiting) {
+      if (p.homing) {
         const dummyFighter = { id: p.ownerId, team: p.team, x: p.x, y: p.y } as Fighter;
         const target = findNearestEnemy(dummyFighter, this.fighters, this.ffaMode);
         if (target) {
@@ -4075,9 +5217,7 @@ export class SandboxEngine {
         p.vy += p.gravity * dt;
       }
 
-      if (orbiting || tickKitProjectile(this.kit, p, dt, bounds.floorY)) {
-        // motion handled by the attack kit
-      } else if (p.kind === 'boomerang_scythe' || p.kind === 'razor_glaive' || p.kind === 'axe_spin') {
+      if (p.kind === 'boomerang_scythe' || p.kind === 'razor_glaive' || p.kind === 'axe_spin') {
         p.rotation += dt * (18);
         if (!p.returning && p.life > 0.7) {
           p.returning = true;
@@ -4125,15 +5265,8 @@ export class SandboxEngine {
         p.rotation = Math.atan2(p.vy, p.vx);
       }
 
-      if (!orbiting) {
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-      }
-      if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
-      if (p.skyfall && p.y >= bounds.floorY - 4) {
-        skyfallImpact(this.kit, p, owner, bounds.floorY);
-        continue;
-      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
 
       p.trail.push({ x: p.x, y: p.y });
       if (p.trail.length > 8) p.trail.shift();
@@ -4144,7 +5277,7 @@ export class SandboxEngine {
       
 
       // Arena bounds check
-      if ((p.x < bounds.left || p.x > bounds.right || p.y > bounds.floorY) && !p.orbit) {
+      if (p.x < bounds.left || p.x > bounds.right || p.y > bounds.floorY) {
         if (
           p.kind === 'fireball' ||
           p.kind === 'seed_pod' ||
@@ -4202,11 +5335,10 @@ export class SandboxEngine {
         if (!isHostile(projAttacker, target, this.ffaMode) || target.action === 'dead' || p.hitIds.has(target.id)) continue;
         const r = getFighterRadius(target) + p.radius;
         if (Math.hypot(target.x - p.x, target.y - 16 - p.y) <= r) {
-          if (tryReflect(this.kit, p, target)) break;
           p.hitIds.add(target.id);
           let kbX = p.knockbackX;
           let originX = p.x - p.vx * 0.1;
-          if ((p.kind === 'hook_chain' || p.kind === 'flesh_hook' || p.kind === 'billhook' || p.kind === 'kraken_arm' || p.kind === 'noose') && owner) {
+          if ((p.kind === 'hook_chain' || p.kind === 'flesh_hook' || p.kind === 'billhook') && owner) {
             kbX = 540;
             originX = target.x + (target.x >= owner.x ? 10 : -10);
             this.spawnLightning(owner.x, owner.y - 18, target.x, target.y - 18, p.color, 3);
@@ -4217,11 +5349,19 @@ export class SandboxEngine {
           }
           if (p.applySlow) target.slowTimer = Math.max(target.slowTimer, 2.2);
           if (p.applyPoison) target.poisonTimer = Math.max(target.poisonTimer, 3.0);
-          const pRes = this.applyHitWithEffects(owner, target, p.damage, kbX, p.knockbackY, p.ragdollForce, originX, p.radius >= 22, p.color, p.status, p.statusDuration);
+          const shotBonus = owner ? evaluateAerialShotBonus(owner, target) : { damageMult: 1, tag: null };
+          const finalProjDmg = Math.max(1, Math.round(p.damage * shotBonus.damageMult));
+          const pRes = this.applyHitWithEffects(owner, target, finalProjDmg, kbX, p.knockbackY, p.ragdollForce, originX, p.radius >= 22, p.color, p.status, p.statusDuration);
           if (owner && pRes.finalDamage > 0 && !pRes.parried) {
-            owner.comboWindowTimer = 1.15;
+            if (shotBonus.tag) {
+              this.spawnFloater(target.x, target.y - 68, shotBonus.tag, '#38bdf8', 1.02);
+            }
+            owner.comboWindowTimer = !target.grounded ? 1.85 : 1.5;
             owner.comboCount += 1;
-            owner.comboDisplayTimer = 1.5;
+            owner.comboDisplayTimer = 1.75;
+            if (owner.comboCount === 5 || owner.comboCount === 8 || owner.comboCount === 12 || owner.comboCount === 18) {
+              sound.playComboMilestone(owner.comboCount);
+            }
           }
           const isSplashProj =
             p.kind === 'fireball' ||
@@ -4581,13 +5721,11 @@ export class SandboxEngine {
         }
         break;
       default:
-        tickKitZone(this.kit, h, dt, bounds);
         break;
     }
   }
 
   private triggerHazardExplosion(h: HazardZone, bounds: ArenaBounds) {
-    if (triggerKitZone(this.kit, h, bounds)) return;
     const owner = this.fighters.find((f) => f.id === h.ownerId) ?? null;
     // Deploy-only zones do their work per tick rather than with an opening blast
     if (h.kind === 'turret' || h.kind === 'sanctuary' || h.kind === 'ice_trail' || h.kind === 'thorn_hedge' || h.kind === 'storm_field' || h.kind === 'whirlpool' || h.kind === 'lantern_dark' || h.kind === 'sleep_fog') {
@@ -4785,7 +5923,16 @@ export class SandboxEngine {
     }
     const isBreaker = attacker ? this.breakerActiveIds.has(attacker.id) : false;
     const chargeBoost = attacker && attacker.action === 'special_active' ? this.specialChargeBoost.get(attacker.id) ?? 1 : 1;
-    const scaledDamage = Math.round(rawDamage * (attacker ? getFighterDamageMultiplier(attacker) : 1) * chargeBoost);
+    const specialComboBoost =
+      attacker && attacker.action === 'special_active' && attacker.comboCount >= 2
+        ? 1 + Math.min(0.32, attacker.comboCount * 0.06)
+        : 1;
+    const scaledDamage = Math.round(
+      rawDamage *
+        (attacker ? getFighterDamageMultiplier(attacker) : 1) *
+        chargeBoost *
+        specialComboBoost
+    );
     const scaledKbX = Math.round(kbX * (1 + (chargeBoost - 1) * 0.55));
     const res = resolveHit(attacker, defender, scaledDamage, scaledKbX, kbY, ragdollForce, originX, unblockable, isBreaker);
     if (res.finalDamage <= 0 && !res.parried && !res.blocked && !res.guardBroken) return res;
@@ -4881,17 +6028,18 @@ export class SandboxEngine {
       // Knockback squash on the victim
       defender.squashX = 1 + 0.12 + dmgScale * 0.18;
       defender.squashY = 1 - 0.1 - dmgScale * 0.14;
-      this.spawnImpactFlash(defender.x - hitDir * 8, defender.y - 22, heavy ? '#ffffff' : vfxColor, 0.7 + dmgScale * 1.1);
-      this.spawnDirectionalSparks(defender.x - hitDir * 6, defender.y - 22, hitDir, vfxColor, 6 + Math.round(dmgScale * 14), 260 + dmgScale * 300);
+      this.spawnImpactFlash(defender.x - hitDir * 8, defender.y - 22, heavy ? '#ffffff' : vfxColor, 0.82 + dmgScale * 1.2);
+      this.spawnDirectionalSparks(defender.x - hitDir * 6, defender.y - 22, hitDir, vfxColor, 8 + Math.round(dmgScale * 18), 285 + dmgScale * 340);
       if (heavy) {
-        this.trauma = Math.min(1, this.trauma + (res.breakerBlow ? 0.4 : res.killed ? 0.3 : 0.12));
-        this.spawnBloom(defender.x, defender.y - 18, res.breakerBlow ? 165 : res.killed ? 140 : 85, res.breakerBlow ? '#fbbf24' : vfxColor, 0.24, 0.85);
-        this.spawnRing(defender.x, defender.y - 18, res.breakerBlow ? 105 : 68, res.breakerBlow ? '#fbbf24' : vfxColor, 0.22, res.breakerBlow ? 4.5 : 3);
-        if (res.breakerBlow || res.guardBroken || res.finalDamage >= 42) {
-          this.spawnStarburst(defender.x, defender.y - 18, res.breakerBlow ? 120 : 85, res.breakerBlow ? '#fbbf24' : vfxColor, 10, 0.22);
+        this.trauma = Math.min(1, this.trauma + (res.breakerBlow ? 0.42 : res.killed ? 0.32 : 0.14));
+        this.spawnBloom(defender.x, defender.y - 18, res.breakerBlow ? 175 : res.killed ? 150 : 98, res.breakerBlow ? '#fbbf24' : vfxColor, 0.25, 0.92);
+        this.spawnRing(defender.x, defender.y - 18, res.breakerBlow ? 118 : 76, res.breakerBlow ? '#fbbf24' : vfxColor, 0.24, res.breakerBlow ? 5 : 3.4);
+        this.spawnAfterimage(defender, vfxColor);
+        if (res.breakerBlow || res.guardBroken || res.finalDamage >= 36) {
+          this.spawnStarburst(defender.x, defender.y - 18, res.breakerBlow ? 132 : 95, res.breakerBlow ? '#fbbf24' : vfxColor, 12, 0.24);
         }
       }
-      this.spawnBurst(defender.x, defender.y - 18, vfxColor, heavy ? 18 : 9, heavy ? 290 : 175, 'spark');
+      this.spawnBurst(defender.x, defender.y - 18, vfxColor, heavy ? 22 : 11, heavy ? 320 : 195, 'spark');
 
       // Blood & Gore directional spray!
       if (this.goreEnabled) {
@@ -4918,11 +6066,31 @@ export class SandboxEngine {
         this.spawnPillarBurst(defender.x, 78, TEAM_META[defender.team].color, 0.55);
         this.spawnStarburst(defender.x, defender.y - 22, 125, TEAM_META[defender.team].color, 12, 0.28);
         this.spawnFloater(defender.x, defender.y - 74, 'KO!', '#ef4444', 1.45);
-        // Signature finisher when the killing blow comes from a special/ultimate, or ends the fight
-        if (attacker && attacker.id !== defender.id && attacker.action !== 'dead') {
-          const bySpecial = attacker.action === 'special_active' || attacker.action === 'special_windup';
-          const remaining = this.fighters.filter((o) => o.action !== 'dead' && o.team === defender.team && o.id !== defender.id).length;
-          if (bySpecial || remaining === 0 || this.breakerActiveIds.has(attacker.id)) this.playFinisher(attacker, defender);
+        // Fallen-Ally Bloodlust: nearby teammates get enraged when an ally drops
+        for (const ally of this.fighters) {
+          if (
+            ally.id !== defender.id &&
+            ally.team === defender.team &&
+            ally.action !== 'dead' &&
+            !this.ffaMode &&
+            Math.hypot(ally.x - defender.x, ally.y - defender.y) <= 260 &&
+            (ARCHETYPES[ally.archetypeId].personality === 'feral' || ARCHETYPES[ally.archetypeId].personality === 'proud')
+          ) {
+            ally.statusEffects.rage = Math.max(ally.statusEffects.rage ?? 0, 2.8);
+          }
+        }
+        // Signature animated finishing move when defeating an enemy!
+        if (
+          attacker &&
+          attacker.id !== defender.id &&
+          attacker.action !== 'dead' &&
+          attacker.finisherCooldown <= 0 &&
+          attacker.grabbedById === null &&
+          attacker.stunTimer <= 0 &&
+          attacker.freezeTimer <= 0 &&
+          attacker.action !== 'finisher_active'
+        ) {
+          this.startAnimatedFinisher(attacker, defender);
         }
         if (attacker && attacker.action !== 'dead' && Math.random() < 0.55) {
           this.speakLine(attacker, 'taunt');
@@ -5154,10 +6322,54 @@ export class SandboxEngine {
     }
   }
 
+  private startAnimatedFinisher(attacker: Fighter, defender: Fighter) {
+    const def = ARCHETYPES[attacker.archetypeId];
+    const fin = def.finisher;
+    if (attacker.grabbingTargetId !== null) {
+      attacker.grabbingTargetId = null;
+    }
+    attacker.action = 'finisher_active';
+    attacker.actionTimer = 0;
+    attacker.actionDuration = 0.68;
+    attacker.finisherTargetId = defender.id;
+    attacker.finisherCooldown = 2.4;
+    attacker.specialDidTrigger = false;
+    attacker.invulnTimer = Math.max(attacker.invulnTimer, 0.72);
+    attacker.facing = defender.x >= attacker.x ? 1 : -1;
+    sound.playFinisherSurge();
+    this.slowmoTimer = Math.max(this.slowmoTimer, 0.65);
+    this.cinematicTimer = Math.max(this.cinematicTimer, 0.55);
+    this.cinematicMaxTimer = Math.max(this.cinematicMaxTimer, 0.55);
+    this.cinematicColor = fin.color;
+    this.cinematicFocusX = (attacker.x + defender.x) * 0.5;
+    this.cinematicFocusY = defender.y - 24;
+    this.spawnRing(attacker.x, attacker.y - 18, 66, fin.color, 0.28, 3.5);
+    this.spawnBurst(attacker.x, attacker.y - 18, fin.color, 10, 180, 'ember');
+    this.finisherBanner = { text: fin.name.toUpperCase(), sub: `${def.name} · FINISHER`, color: fin.color, life: 0, maxLife: 2.2 };
+  }
+
+  private executeFinisherPeak(attacker: Fighter, defender: Fighter | null) {
+    const def = ARCHETYPES[attacker.archetypeId];
+    const fin = def.finisher;
+    const fx = defender ? defender.x : attacker.x + attacker.facing * 54;
+    const fy = defender ? defender.y : attacker.y;
+    if (defender) {
+      this.playFinisher(attacker, defender);
+      applyImpulseToFighter(defender, attacker.facing * 420, -260, 0.9);
+    } else {
+      this.spawnImpactFlash(fx, fy - 20, '#ffffff', 1.8);
+      this.spawnRing(fx, fy - 18, 120, fin.color, 0.4, 5);
+      this.spawnStarburst(fx, fy - 20, 130, fin.color, 12, 0.3);
+    }
+    sound.playFinisherSurge();
+    this.spawnAfterimage(attacker, fin.color);
+  }
+
   /** Signature KO flourish keyed by the attacker's finisher style. */
   private playFinisher(attacker: Fighter, defender: Fighter) {
     const def = ARCHETYPES[attacker.archetypeId];
     const fin = def.finisher;
+    const b = this.getBounds();
     const x = defender.x;
     const y = defender.y - 20;
     const c = fin.color;
@@ -5166,27 +6378,75 @@ export class SandboxEngine {
     this.trauma = Math.min(1, this.trauma + 0.7);
     this.spawnImpactFlash(x, y, '#ffffff', 2.2);
     this.finisherBanner = { text: fin.name.toUpperCase(), sub: `${def.name} · FINISHER`, color: c, life: 0, maxLife: 2.1 };
-    // Each fighter's finisher is its own timed sequence (finishers.ts); cap the queue so pile-ups stay cheap
-    const seq = fin.sequence ?? FINISHER_SEQUENCES[attacker.archetypeId] ?? [];
-    if (this.finisherQueue.length < 24) {
-      for (const st of seq) {
-        this.finisherQueue.push({ t: st.at, kind: st.kind, attackerId: attacker.id, defenderId: defender.id, color: c, facing: attacker.facing });
-      }
+    switch (fin.style) {
+      case 'sever':
+        this.spawnSlashArc(x, y, 150, c, attacker.facing, 'slash');
+        this.spawnSlashArc(x, y - 10, 130, '#ffffff', attacker.facing, 'backhand');
+        this.spawnDirectionalSparks(x, y, attacker.facing, c, 24, 520);
+        break;
+      case 'judgement':
+        this.spawnPillarBurst(x, 120, c, 0.9);
+        this.spawnPillarBurst(x, 60, '#ffffff', 0.6);
+        this.spawnBurst(x, y, c, 22, 200, 'ember');
+        break;
+      case 'crush':
+        this.spawnRing(x, b.floorY - 6, 200, c, 0.5, 8);
+        this.spawnGroundDust(x, b.floorY, 0, 20, '#a8a29e');
+        this.spawnBurst(x, b.floorY - 10, '#a8a29e', 22, 380, 'shard');
+        this.addGroundDecal(x, b.floorY - 2, 90, '#1c1917');
+        break;
+      case 'disintegrate':
+      case 'erode':
+        for (let i = 0; i < 26; i++) {
+          this.spawnParticle(x + (Math.random() - 0.5) * 40, y + (Math.random() - 0.5) * 70, 40 + Math.random() * 120, -60 - Math.random() * 90, i % 2 ? c : '#fde68a', 2 + Math.random() * 3, 1.1, 'dust', -40);
+        }
+        this.spawnRing(x, y, 120, c, 0.45, 3);
+        break;
+      case 'electrocute':
+        for (let i = 0; i < 4; i++) this.spawnLightning(x + (Math.random() - 0.5) * 60, y - 240, x, y, c, 3.5);
+        this.spawnBurst(x, y, '#ffffff', 20, 360, 'spark');
+        break;
+      case 'drain':
+        for (let i = 0; i < 18; i++) {
+          this.spawnParticle(x, y, (attacker.x - x) * (0.8 + Math.random() * 0.6), (attacker.y - y) * 0.8 - 60 - Math.random() * 80, c, 4, 0.9, 'ember', -60);
+        }
+        this.spawnRing(attacker.x, attacker.y - 20, 90, c, 0.5, 4);
+        break;
+      case 'incinerate':
+        this.spawnBloom(x, y, 200, c, 0.6, 1);
+        this.spawnBurst(x, y, c, 30, 300, 'ember');
+        this.spawnBurst(x, y - 30, '#1c1917', 14, 120, 'smoke');
+        break;
+      case 'shatter':
+        this.spawnBloom(x, y, 160, '#e0f2fe', 0.5, 0.9);
+        this.spawnBurst(x, y, '#e0f2fe', 32, 420, 'shard');
+        this.spawnBurst(x, y, c, 16, 260, 'shard');
+        break;
+      case 'bloom':
+      case 'scatter':
+        for (let i = 0; i < 26; i++) {
+          this.spawnParticle(x + (Math.random() - 0.5) * 50, y + (Math.random() - 0.5) * 50, (Math.random() - 0.3) * 260, -80 - Math.random() * 200, i % 3 ? c : '#fbcfe8', 3 + Math.random() * 3, 1.3, 'shard', 90);
+        }
+        break;
+      case 'banish':
+        this.spawnRing(x, y, 140, c, 0.6, 7);
+        this.spawnRing(x, y, 70, '#0b0a1f', 0.7, 10);
+        this.spawnStarburst(x, y, 150, c, 16, 0.5);
+        break;
+      case 'devour':
+        this.spawnStarburst(x, y, 120, c, 8, 0.4);
+        if (this.goreEnabled) this.spawnBloodSpray(x, y, attacker.facing, 22, true, true);
+        break;
+      case 'petrify':
+        this.spawnBurst(x, y, '#a8a29e', 30, 320, 'shard');
+        this.spawnGroundDust(x, b.floorY, 0, 18, '#78716c');
+        break;
+      case 'impale':
+        this.spawnLightning(attacker.x, attacker.y - 20, x, b.floorY - 4, c, 3);
+        this.spawnPillarBurst(x, 26, c, 0.6);
+        this.spawnDirectionalSparks(x, b.floorY - 10, attacker.facing, c, 18, 420);
+        break;
     }
-  }
-
-  private tickFinisherQueue(dt: number) {
-    if (!this.finisherQueue.length) return;
-    const due: PendingFinisherStep[] = [];
-    this.finisherQueue = this.finisherQueue.filter((st) => {
-      st.t -= dt;
-      if (st.t <= 0) {
-        due.push(st);
-        return false;
-      }
-      return true;
-    });
-    for (const st of due) runFinisherStep(this.kit, st);
   }
 
   private spawnBurst(x: number, y: number, color: string, count: number, speed: number, kind: Particle['kind']) {
@@ -5493,6 +6753,10 @@ export class SandboxEngine {
           nextEvolutionName: inspNextEvo ? `${inspNextEvo.stageLabel} · ${inspNextEvo.name}` : null,
           evolutionPerks: inspStages.slice(0, insp.evolutionStage).map((st) => st.perkLabel),
           unlockedSpecials: inspEffectiveSpecials,
+          injurySeverity: insp.injurySeverity,
+          injuryPowerMult: insp.injuryPowerMult,
+          intelligence: getFighterAiProfile(insp.archetypeId).intelligence,
+          reactionTime: getFighterAiProfile(insp.archetypeId).reactionTime,
         }
       : null;
 
@@ -5541,6 +6805,7 @@ export class SandboxEngine {
       bossTotalHp: Math.round(bossTotalHp),
       bossTotalMaxHp: Math.round(bossTotalMaxHp),
       bossVictory: this.bossVictory,
+      teamDeathmatch: cloneTeamDeathmatchSnapshot(this.teamDeathmatchState),
     });
   }
 
@@ -6346,7 +7611,7 @@ export class SandboxEngine {
         return true;
       }
       default:
-        return drawHorrorProjectile(ctx, p) || drawKitProjectile(ctx, p);
+        return drawHorrorProjectile(ctx, p);
     }
   }
 
@@ -6549,7 +7814,7 @@ export class SandboxEngine {
         return true;
       }
       default:
-        return drawHorrorZone(ctx, h, b, now, fade) || drawKitZone(ctx, h, b, now);
+        return drawHorrorZone(ctx, h, b, now, fade);
     }
   }
 
@@ -6557,10 +7822,6 @@ export class SandboxEngine {
     for (const h of this.hazards) {
       ctx.save();
       if (this.drawSignatureZone(ctx, h, b)) {
-        ctx.restore();
-        continue;
-      }
-      if (drawStyledBeam(ctx, h, this.titleTourTime)) {
         ctx.restore();
         continue;
       }
@@ -6922,40 +8183,7 @@ export class SandboxEngine {
   }
 
   private renderProjectiles(ctx: CanvasRenderingContext2D) {
-    // Tether links (attack kit): a taut wavering line from the binder to the bound
-    for (const t of this.fighters) {
-      if ((t.tetherTimer ?? 0) <= 0) continue;
-      const src = this.fighters.find((o) => o.id === t.tetherById);
-      if (!src) continue;
-      ctx.save();
-      ctx.strokeStyle = t.tetherColor ?? '#a855f7';
-      ctx.lineWidth = 2.5;
-      ctx.globalAlpha = Math.min(1, (t.tetherTimer ?? 0) * 2);
-      ctx.beginPath();
-      ctx.moveTo(src.x, src.y - 20);
-      const mx = (src.x + t.x) / 2;
-      const my = (src.y + t.y) / 2 - 20 + Math.sin(this.titleTourTime * 20) * 6;
-      ctx.quadraticCurveTo(mx, my, t.x, t.y - 20);
-      ctx.stroke();
-      ctx.restore();
-    }
     for (const p of this.projectiles) {
-      const kitTether = KIT_TETHERED_PROJECTILES[p.kind];
-      if (kitTether) {
-        const owner = this.fighters.find((f) => f.id === p.ownerId);
-        if (owner) {
-          ctx.save();
-          ctx.strokeStyle = kitTether.color;
-          ctx.lineWidth = kitTether.width;
-          ctx.setLineDash(kitTether.dash);
-          ctx.beginPath();
-          ctx.moveTo(owner.x, owner.y - 18);
-          ctx.quadraticCurveTo((owner.x + p.x) / 2, Math.min(owner.y, p.y) - 30, p.x, p.y);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.restore();
-        }
-      }
       // Tethered chain/sinew line for hook_chain & flesh_hook
       if (p.kind === 'hook_chain' || p.kind === 'flesh_hook' || p.kind === 'billhook') {
         const owner = this.fighters.find((f) => f.id === p.ownerId);
@@ -7225,28 +8453,29 @@ export class SandboxEngine {
   }
 
   private renderVfx(ctx: CanvasRenderingContext2D) {
-    // 1. Dash Afterimages (full anatomical silhouette trace)
+    // 1. Dash Afterimages (full anatomical silhouette trace + additive edge echo)
     for (const a of this.afterimages) {
       if (!a.active || a.points.length < 11) continue;
       const p = a.points;
-      const alpha = (1 - a.life / a.maxLife) * 0.36;
+      const alpha = (1 - a.life / a.maxLife) * 0.42;
       ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = alpha;
       ctx.fillStyle = a.color;
       ctx.beginPath();
-      ctx.arc(p[0].x, p[0].y, 7.5 * a.scale, 0, Math.PI * 2);
+      ctx.arc(p[0].x, p[0].y, 7.8 * a.scale, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.strokeStyle = a.color;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      ctx.lineWidth = 10 * a.scale;
+      ctx.lineWidth = 10.5 * a.scale;
       ctx.beginPath();
       ctx.moveTo(p[1].x, p[1].y);
       ctx.lineTo(p[2].x, p[2].y);
       ctx.stroke();
 
-      ctx.lineWidth = 5.5 * a.scale;
+      ctx.lineWidth = 6 * a.scale;
       ctx.beginPath();
       ctx.moveTo(p[1].x, p[1].y);
       ctx.lineTo(p[3].x, p[3].y);
@@ -7260,6 +8489,11 @@ export class SandboxEngine {
       ctx.moveTo(p[2].x, p[2].y);
       ctx.lineTo(p[9].x, p[9].y);
       ctx.lineTo(p[10].x, p[10].y);
+      ctx.stroke();
+
+      ctx.globalAlpha = alpha * 0.55;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.1 * a.scale;
       ctx.stroke();
       ctx.restore();
     }
@@ -7289,7 +8523,7 @@ export class SandboxEngine {
         ctx.beginPath();
         ctx.ellipse(0, 0, p.size * grow * 1.3, p.size * grow * 0.8, 0, 0, Math.PI * 2);
         ctx.fill();
-      } else if (drawHorrorParticle(ctx, p) || drawKitParticle(ctx, p)) {
+      } else if (drawHorrorParticle(ctx, p)) {
         // moths, confetti, glyphs, chain links, droplets and ink are drawn by the horror VFX module
       } else if (p.kind === 'shard') {
         ctx.beginPath();
@@ -7330,7 +8564,7 @@ export class SandboxEngine {
     for (const fl of this.flashes) {
       if (!fl.active) continue;
       const t = fl.life / fl.maxLife;
-      const r = (16 + fl.scale * 26) * (0.6 + t * 0.7);
+      const r = (18 + fl.scale * 28) * (0.62 + t * 0.72);
       ctx.save();
       ctx.translate(fl.x, fl.y);
       ctx.rotate(fl.rot);
@@ -7347,7 +8581,7 @@ export class SandboxEngine {
       ctx.fill();
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(0, 0, r * 0.28 * (1 - t * 0.5), 0, Math.PI * 2);
+      ctx.arc(0, 0, r * 0.3 * (1 - t * 0.5), 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -7362,8 +8596,8 @@ export class SandboxEngine {
         // Streak aligned with velocity; faster sparks stretch longer
         const sp = Math.hypot(p.vx, p.vy);
         ctx.rotate(Math.atan2(p.vy, p.vx));
-        const len = Math.min(26, p.size * 1.6 + sp * 0.022);
-        ctx.fillRect(-len, -p.size * 0.32, len * 2, p.size * 0.64);
+        const len = Math.min(30, p.size * 1.7 + sp * 0.026);
+        ctx.fillRect(-len, -p.size * 0.34, len * 2, p.size * 0.68);
       } else {
         ctx.rotate(p.angle);
         ctx.beginPath();
@@ -7373,7 +8607,7 @@ export class SandboxEngine {
       ctx.restore();
     }
 
-    // Slash Arcs & Thrust Pierces (varied directional blades + glowing tapered ribbons)
+    // Slash Arcs & Thrust Pierces (multi-pass bloom halo + colored ribbon + razor white core + echo trail)
     for (const s of this.slashes) {
       if (!s.active) continue;
       const t = s.life / s.maxLife;
@@ -7382,10 +8616,18 @@ export class SandboxEngine {
       if (s.tilt) ctx.rotate(s.tilt);
 
       if (s.kind === 'thrust' || s.kind === 'kick' || s.kind === 'dropkick') {
-        const len = s.radius * (0.78 + t * 0.45);
+        const len = s.radius * (0.82 + t * 0.48);
         const dir = s.facing;
-        const wedge = s.kind === 'thrust' ? 0.95 : 1.32;
-        ctx.globalAlpha = (1 - t) * 0.68;
+        const wedge = s.kind === 'thrust' ? 1.0 : 1.38;
+        ctx.globalAlpha = (1 - t) * 0.35;
+        ctx.fillStyle = s.color;
+        ctx.beginPath();
+        ctx.moveTo(-len * 0.45 * dir, 0);
+        ctx.quadraticCurveTo(len * 0.32 * dir, -s.thickness * wedge * 1.45 * (1 - t * 0.4), len * 1.08 * dir, 0);
+        ctx.quadraticCurveTo(len * 0.32 * dir, s.thickness * wedge * 1.45 * (1 - t * 0.4), -len * 0.45 * dir, 0);
+        ctx.fill();
+
+        ctx.globalAlpha = (1 - t) * 0.78;
         ctx.fillStyle = s.color;
         ctx.beginPath();
         ctx.moveTo(-len * 0.35 * dir, 0);
@@ -7397,34 +8639,34 @@ export class SandboxEngine {
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
         ctx.moveTo(0, 0);
-        ctx.quadraticCurveTo(len * 0.5 * dir, -s.thickness * 0.36 * (1 - t), len * dir, 0);
-        ctx.quadraticCurveTo(len * 0.5 * dir, s.thickness * 0.36 * (1 - t), 0, 0);
+        ctx.quadraticCurveTo(len * 0.52 * dir, -s.thickness * 0.38 * (1 - t), len * dir, 0);
+        ctx.quadraticCurveTo(len * 0.52 * dir, s.thickness * 0.38 * (1 - t), 0, 0);
         ctx.fill();
       } else {
         const a0 = Math.min(s.startAngle, s.endAngle);
         const a1 = Math.max(s.startAngle, s.endAngle);
-        ctx.globalAlpha = (1 - t) * 0.48;
+        ctx.globalAlpha = (1 - t) * 0.54;
         ctx.strokeStyle = s.color;
-        ctx.lineWidth = s.thickness * 2.2 * (1 - t * 0.55);
+        ctx.lineWidth = s.thickness * 2.5 * (1 - t * 0.52);
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.arc(0, 0, s.radius, a0, a1);
         ctx.stroke();
 
         ctx.globalAlpha = 1 - t;
-        ctx.lineWidth = s.thickness * 1.15 * (1 - t * 0.65);
+        ctx.lineWidth = s.thickness * 1.24 * (1 - t * 0.6);
         ctx.stroke();
 
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 3.2 * (1 - t);
+        ctx.lineWidth = 3.6 * (1 - t);
         ctx.stroke();
 
-        if (s.kind === 'claw' || s.kind === 'flurry') {
+        if (s.kind === 'claw' || s.kind === 'flurry' || s.kind === 'spin' || s.kind === 'uppercut') {
           ctx.globalAlpha = (1 - t) * 0.85;
           ctx.strokeStyle = s.color;
-          ctx.lineWidth = 4.2 * (1 - t * 0.6);
+          ctx.lineWidth = 4.4 * (1 - t * 0.58);
           ctx.beginPath();
-          ctx.arc(0, 0, s.radius * 0.76, a0 + 0.1, a1 - 0.1);
+          ctx.arc(0, 0, s.radius * 0.74, a0 + 0.08, a1 - 0.08);
           ctx.stroke();
         }
       }
@@ -7493,15 +8735,15 @@ export class SandboxEngine {
       ctx.restore();
     }
 
-    // Shockwave Rings (soft outer halo + crisp wavefront)
+    // Shockwave Rings (soft outer halo + crisp wavefront + inner Mach echo ring)
     for (const r of this.rings) {
       if (!r.active) continue;
       const t = r.life / Math.max(0.01, r.maxLife);
       const curR = Math.max(0.5, r.radius + (r.maxRadius - r.radius) * (1 - Math.pow(1 - t, 3)));
       ctx.save();
-      ctx.globalAlpha = Math.max(0, (1 - t) * 0.4);
+      ctx.globalAlpha = Math.max(0, (1 - t) * 0.42);
       ctx.strokeStyle = r.color;
-      ctx.lineWidth = Math.max(0.5, r.width * 2.2 * (1 - t * 0.4));
+      ctx.lineWidth = Math.max(0.5, r.width * 2.3 * (1 - t * 0.4));
       ctx.beginPath();
       ctx.arc(r.x, r.y, curR, 0, Math.PI * 2);
       ctx.stroke();
@@ -7509,6 +8751,15 @@ export class SandboxEngine {
       ctx.globalAlpha = Math.max(0, 1 - t);
       ctx.lineWidth = Math.max(0.5, r.width * (1 - t * 0.5));
       ctx.stroke();
+
+      if (curR > 16) {
+        ctx.globalAlpha = Math.max(0, (1 - t) * 0.55);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = Math.max(0.5, r.width * 0.45 * (1 - t * 0.5));
+        ctx.beginPath();
+        ctx.arc(r.x, r.y, curR * 0.78, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 

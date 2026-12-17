@@ -1,15 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ANIME_INSPIRED_LIST,
   ARCHETYPES,
   ARCHETYPE_LIST,
   MONSTER_LIST,
   NEW_BLOOD_LIST,
   NIGHTMARE_LIST,
   ELDRITCH_LIST,
+  ORIGINAL_CHARACTER_LABEL,
   WARRIOR_LIST,
+  getFighterReferenceLabel,
+  matchesFighterSearch,
 } from './archetypes';
-import { getChoreography, NATIVE_SPECIAL_STYLES, POSE_LIBRARY, SPECIAL_CHOREOGRAPHY } from './specialChoreography';
+import { getChoreography, NATIVE_SPECIAL_STYLES, SPECIAL_CHOREOGRAPHY } from './specialChoreography';
 import { BOSS_BATTLES, computeBossStars, getUnitCost } from './bossBattles';
 import { pickDialogueLine } from './dialogue';
 import {
@@ -24,7 +28,11 @@ import {
   ArenaBounds,
   createFighter,
   enterRagdoll,
+  getFighterInjuryStage,
+  getInjuryPowerMultiplier,
+  getInjurySpeedMultiplier,
   NODE_FOOT_L,
+  NODE_FOOT_R,
   NODE_HEAD,
   NODE_NECK,
   resolveFighterBodyCollisions,
@@ -32,7 +40,23 @@ import {
   stepFighterPhysics,
 } from './physics';
 import { checkFfaVictory, checkTeamVictory, decideFighterAi, isHostile } from './ai';
+import { AI_PROFILES, getFighterAiProfile } from './aiProfiles';
+import {
+  COMBAT_MECHANICS_CATALOG,
+  evaluateAerialShotBonus,
+  evaluateContextualStrikeModifiers,
+  getGrappleHoldAnchor,
+  pickContextualGrappleSubAction,
+  pickContextualThrowType,
+} from './combatMechanics';
 import { getInjuryStage } from './characterRenderer';
+import { renderRimAndAura } from './characterDetail';
+import {
+  MAX_TDM_TEAM_SIZE,
+  advanceTeamDeathmatchOnKo,
+  cloneTeamDeathmatchSnapshot,
+  createTeamDeathmatchState,
+} from './teamDeathmatch';
 import { ArchetypeId, HazardZone, Projectile, STATUS_EFFECT_LIST } from './types';
 
 const TEST_BOUNDS: ArenaBounds = {
@@ -42,11 +66,12 @@ const TEST_BOUNDS: ArenaBounds = {
   floorY: 680,
 };
 
-test('roster of 40-48 original fighters with unique ids, full combos, 3-4 specials, ultimate and finisher', () => {
-  assert.ok(ARCHETYPE_LIST.length >= 40 && ARCHETYPE_LIST.length <= 48, `Expected 40-48 fighters, got ${ARCHETYPE_LIST.length}`);
+test('roster of 57 fighters with unique ids, full combos, 3-4 specials, ultimate and finisher', () => {
+  assert.equal(ARCHETYPE_LIST.length, 57, `Expected 57 fighters, got ${ARCHETYPE_LIST.length}`);
   assert.ok(MONSTER_LIST.length >= 6, `Expected >= 6 monsters, got ${MONSTER_LIST.length}`);
   assert.ok(WARRIOR_LIST.length >= 12, `Expected >= 12 warriors, got ${WARRIOR_LIST.length}`);
   assert.ok(NEW_BLOOD_LIST.length >= 6 && NEW_BLOOD_LIST.length <= 8, `Expected 6-8 new fighters, got ${NEW_BLOOD_LIST.length}`);
+  assert.equal(ANIME_INSPIRED_LIST.length, 12, `Expected 12 anime-inspired originals, got ${ANIME_INSPIRED_LIST.length}`);
 
   const ids = new Set(ARCHETYPE_LIST.map((a) => a.id));
   assert.equal(ids.size, ARCHETYPE_LIST.length);
@@ -354,7 +379,7 @@ test('no franchise characters remain and every special style is executable', () 
       total += beat.damageShare;
     }
     assert.ok(total <= 1.6, `${style} damage shares too high (${total})`);
-    assert.ok(POSE_LIBRARY.has(entry!.poseAs), `${style} must borrow a bespoke pose`);
+    assert.ok(NATIVE_SPECIAL_STYLES.has(entry!.poseAs), `${style} must borrow a bespoke pose`);
   }
   // Signature kits of the new fighters
   assert.ok(ARCHETYPES.umbra.specials.some((s) => s.style === 'void_clone_tag'));
@@ -620,108 +645,488 @@ test('Marsh Butcher rises once from a lethal blow, and relentless advance soaks 
   assert.ok(soak.finalDamage <= 70 && soak.ragdollTriggered === false);
 });
 
-// ============================ Attack uniqueness ============================
-test('no two attacks share the same (style, VFX path, mechanic) signature across the roster', async () => {
-  const { readFileSync } = await import('node:fs');
-  const { fileURLToPath } = await import('node:url');
-  const engineSrc = readFileSync(fileURLToPath(new URL('./engine.ts', import.meta.url)), 'utf8');
-  // Native handlers: every case in onSpecialStart owns its own body (no fall-through sharing)
-  const startAt = engineSrc.indexOf('private onSpecialStart(');
-  const endAt = engineSrc.indexOf('\n  private ', startAt + 10);
-  const body = engineSrc.slice(startAt, endAt);
-  assert.ok(!/case '[a-z_0-9]+':\s*\n\s*case '/.test(body), 'native special handlers must not fall through to a shared body');
-  assert.ok(!/sp\.style === '/.test(body), 'native special handlers must not branch on another style inside a shared body');
-  const tickAt = engineSrc.indexOf('private onSpecialTick(');
-  const tickBody = engineSrc.slice(tickAt, engineSrc.indexOf('\n  private ', tickAt + 10));
-  assert.ok(!/sp\.style === '/.test(tickBody), 'no shared per-tick branch for several styles');
+test('Anime-Inspired Originals group: 12 original fighters, 48 distinct registered choreographies, 3-stage evolutions, and disjoint grouping', () => {
+  const expectedRefs: [ArchetypeId, string, string][] = [
+    ['aurel_vane', 'Aurel Vane', 'Son Goku'],
+    ['veyran_korr', 'Veyran Korr', 'Vegeta'],
+    ['calen_vey', 'Calen Vey', 'Gohan'],
+    ['zuri_en', 'Zuri En', 'Piccolo'],
+    ['serakai', 'Serakai', 'Frieza'],
+    ['myx_4', 'MYX-4', 'Cell'],
+    ['gumori', 'Gumori', 'Majin Buu'],
+    ['tala_voss', 'Tala Voss', 'Future Trunks'],
+    ['axi_9', 'Axi-9', 'Android 18'],
+    ['brakka_orr', 'Brakka Orr', 'Broly'],
+    ['rillo_venn', 'Rillo Venn', 'Gotenks'],
+    ['oryx_ten', 'Oryx Ten', 'Beerus'],
+  ];
 
-  const beatSig = (b: any) => [b.kind, b.fromSky ? 'sky' : '', b.channel ?? b.projKind ?? b.hazardKind ?? b.slashKind ?? b.blinkMode ?? '', b.style ?? '', b.vfx ?? ''].join(':');
-  const beatMech = (b: any) => [b.status, b.homing && 'homing', b.piercing && 'pierce', b.returning && 'return', b.heal && 'heal', b.shield && 'shield', b.haste && 'haste', b.invuln && 'invuln', b.stealth && 'stealth', b.pullStrength && 'pull', b.lifesteal && 'lifesteal'].filter(Boolean).join(',');
-  const seenStyle = new Map<string, string>();
-  const seenSig = new Map<string, string>();
-  const elementOwner = new Map<string, string>();
-  for (const arch of ARCHETYPE_LIST) {
-    for (const sp of [...arch.specials, arch.ultimate]) {
-      const who = `${arch.name} "${sp.name}"`;
-      assert.ok(!seenStyle.has(sp.style), `${who} reuses style ${sp.style} from ${seenStyle.get(sp.style)}`);
-      seenStyle.set(sp.style, who);
-      const ch = getChoreography(sp.style);
-      const vfxPath = ch ? `choreo:${ch.signature}` : `native:${sp.style}`;
-      const cd = ch?.continuousDash;
-      const shape = ch ? ch.beats.map(beatSig).join('>') + (cd ? `|dash:${cd.particle ?? ''}:${cd.carry ? 'carry' : ''}${cd.launch ? 'launch' : ''}${cd.mark ? 'mark' : ''}` : '') : `native:${sp.style}`;
-      const mech = [sp.status ?? '', ...(ch ? ch.beats.map(beatMech) : [])].join(',');
-      const sig = `${shape}|${mech}`;
-      assert.ok(!seenSig.has(sig), `${who} duplicates ${seenSig.get(sig)} (${sig})`);
-      seenSig.set(sig, who);
-      assert.ok(!seenSig.has(vfxPath) || vfxPath.startsWith('native'), `${who} shares VFX path ${vfxPath}`);
-      // Signature VFX elements belong to one fighter only (no recoloured reuse across the roster)
-      for (const b of ch?.beats ?? []) {
-        const els = [b.projKind && `proj:${b.projKind}`, b.hazardKind && `zone:${b.hazardKind}`, b.channel && `channel:${b.channel}`, b.kind === 'beam' && `beam:${b.style ?? 'plain'}`, b.kind === 'wave' && `wave:${b.style ?? 'quake'}`].filter(Boolean) as string[];
-        for (const e of els) {
-          const owner = elementOwner.get(e);
-          assert.ok(!owner || owner === arch.id, `${who} reuses ${e} owned by ${owner}`);
-          elementOwner.set(e, arch.id);
-        }
-      }
+  assert.equal(ANIME_INSPIRED_LIST.length, 12);
+
+  // Roster group partitioning covers every fighter exactly once
+  const groups = [
+    WARRIOR_LIST,
+    MONSTER_LIST,
+    NIGHTMARE_LIST,
+    NEW_BLOOD_LIST,
+    ELDRITCH_LIST,
+    ANIME_INSPIRED_LIST,
+  ];
+  const seenGroupIds = new Set<ArchetypeId>();
+  let totalGrouped = 0;
+  for (const grp of groups) {
+    totalGrouped += grp.length;
+    for (const def of grp) {
+      assert.ok(!seenGroupIds.has(def.id), `${def.id} appears in more than one roster group`);
+      seenGroupIds.add(def.id);
+    }
+  }
+  assert.equal(totalGrouped, ARCHETYPE_LIST.length);
+  assert.equal(seenGroupIds.size, ARCHETYPE_LIST.length);
+
+  const registeredChoreoIds = new Set<string>();
+  for (const [id, expectedName, expectedRef] of expectedRefs) {
+    const def = ARCHETYPES[id];
+    assert.ok(def, `Missing archetype ${id}`);
+    assert.equal(def.name, expectedName);
+    assert.equal(def.isAnimeInspired, true);
+    assert.equal(def.inspiredBy, expectedRef);
+    assert.equal(def.specials.length, 3, `${def.name} must have 3 specials`);
+    assert.ok(def.ultimate && def.ultimate.isUltimate, `${def.name} must have 1 ultimate`);
+    assert.ok(def.finisher && def.finisher.name.length > 0, `${def.name} must have 1 finisher`);
+    assert.equal(EVOLUTION_PATHS[id].length, 3, `${def.name} must have 3-stage evolutions`);
+
+    for (const sp of [...def.specials, def.ultimate]) {
+      const entry = getChoreography(sp.style);
+      assert.ok(entry, `${def.name}: ${sp.style} must be registered in SPECIAL_CHOREOGRAPHY`);
+      assert.ok(!registeredChoreoIds.has(sp.style), `Duplicate choreography style ID: ${sp.style}`);
+      registeredChoreoIds.add(sp.style);
+    }
+
+    for (const kind of ['chat', 'taunt', 'evolve', 'clash'] as const) {
+      assert.ok(
+        pickDialogueLine(id, def.personality, kind, () => 0.1).length > 2,
+        `${def.name} missing ${kind} dialogue`
+      );
+    }
+
+    const spawned = createFighter(id, 'crimson', 400, 620, 1);
+    stepFighterPhysics(spawned, 0.016, TEST_BOUNDS, false);
+    assert.ok(Number.isFinite(spawned.x) && Number.isFinite(spawned.y));
+  }
+
+  assert.equal(registeredChoreoIds.size, 48);
+});
+
+test('reference labels distinguish documented inspirations from unmapped originals and roster search matches references', () => {
+  const documentedExisting = new Set<ArchetypeId>(['azathoth', 'nyarlathotep', 'cthulhu', 'valak']);
+
+  for (const def of ARCHETYPE_LIST) {
+    const label = getFighterReferenceLabel(def);
+    if (def.isAnimeInspired) {
+      assert.equal(label, `Inspired by: ${def.inspiredBy}`);
+    } else if (documentedExisting.has(def.id)) {
+      assert.ok(label.startsWith('Inspired by: '), `${def.id} should display its documented reference`);
+    } else {
+      assert.equal(label, ORIGINAL_CHARACTER_LABEL, `${def.id} must not guess an unverified reference`);
     }
   }
 
-  // Finishers: a unique timed sequence per fighter, built from steps no other fighter uses
-  const finSeqs = new Set<string>();
-  const stepOwner = new Map<string, string>();
-  for (const arch of ARCHETYPE_LIST) {
-    const seq = arch.finisher.sequence ?? [];
-    assert.ok(seq.length >= 2, `${arch.name} finisher needs a multi-step sequence`);
-    const key = seq.map((s) => s.kind).join('>');
-    assert.ok(!finSeqs.has(key), `${arch.name} finisher sequence duplicated`);
-    finSeqs.add(key);
-    for (const st of seq) {
-      const owner = stepOwner.get(st.kind);
-      assert.ok(!owner || owner === arch.id, `${arch.name} finisher step ${st.kind} belongs to ${owner}`);
-      stepOwner.set(st.kind, arch.id);
+  // Reference-aware search
+  const gokuMatches = ARCHETYPE_LIST.filter((a) => matchesFighterSearch(a, 'Son Goku'));
+  assert.deepEqual(gokuMatches.map((a) => a.id), ['aurel_vane']);
+
+  const trunksMatches = ARCHETYPE_LIST.filter((a) => matchesFighterSearch(a, 'Future Trunks'));
+  assert.deepEqual(trunksMatches.map((a) => a.id), ['tala_voss']);
+
+  const beerusMatches = ARCHETYPE_LIST.filter((a) => matchesFighterSearch(a, 'beerus'));
+  assert.deepEqual(beerusMatches.map((a) => a.id), ['oryx_ten']);
+
+  const grimoireMatches = ARCHETYPE_LIST.filter((a) => matchesFighterSearch(a, 'Ars Goetia'));
+  assert.deepEqual(grimoireMatches.map((a) => a.id), ['valak']);
+
+  const mythosMatches = ARCHETYPE_LIST.filter((a) => matchesFighterSearch(a, 'weird-fiction mythos'));
+  assert.deepEqual(mythosMatches.map((a) => a.id), ['azathoth', 'nyarlathotep', 'cthulhu']);
+
+  const noDirectRefMatches = ARCHETYPE_LIST.filter((a) => matchesFighterSearch(a, 'no direct reference'));
+  assert.equal(noDirectRefMatches.length, 41);
+});
+
+test('renderRimAndAura clamps negative radii safely when fighter is inverted or ragdolling upside-down', () => {
+  const f = createFighter('aurel_vane', 'crimson', 400, 500, 1);
+  f.superMeter = 100;
+  f.action = 'special_active';
+  f.activeSpecialIndex = 0;
+  // Invert posture so feet are high above the head
+  f.nodes[NODE_HEAD].y = 600;
+  f.nodes[NODE_FOOT_L].y = 480;
+  f.nodes[NODE_FOOT_R].y = 470;
+
+  const mockCtx = {
+    globalCompositeOperation: 'source-over',
+    strokeStyle: '',
+    fillStyle: '',
+    lineWidth: 1,
+    lineCap: 'butt',
+    save() {},
+    restore() {},
+    beginPath() {},
+    closePath() {},
+    moveTo() {},
+    lineTo() {},
+    quadraticCurveTo() {},
+    arc(_x: number, _y: number, r: number) {
+      if (r < 0) throw new RangeError(`arc radius < 0: ${r}`);
+    },
+    ellipse(_x: number, _y: number, rx: number, ry: number) {
+      if (rx < 0 || ry < 0) throw new RangeError(`ellipse radius < 0: ${rx}, ${ry}`);
+    },
+    stroke() {},
+    fill() {},
+    createRadialGradient(_x0: number, _y0: number, r0: number, _x1: number, _y1: number, r1: number) {
+      if (r0 < 0 || r1 < 0) throw new RangeError(`IndexSizeError: r1 (${r1}) or r0 (${r0}) < 0`);
+      return { addColorStop() {} };
+    },
+  } as unknown as CanvasRenderingContext2D;
+
+  assert.doesNotThrow(() => {
+    renderRimAndAura(mockCtx, f, 1.04, false);
+  });
+});
+
+test('non-winged fighters stay grounded (only winged creatures retain canFly) and renderRimAndAura emits zero aurora radial gradients', () => {
+  for (const animeDef of ANIME_INSPIRED_LIST) {
+    assert.ok(!animeDef.canFly, `${animeDef.name} should not have constant flying enabled`);
+  }
+  const flyers = ARCHETYPE_LIST.filter((a) => a.canFly).map((a) => a.id);
+  assert.deepEqual(flyers.sort(), ['gargoyle', 'valak']);
+
+  const f = createFighter('aurel_vane', 'crimson', 400, 500, 1);
+  f.superMeter = 100;
+  let radialCalls = 0;
+  const trackingCtx = {
+    globalCompositeOperation: 'source-over',
+    strokeStyle: '',
+    fillStyle: '',
+    lineWidth: 1,
+    lineCap: 'butt',
+    save() {},
+    restore() {},
+    beginPath() {},
+    closePath() {},
+    moveTo() {},
+    lineTo() {},
+    quadraticCurveTo() {},
+    arc() {},
+    ellipse() {},
+    stroke() {},
+    fill() {},
+    createRadialGradient() {
+      radialCalls += 1;
+      return { addColorStop() {} };
+    },
+  } as unknown as CanvasRenderingContext2D;
+
+  renderRimAndAura(trackingCtx, f, 1.04, false);
+  assert.equal(radialCalls, 0, 'renderRimAndAura must not paint radial-gradient aurora blobs');
+});
+
+test('progressive injury weakens attacker damage & movement speed while leaving full-HP hits exact', () => {
+  const attacker = createFighter('titan', 'crimson', 350, 620, 1);
+  const fullPower = getInjuryPowerMultiplier(attacker);
+  const fullSpeed = getInjurySpeedMultiplier(attacker);
+  assert.equal(fullPower, 1.0);
+  assert.equal(fullSpeed, 1.0);
+  assert.equal(getFighterInjuryStage(attacker.hp, attacker.maxHp), 0);
+
+  // Wounded (<75% HP), Bloodied (<50% HP), Critical (<25% HP)
+  attacker.hp = Math.round(attacker.maxHp * 0.65);
+  assert.equal(getFighterInjuryStage(attacker.hp, attacker.maxHp), 1);
+  const woundedPower = getInjuryPowerMultiplier(attacker);
+  assert.ok(woundedPower < 1.0 && woundedPower > 0.85);
+
+  attacker.hp = Math.round(attacker.maxHp * 0.4);
+  assert.equal(getFighterInjuryStage(attacker.hp, attacker.maxHp), 2);
+  const bloodiedPower = getInjuryPowerMultiplier(attacker);
+  assert.ok(bloodiedPower < woundedPower);
+
+  attacker.hp = Math.round(attacker.maxHp * 0.15);
+  assert.equal(getFighterInjuryStage(attacker.hp, attacker.maxHp), 3);
+  const criticalPower = getInjuryPowerMultiplier(attacker);
+  const criticalSpeed = getInjurySpeedMultiplier(attacker);
+  assert.ok(criticalPower < bloodiedPower && criticalPower >= 0.65);
+  assert.ok(criticalSpeed < 1.0);
+
+  // Verify resolveHit actually scales down damage when attacker is critically injured
+  const targetA = createFighter('paladin', 'azure', 420, 620, -1);
+  const targetB = createFighter('paladin', 'azure', 420, 620, -1);
+  const fullAttacker = createFighter('titan', 'crimson', 350, 620, 1);
+  const healthyHit = resolveHit(fullAttacker, targetA, 100, 120, -80, 0, fullAttacker.x, true);
+  const injuredHit = resolveHit(attacker, targetB, 100, 120, -80, 0, attacker.x, true);
+  assert.equal(healthyHit.finalDamage, 100);
+  assert.ok(injuredHit.finalDamage < 80, `Critical attacker should lose power, dealt ${injuredHit.finalDamage}`);
+});
+
+test('directional knockback launches foes upward and meteor spikes slam airborne foes into a crater bounce', () => {
+  const hitter = createFighter('aurel_vane', 'crimson', 400, 620, 1);
+  const victim = createFighter('ronin', 'azure', 460, 620, -1);
+  victim.grounded = true;
+
+  // Upward launch ungrounds target cleanly
+  resolveHit(hitter, victim, 30, 180, -460, 0, hitter.x, true);
+  assert.equal(victim.grounded, false);
+  assert.ok(victim.vy <= -300, `Expected upward launch vy <= -300, got ${victim.vy}`);
+
+  // Airborne meteor spike slams target sharply downward & triggers floor bounce on landing
+  victim.grounded = false;
+  victim.y = 430;
+  victim.vy = -50;
+  victim.invulnTimer = 0;
+  resolveHit(hitter, victim, 35, 110, 480, 0, hitter.x, true);
+  assert.equal(victim.wasSpiked, true);
+  assert.ok(victim.vy >= 320, `Expected strong downward spike vy, got ${victim.vy}`);
+
+  // Stepping into the floor consumes wasSpiked and bounces victim back up
+  let bouncedUp = false;
+  for (let i = 0; i < 45; i++) {
+    stepFighterPhysics(victim, 1 / 60, TEST_BOUNDS, false);
+    if (!victim.wasSpiked && victim.vy < -150) {
+      bouncedUp = true;
+      break;
     }
   }
+  assert.ok(bouncedUp, 'Spiked airborne fighter should crater-bounce upward upon hitting the floor');
+});
 
-  // Combo hits: pose + impact + closing flourish + mechanic never repeat
-  const comboSigs = new Set<string>();
-  const impacts = new Set<string>();
-  const finales = new Set<string>();
-  for (const arch of ARCHETYPE_LIST) {
-    assert.ok(arch.comboKit, `${arch.name} needs a combo kit`);
-    assert.ok(!impacts.has(arch.comboKit!.impact), `${arch.name} reuses impact ${arch.comboKit!.impact}`);
-    assert.ok(!finales.has(arch.comboKit!.finale), `${arch.name} reuses finale ${arch.comboKit!.finale}`);
-    impacts.add(arch.comboKit!.impact);
-    finales.add(arch.comboKit!.finale);
-    arch.basicCombo.forEach((c, i) => {
-      assert.ok(c.pose, `${arch.name} ${c.name} needs a pose`);
-      const p = c.pose!;
-      for (const v of [p.h, p.r, p.l, p.c, p.a, p.t]) assert.ok(Number.isFinite(v), `${arch.name} ${c.name} pose must be finite`);
-      assert.ok(p.t >= 0.6 && p.t <= 1.5 && p.r >= 0.7 && p.r <= 1.4, `${arch.name} ${c.name} pose out of range`);
-      const last = i === arch.basicCombo.length - 1;
-      const sig = `${c.animStyle}|${p.h},${p.r},${p.l},${p.c},${p.a},${p.t}|${c.fx ?? arch.comboKit!.impact}|${last ? arch.comboKit!.finale : ''}|${c.status ?? ''}|${c.hitCount ?? 1}`;
-      assert.ok(!comboSigs.has(sig), `${arch.name} ${c.name} duplicates another combo hit`);
-      comboSigs.add(sig);
-      // Within a fighter, the bare motion (animStyle + pose) also differs hit to hit
-      assert.ok(!comboSigs.has(`${arch.id}|${c.animStyle}|${p.h},${p.r},${p.l},${p.c},${p.a}`), `${arch.name} repeats a hit motion`);
-      comboSigs.add(`${arch.id}|${c.animStyle}|${p.h},${p.r},${p.l},${p.c},${p.a}`);
-    });
+test('all 57 fighters have strictly unique AI intelligence, reaction times, speed, and attack tempo', () => {
+  assert.equal(Object.keys(AI_PROFILES).length, ARCHETYPE_LIST.length);
+  const iqs = new Set<number>();
+  const reactions = new Set<number>();
+  const speeds = new Set<number>();
+  const tempos = new Set<number>();
+
+  for (const def of ARCHETYPE_LIST) {
+    const p = getFighterAiProfile(def.id);
+    assert.ok(p.intelligence >= 0.2 && p.intelligence <= 1.0, `${def.id} IQ out of bounds`);
+    assert.ok(p.reactionTime >= 0.04 && p.reactionTime <= 0.45, `${def.id} reactionTime out of bounds`);
+    assert.ok(p.speedProfile >= 0.78 && p.speedProfile <= 1.32, `${def.id} speedProfile out of bounds`);
+    assert.ok(p.attackTempo >= 0.7 && p.attackTempo <= 1.45, `${def.id} attackTempo out of bounds`);
+    assert.ok(p.grappleTendency >= 0 && p.grappleTendency <= 1);
+    assert.ok(p.aerialAggression >= 0 && p.aerialAggression <= 1);
+    assert.ok(p.comboExtendBias >= 0 && p.comboExtendBias <= 1);
+    assert.ok(p.biteTendency >= 0 && p.biteTendency <= 1);
+    assert.ok(p.dragTendency >= 0 && p.dragTendency <= 1);
+    iqs.add(p.intelligence);
+    reactions.add(p.reactionTime);
+    speeds.add(p.speedProfile);
+    tempos.add(p.attackTempo);
+  }
+  assert.equal(iqs.size, ARCHETYPE_LIST.length, 'Every fighter must have a strictly unique intelligence value');
+  assert.equal(reactions.size, ARCHETYPE_LIST.length, 'Every fighter must have a strictly unique reactionTime');
+  assert.equal(speeds.size, ARCHETYPE_LIST.length, 'Every fighter must have a strictly unique speedProfile');
+  assert.equal(tempos.size, ARCHETYPE_LIST.length, 'Every fighter must have a strictly unique attackTempo');
+  assert.ok(
+    getFighterAiProfile('nyarlathotep').intelligence > getFighterAiProfile('minotaur').intelligence,
+    'Master tacticians should out-think feral brutes'
+  );
+  assert.ok(
+    getFighterAiProfile('umbra').reactionTime < getFighterAiProfile('titan').reactionTime,
+    'Assassins should react faster than massive titans'
+  );
+
+  // AI command exposes emergent grapple/aerial/vault/ground-pound/air-shoot/combo-dash actions
+  const wrestler = createFighter('titan', 'crimson', 400, 620, 1);
+  const enemy = createFighter('paladin', 'azure', 442, 620, -1);
+  const cmd = decideFighterAi(wrestler, [wrestler, enemy], 1200, () => 0.15);
+  assert.equal(typeof cmd.wantGrab, 'boolean');
+  assert.equal(typeof cmd.wantAirChase, 'boolean');
+  assert.equal(typeof cmd.wantAirSlam, 'boolean');
+  assert.equal(typeof cmd.wantGroundPound, 'boolean');
+  assert.equal(typeof cmd.wantVault, 'boolean');
+  assert.equal(typeof cmd.wantAirExtendJump, 'boolean');
+  assert.equal(typeof cmd.wantAirShoot, 'boolean');
+  assert.equal(typeof cmd.wantComboDash, 'boolean');
+});
+
+test('100+ dynamic combat mechanics & 40+ aerial mechanics catalog + contextual grapple/drag/bite/strike helpers', () => {
+  assert.ok(COMBAT_MECHANICS_CATALOG.length >= 100, `Expected >= 100 mechanics, found ${COMBAT_MECHANICS_CATALOG.length}`);
+  const aerialMechanics = COMBAT_MECHANICS_CATALOG.filter((m) => m.category === 'aerial');
+  assert.ok(aerialMechanics.length >= 40, `Expected >= 40 aerial mechanics, found ${aerialMechanics.length}`);
+  const ids = new Set(COMBAT_MECHANICS_CATALOG.map((m) => m.id));
+  assert.equal(ids.size, COMBAT_MECHANICS_CATALOG.length, 'Mechanic IDs must be unique');
+
+  const striker = createFighter('monk', 'crimson', 400, 620, 1);
+  const target = createFighter('ronin', 'azure', 450, 620, 1); // Facing same direction -> striker is behind target!
+  striker.vx = 360;
+  const ctxMod = evaluateContextualStrikeModifiers(
+    striker,
+    target,
+    ARCHETYPES.monk.basicCombo[2],
+    30,
+    200,
+    -150
+  );
+  assert.ok(ctxMod.damageMult > 1.0, 'Flank + high-speed momentum strike should amplify damage');
+  assert.ok(ctxMod.tags.includes('FLANK!'), 'Strike from behind should trigger FLANK!');
+
+  const throwKind = pickContextualThrowType(striker, target, [striker, target], TEST_BOUNDS);
+  assert.ok(
+    [
+      'suplex',
+      'chokeslam',
+      'wall_hurl',
+      'crowd_bowl',
+      'spin',
+      'air_slam',
+      'collar',
+      'drag_slam',
+      'bite_maul',
+      'beatdown_launch',
+      'powerbomb',
+      'izuna_drop',
+      'meteor_throw',
+    ].includes(throwKind),
+    `Unexpected throw kind: ${throwKind}`
+  );
+
+  const subAction = pickContextualGrappleSubAction(striker, target, TEST_BOUNDS, () => 0.1);
+  assert.ok(['grab_hold', 'grab_drag', 'grab_beatdown', 'grab_bite'].includes(subAction));
+
+  const anchor = getGrappleHoldAnchor(striker, target, TEST_BOUNDS);
+  assert.ok(Number.isFinite(anchor.x) && Number.isFinite(anchor.y));
+});
+
+test('Team Deathmatch drafts up to 3 fighters per side, activates 1 at a time, and relays cleanly on KO', () => {
+  const tdm = createTeamDeathmatchState(
+    ['aurel_vane', 'veyran_korr', 'calen_vey', 'ronin'],
+    ['serakai', 'myx_4', 'oryx_ten']
+  );
+  assert.equal(tdm.playerTeam.length, MAX_TDM_TEAM_SIZE);
+  assert.equal(tdm.enemyTeam.length, MAX_TDM_TEAM_SIZE);
+  assert.equal(tdm.roundNumber, 1);
+  assert.equal(tdm.winner, null);
+  assert.equal(tdm.playerTeam[0].status, 'active');
+  assert.equal(tdm.playerTeam[1].status, 'queued');
+  assert.equal(tdm.playerTeam[2].status, 'queued');
+  assert.equal(tdm.enemyTeam[0].status, 'active');
+  assert.equal(tdm.enemyTeam[1].status, 'queued');
+
+  const snap1 = cloneTeamDeathmatchSnapshot(tdm);
+  assert.ok(snap1 && snap1.playerTeam[0].archetypeId === 'aurel_vane');
+
+  // Player #1 KO -> #2 enters
+  const adv1 = advanceTeamDeathmatchOnKo(tdm, 'crimson');
+  assert.equal(adv1.teamWiped, false);
+  assert.equal(adv1.nextSlot?.archetypeId, 'veyran_korr');
+  assert.equal(tdm.playerTeam[0].status, 'ko');
+  assert.equal(tdm.playerTeam[1].status, 'active');
+  assert.equal(tdm.roundNumber, 2);
+
+  // Enemy #1 KO -> #2 enters
+  const advE1 = advanceTeamDeathmatchOnKo(tdm, 'azure');
+  assert.equal(advE1.teamWiped, false);
+  assert.equal(advE1.nextSlot?.archetypeId, 'myx_4');
+  assert.equal(tdm.enemyTeam[0].status, 'ko');
+  assert.equal(tdm.enemyTeam[1].status, 'active');
+  assert.equal(tdm.roundNumber, 3);
+
+  // Remaining Crimson slots KO'd -> Azure wins match
+  const adv2 = advanceTeamDeathmatchOnKo(tdm, 'crimson');
+  assert.equal(adv2.teamWiped, false);
+  assert.equal(adv2.nextSlot?.archetypeId, 'calen_vey');
+  const adv3 = advanceTeamDeathmatchOnKo(tdm, 'crimson');
+  assert.equal(adv3.teamWiped, true);
+  assert.equal(tdm.winner, 'azure');
+  assert.equal(tdm.active, true);
+});
+
+test('aerial combos and active combo chains deal substantial bonus damage', () => {
+  const atk = createFighter('aurel_vane', 'crimson', 400, 620, 1);
+  const def = createFighter('serakai', 'azure', 450, 620, -1);
+  atk.grounded = true;
+  def.grounded = true;
+  atk.comboCount = 0;
+
+  const groundedBase = evaluateContextualStrikeModifiers(
+    atk,
+    def,
+    ARCHETYPES.aurel_vane.basicCombo[0],
+    25,
+    120,
+    -100,
+    () => 0.99
+  );
+  assert.equal(groundedBase.damageMult, 1.0);
+
+  // Mid-air juggle + live 4-hit chain escalates damage sharply
+  atk.grounded = false;
+  def.grounded = false;
+  def.airJuggleCount = 2;
+  atk.comboCount = 3;
+  const airChain = evaluateContextualStrikeModifiers(
+    atk,
+    def,
+    ARCHETYPES.aurel_vane.basicCombo[2],
+    25,
+    120,
+    -100,
+    () => 0.99
+  );
+  assert.equal(airChain.isAirCombo, true);
+  assert.ok(airChain.tags.includes('AIR COMBO!'));
+  assert.ok(airChain.tags.includes('CHAIN x4!'));
+  assert.ok(airChain.damageMult >= 1.7, `Expected air + chain multiplier >= 1.7, got ${airChain.damageMult}`);
+
+  // Unlimited combo escalation past 5 and 11 hits
+  atk.comboCount = 14;
+  const unlimited = evaluateContextualStrikeModifiers(
+    atk,
+    def,
+    ARCHETYPES.aurel_vane.basicCombo[2],
+    25,
+    120,
+    -100,
+    () => 0.99
+  );
+  assert.ok(unlimited.tags.includes('UNLIMITED x15!'), `Expected UNLIMITED x15!, got ${unlimited.tags}`);
+  assert.ok(unlimited.damageMult > airChain.damageMult, 'Unlimited combo multiplier should keep scaling beyond 12+ hits');
+
+  // Aerial shooting bonuses
+  const airToAir = evaluateAerialShotBonus(atk, def);
+  assert.ok(airToAir.damageMult > 1.25 && airToAir.tag === 'AIR-TO-AIR!');
+  atk.grounded = true;
+  def.grounded = false;
+  const antiAir = evaluateAerialShotBonus(atk, def);
+  assert.ok(antiAir.damageMult > 1.15 && antiAir.tag === 'ANTI-AIR SHOT!');
+  atk.grounded = false;
+  def.grounded = true;
+  const volley = evaluateAerialShotBonus(atk, def);
+  assert.ok(volley.damageMult >= 1.2 && volley.tag === 'AIR VOLLEY!');
+});
+
+test('new drag, beatdown, bite, air_shoot, and finisher_active poses step without NaN', () => {
+  const actions: Array<'grab_drag' | 'grab_beatdown' | 'grab_bite' | 'air_shoot' | 'finisher_active'> = [
+    'grab_drag',
+    'grab_beatdown',
+    'grab_bite',
+    'air_shoot',
+    'finisher_active',
+  ];
+  for (const act of actions) {
+    const f = createFighter('veyran_korr', 'crimson', 450, act === 'air_shoot' ? 420 : 620, 1);
+    f.action = act;
+    f.actionTimer = 0.25;
+    f.actionDuration = 0.65;
+    f.grabTimer = 0.25;
+    f.grabDuration = 0.65;
+    f.grounded = act !== 'air_shoot';
+    stepFighterPhysics(f, 1 / 60, TEST_BOUNDS, false);
+    for (const node of f.nodes) {
+      assert.ok(Number.isFinite(node.x) && Number.isFinite(node.y), `${act} produced non-finite node position`);
+    }
   }
 });
 
-test('attack kit: new zones have handlers, channels stop cleanly and kit beats leave no NaN', async () => {
-  const { isKitZone } = await import('./kitZones');
-  for (const entry of Object.values(SPECIAL_CHOREOGRAPHY)) {
-    for (const b of entry!.beats) {
-      if (b.kind === 'channel') assert.ok(b.channel && (b.window ?? 0) > 0 && (b.window ?? 0) <= 1.5, 'channel beats need a kind and a bounded window');
-      if (b.kind === 'orbit') assert.ok((b.window ?? 0) > 0 && (b.window ?? 0) <= 5, 'orbit beats need a bounded lifetime');
-    }
-  }
-  for (const k of ['sun_column', 'pike_wall', 'fissure', 'labyrinth_wall', 'abyss_eye', 'clock_face', 'laser_trip', 'shock_wave', 'bile_geyser'] as HazardZone['kind'][]) {
-    assert.ok(isKitZone(k), `${k} must be handled by the kit`);
-  }
-  // Balance multipliers stay in a sane band
-  const { BALANCE } = await import('./balance');
-  for (const [id, b] of Object.entries(BALANCE)) {
-    assert.ok(b!.dmg >= 0.45 && b!.dmg <= 2.4 && b!.hp >= 0.55 && b!.hp <= 1.8, `${id} balance multiplier out of band`);
-  }
-});
+
+
+

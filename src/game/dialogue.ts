@@ -207,6 +207,79 @@ const SPECIFIC_LINES: Partial<Record<ArchetypeId, Partial<Record<SpeechBubble['k
     evolve: ['*SPLITS AND RECOMBINES*', 'MORE. SHAPES.', '*ONE HIVE*'],
     clash: ['*Tendrils wrap the blade*', 'C-copying...'],
   },
+  // ==================== ANIME-INSPIRED ORIGINALS ====================
+  aurel_vane: {
+    chat: ['Whoa—you look seriously tough! Wanna spar?', 'No holding back this round!', 'Haha, my blood is already pumping!'],
+    taunt: ['You’ve got great footwork—let’s go again!', 'Don’t blink—I’m speeding up!'],
+    evolve: ['THIS HEAT FEELS INCREDIBLE!', 'SUNCREST RESONANCE—FULL OUTPUT!'],
+    clash: ['Yes! That hit rattled my boots!', 'Keep pushing harder!'],
+  },
+  veyran_korr: {
+    chat: ['Step aside if you intend to waste my time.', 'Every scar only sharpens my edge.', 'Watch closely and learn what true discipline looks like.'],
+    taunt: ['Was that supposed to rattle my armor?', 'Beneath my standard. Try harder.'],
+    evolve: ['MY CROWN DOES NOT BOW TO LIMITS!', 'WITNESS THE VANGUARD AT APEX!'],
+    clash: ['Finally—something sturdy enough to test me!', 'You dare push back?!'],
+  },
+  calen_vey: {
+    chat: ['I’d rather keep the peace... unless you force my hand.', 'Read the opening. Wait for the rhythm.', 'Stay behind me if this gets loud.'],
+    taunt: ['You left your guard open for a half-second.', 'Don’t make me stop holding back.'],
+    evolve: ['NO MORE HESITATION!', 'EVERY LESSON LEADS TO THIS STRIKE!'],
+    clash: ['Measured steel holds the line.', 'My stance won’t crack!'],
+  },
+  zuri_en: {
+    chat: ['Breathe. Let the stone floor steady your feet.', 'A loud fighter telegraphs twice.', 'Listen to the chime between heartbeats.'],
+    taunt: ['Wasted motion. You swung three inches wide.', 'Your guard cracked before my arm moved.'],
+    evolve: ['THE WEIGHTED MANTLE DROPS!', 'JADE HARMONY—AWAKENED!'],
+    clash: ['Interesting angle.', 'Your balance is better than it looked.'],
+  },
+  serakai: {
+    chat: ['How quaint. You actually brought steel to a star-storm.', 'Try not to scuff my prism-plate.', 'Kneel neatly and I may aim above the ribs.'],
+    taunt: ['I didn’t even raise my second hand.', 'Pity. I expected fireworks, not dust.'],
+    evolve: ['POLISHED TO IMPERIAL PERFECTION!', 'LET THE GILDED STAR CONSUME YOU!'],
+    clash: ['Impudent little spark!', 'How dare you scratch that enamel?!'],
+  },
+  myx_4: {
+    chat: ['Scanning footwork... fascinating flaws.', 'Your technique tastes sharp. Do it again.', 'Every exchange completes my chassis.'],
+    taunt: ['Data logged. That trick won’t land twice.', 'Perfection isn’t built—it’s taken.'],
+    evolve: ['CHITIN RECOMPILED! NEXT PROTOCOL!', 'MYX-4 CORE REACHES OMEGA!'],
+    clash: ['Delicious impact force!', 'Keep swinging—feed my lattice!'],
+  },
+  gumori: {
+    chat: ['Hehehe! Bounce bounce bounce!', 'Ooooh, shiny weapon! Can I squish it?', 'Hit me harder, that tickled!'],
+    taunt: ['Pop! Right behind you!', 'Haha, melted straight through it!'],
+    evolve: ['PUFFY-WUFFY TIME IS OVER! HEHEHE!', 'PINK VAPOR EVERYWHERE!!'],
+    clash: ['Boing! That bounced right off!', 'Squishy beats spiky!'],
+  },
+  tala_voss: {
+    chat: ['No speeches. Let’s end this clean.', 'I didn’t cross a fractured timeline to lose.', 'Keep your eyes on the broadsword.'],
+    taunt: ['Too slow by half a second.', 'Threat closed. Moving on.'],
+    evolve: ['HOPE SHARPENS THE EDGE!', 'TIMELINE SEVERED—FULL CHARGE!'],
+    clash: ['Heavy swing—good.', 'Locked blades won’t stop me!'],
+  },
+  axi_9: {
+    chat: ['Reactor at 100%. No fatigue, no mistakes.', 'You’ll tire out long before I do.', 'Pick up the pace, I haven’t broken a sweat.'],
+    taunt: ['Predictable arc. Zero residual error.', 'Next time try aiming where I’ll actually be.'],
+    evolve: ['PERPETUAL CYCLE OVERCLOCKED!', 'SINGULARITY OUTPUT—ONLINE!'],
+    clash: ['Cute spark.', 'Your guard’s already wearing thin!'],
+  },
+  brakka_orr: {
+    chat: ['RAAARGH—LOUDER!!', 'THE CHAINS ITCH! BREAK THEM!', 'STAND STILL SO I CAN CRUSH YOU!'],
+    taunt: ['TINY! TOO FRAGILE!', 'MORE!! HIT ME WITH EVERYTHING!'],
+    evolve: ['SHACKLES SNAPPED!! OVERLOAD!!', 'THE ARENA BREAKS FIRST!!'],
+    clash: ['YES!! BREAK MY KNUCKLES!!', 'NOT ENOUGH WEIGHT!!'],
+  },
+  rillo_venn: {
+    chat: ['Front-row seats, everyone—the star is here!', 'Watch the flips! Don’t miss the wink!', 'Ready for thirty-six signature moves?!'],
+    taunt: ['Ta-da!! Bet you didn’t catch that one!', 'Ooh, applause! Wait—that was just you hitting the mat!'],
+    evolve: ['ENCORE!! STAGE LIGHTS TO MAX!!', 'STARLIGHT SHOWMAN—DEBUT!!'],
+    clash: ['Whoa, sparky! Let’s make it flashy!', 'Missed my hair by an inch!'],
+  },
+  oryx_ten: {
+    chat: ['*Yawns* Make this quick. My nap isn’t finished.', 'Are you done warming up yet?', 'If you bore me, I’ll simply erase the ring.'],
+    taunt: ['How noisy for someone so fragile.', 'Careful. One flick is usually plenty.'],
+    evolve: ['*OPENS BOTH EYES*', 'VERY WELL. WITNESS AN ARBITER AWAKE.'],
+    clash: ['Hmm. Slightly sturdier than dust.', 'Not bad. For a mortal frame.'],
+  },
 };
 
 const PERSONALITY_LINES: Record<FighterPersonality, Record<SpeechBubble['kind'], string[]>> = {

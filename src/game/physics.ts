@@ -188,7 +188,55 @@ export function createFighter(
     wasGrounded: false,
     isBoss: false,
     damageMultiplier: 1,
+    grabbingTargetId: null,
+    grabbedById: null,
+    grabTimer: 0,
+    grabDuration: 0,
+    grabType: null,
+    grabCooldown: 0.8 + Math.random() * 0.6,
+    grabPummelsDone: 0,
+    airChaseCooldown: 0,
+    aiThinkTimer: Math.random() * 0.08,
+    injurySeverity: 0,
+    injuryPowerMult: 1,
+    wasSpiked: false,
+    secondWindUsed: false,
+    lastVaultCooldown: 0,
+    tauntCooldown: 1.5 + Math.random() * 1.5,
+    airJumpsUsed: 0,
+    finisherTargetId: null,
+    finisherCooldown: 0,
+    dragDir: facing,
+    comboExtendBudget: 6,
   };
+}
+
+export function getFighterInjuryStage(hp: number, maxHp: number): 0 | 1 | 2 | 3 {
+  const ratio = hp / Math.max(1, maxHp);
+  if (ratio >= 0.75) return 0;
+  if (ratio >= 0.5) return 1;
+  if (ratio >= 0.25) return 2;
+  return 3;
+}
+
+export function getInjuryPowerMultiplier(fighter: Pick<Fighter, 'hp' | 'maxHp' | 'archetypeId' | 'statusEffects'>): number {
+  const stage = getFighterInjuryStage(fighter.hp, fighter.maxHp);
+  if (stage === 0) return 1.0;
+  const def = ARCHETYPES[fighter.archetypeId];
+  const tough = Boolean(def.relentless) || (fighter.statusEffects?.rage ?? 0) > 0;
+  if (stage === 1) return tough ? 0.94 : 0.91;
+  if (stage === 2) return tough ? 0.86 : 0.81;
+  return tough ? 0.78 : 0.70;
+}
+
+export function getInjurySpeedMultiplier(fighter: Pick<Fighter, 'hp' | 'maxHp' | 'archetypeId' | 'statusEffects'>): number {
+  const stage = getFighterInjuryStage(fighter.hp, fighter.maxHp);
+  if (stage === 0) return 1.0;
+  const def = ARCHETYPES[fighter.archetypeId];
+  const tough = Boolean(def.relentless) || (fighter.statusEffects?.rage ?? 0) > 0;
+  if (stage === 1) return tough ? 0.97 : 0.95;
+  if (stage === 2) return tough ? 0.93 : 0.89;
+  return tough ? 0.88 : 0.82;
 }
 
 export function getFighterRadius(fighter: Fighter): number {
@@ -203,20 +251,6 @@ export function getFighterHeight(fighter: Fighter): number {
  * Computes desired local offsets relative to (fighter.x, fighter.y) for active muscle posing,
  * including multi-hit combo poses, athletic evade dashes, and monster silhouettes.
  */
-const motionProfiles = new Map<string, { h: number; h2: number; r: number; l: number; c: number; spin: number }>();
-/** Stable per-special motion offsets (derived from the special id) layered over its borrowed pose. */
-function specialMotionProfile(id: string) {
-  let prof = motionProfiles.get(id);
-  if (!prof) {
-    let h = 2166136261;
-    for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
-    const r = (shift: number) => (((h >>> shift) & 255) / 255) * 2 - 1;
-    prof = { h: r(0), h2: r(5), r: r(10), l: r(15), c: Math.abs(r(20)), spin: 1 + ((h >>> 26) & 3) };
-    motionProfiles.set(id, prof);
-  }
-  return prof;
-}
-
 function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }> {
   const def = ARCHETYPES[fighter.archetypeId];
   const s = def.scale * getFighterScaleMultiplier(fighter);
@@ -289,9 +323,7 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
     if (
       def.monsterBody === 'winged_fiend' ||
       def.monsterBody === 'nm_wraith' ||
-      id === 'frost_mage' || id === 'reaper' || id === 'pyromancer' || id === 'druid' ||
-      id === 'nm_weeping_bride' || id === 'seren' || id === 'vharos' ||
-      id === 'azathoth' || id === 'nyarlathotep' || id === 'somnus' || id === 'mirelle' || id === 'valak'
+      id === 'nm_weeping_bride' || id === 'azathoth' || id === 'valak'
     ) return 'hover';
     if (
       id === 'nm_flesh_weaver' || id === 'assimilant' || id === 'grinmaw'
@@ -1515,6 +1547,395 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
       footLX = -15 * f;
       footRX = 16 * f;
     }
+
+    // Airborne strike kinematics: tucked athletic air-juggle legs & tilted torso when fighting mid-air!
+    if (!fighter.grounded && !fighter.isFlying) {
+      const airPhase = fighter.actionDuration > 0 ? Math.min(1, fighter.actionTimer / fighter.actionDuration) : 0.5;
+      const kickLeg = (comboIdx % 2 === 0 ? 1 : -1) * Math.sin(airPhase * Math.PI);
+      kneeLX = (-8 + kickLeg * 6) * f;
+      kneeLY = 10;
+      footLX = (-13 + kickLeg * 9) * f;
+      footLY = 22 - Math.max(0, kickLeg) * 8;
+      kneeRX = (10 - kickLeg * 4) * f;
+      kneeRY = 8;
+      footRX = (14 + kickLeg * 8) * f;
+      footRY = 20 - Math.max(0, -kickLeg) * 8;
+    }
+
+    // Weapon-family kinetic differentiation so every fighter's swing silhouette reads uniquely
+    const wt = def.weaponType;
+    if (fighter.action === 'basic_active') {
+      if (wt === 'greataxe' || wt === 'greathammer' || wt === 'greatsword' || wt === 'rift_claymore') {
+        handRX += 5 * f;
+        handRY += 4;
+        elbowLX = (elbowLX + handRX * 0.45) * 0.7;
+        handLX = handRX - 5 * f;
+        handLY = handRY + 3;
+      } else if (wt === 'katana' || wt === 'chrono_sabre' || wt === 'ice_blade') {
+        headX += 2 * f;
+        handRX += 4 * f;
+        handLX = -19 * f;
+        handLY = -11;
+      } else if (wt === 'gauntlets' || wt === 'pulse_gauntlets' || wt === 'seismic_cestus') {
+        handLX = 16 * f;
+        handLY = -25;
+      } else if (wt === 'claws' || wt === 'abyssal_claws' || wt === 'needle_fingers' || wt === 'chaos_tendrils') {
+        handRX += 3 * f;
+        handLX = (14 + (comboIdx % 2) * 10) * f;
+        handLY = -22;
+      }
+    }
+  } else if (fighter.action === 'grab_hold') {
+    const tHold = Math.sin(fighter.grabTimer * 18);
+    headX = 5 * f;
+    headY = -42;
+    neckX = 3 * f;
+    pelvisX = 2 * f;
+    elbowLX = 14 * f;
+    elbowLY = -22;
+    handLX = (25 + tHold * 2) * f;
+    handLY = -28;
+    elbowRX = 15 * f;
+    elbowRY = -18;
+    handRX = (26 - tHold * 2) * f;
+    handRY = -22;
+    footLX = -15 * f;
+    footRX = 16 * f;
+  } else if (fighter.action === 'grab_drag') {
+    // Low hauling drag stance leaning forward while yanking victim across the arena stones
+    const dd = fighter.dragDir;
+    const stride = Math.sin(fighter.grabTimer * 18);
+    const lift = Math.cos(fighter.grabTimer * 18);
+    headX = dd * 11;
+    headY = -36 - Math.abs(stride) * 2;
+    neckX = dd * 7;
+    neckY = -20;
+    pelvisX = dd * 3;
+    pelvisY = 2;
+    elbowLX = -dd * 10;
+    elbowLY = -12;
+    handLX = -dd * 26;
+    handLY = -2;
+    elbowRX = -dd * 12;
+    elbowRY = -10;
+    handRX = -dd * 28;
+    handRY = 2;
+    kneeLX = stride * 13;
+    footLX = stride * 19;
+    footLY = 34 - Math.max(0, lift) * 10;
+    kneeRX = -stride * 13;
+    footRX = -stride * 19;
+    footRY = 34 - Math.max(0, -lift) * 10;
+  } else if (fighter.action === 'grab_beatdown') {
+    // Rapid alternating clinch knees, elbows, and uppercuts!
+    const beatCycle = Math.floor(fighter.grabTimer * 6.5) % 3;
+    const strikePulse = Math.max(0, Math.sin(fighter.grabTimer * 20));
+    headX = beatCycle === 2 ? (8 + 8 * strikePulse) * f : 5 * f;
+    headY = beatCycle === 2 ? -37 : -42;
+    neckX = 4 * f;
+    // Left arm pins collar
+    elbowLX = 14 * f;
+    elbowLY = -23;
+    handLX = 25 * f;
+    handLY = -27;
+    if (beatCycle === 0) {
+      // Driving clinch knee upward into ribs!
+      elbowRX = 12 * f;
+      handRX = 20 * f;
+      handRY = -22;
+      kneeRX = (12 + 10 * strikePulse) * f;
+      kneeRY = -4 - 8 * strikePulse;
+      footRX = (10 + 6 * strikePulse) * f;
+      footRY = 18 - 10 * strikePulse;
+    } else if (beatCycle === 1) {
+      // Heavy close-range clinch hook / elbow smash!
+      elbowRX = (14 + 8 * strikePulse) * f;
+      elbowRY = -22;
+      handRX = (18 + 16 * strikePulse) * f;
+      handRY = -26;
+    } else {
+      // Skull-crushing clinch headbutt / double hook!
+      elbowRX = 10 * f;
+      handRX = 24 * f;
+      handRY = -28;
+    }
+    footLX = -15 * f;
+  } else if (fighter.action === 'grab_bite') {
+    // Predatory clamp lunge sinking fangs/jaws into held victim!
+    const chomp = Math.sin(fighter.grabTimer * 28);
+    const lunge = 0.5 + 0.5 * Math.sin(fighter.grabTimer * 12);
+    headX = (12 + 9 * lunge + chomp * 2.5) * f;
+    headY = -33 + chomp * 2.5;
+    neckX = (8 + 5 * lunge) * f;
+    neckY = -20;
+    pelvisX = 3 * f;
+    elbowLX = 15 * f;
+    elbowLY = -20;
+    handLX = 26 * f;
+    handLY = -25;
+    elbowRX = 16 * f;
+    elbowRY = -17;
+    handRX = 27 * f;
+    handRY = -20;
+    footLX = -16 * f;
+    footRX = 17 * f;
+  } else if (fighter.action === 'grab_throw') {
+    const p = fighter.actionDuration > 0 ? Math.min(1, fighter.actionTimer / fighter.actionDuration) : 1;
+    if (fighter.grabType === 'suplex') {
+      const arch = Math.sin(p * Math.PI);
+      headX = (-6 - 14 * arch) * f;
+      headY = -36 + 16 * arch;
+      neckX = (-3 - 8 * arch) * f;
+      elbowLX = (-12 * arch) * f;
+      handLX = (-18 * arch) * f;
+      handLY = -26 + 12 * arch;
+      elbowRX = (-10 * arch) * f;
+      handRX = (-16 * arch) * f;
+      handRY = -28 + 12 * arch;
+    } else if (fighter.grabType === 'powerbomb') {
+      const hoist = p < 0.45 ? p / 0.45 : 1 - (p - 0.45) / 0.55;
+      const slam = p >= 0.45 ? (p - 0.45) / 0.55 : 0;
+      headX = (-4 + 14 * slam) * f;
+      headY = -44 + 14 * slam;
+      elbowLX = (10 + 8 * slam) * f;
+      elbowLY = -34 * hoist + 4 * slam;
+      handLX = (14 + 14 * slam) * f;
+      handLY = -52 * hoist + 16 * slam;
+      elbowRX = (12 + 8 * slam) * f;
+      elbowRY = -36 * hoist + 4 * slam;
+      handRX = (16 + 16 * slam) * f;
+      handRY = -54 * hoist + 18 * slam;
+      footLX = -18 * f;
+      footRX = 18 * f;
+    } else if (fighter.grabType === 'izuna_drop') {
+      const spinA = p * Math.PI * 4;
+      headX = Math.cos(spinA) * 14 * f;
+      headY = -32 + Math.sin(spinA) * 10;
+      elbowLX = 14 * f;
+      handLX = 24 * f;
+      handLY = -12;
+      elbowRX = -14 * f;
+      handRX = -24 * f;
+      handRY = -12;
+      kneeLX = -8 * f;
+      footLX = -12 * f;
+      footLY = 22;
+      kneeRX = 8 * f;
+      footRX = 12 * f;
+      footRY = 22;
+    } else if (fighter.grabType === 'drag_slam') {
+      const snap = 1 - Math.pow(1 - p, 2);
+      headX = 12 * f * snap;
+      headY = -36 + 10 * snap;
+      elbowRX = 18 * f;
+      handRX = 34 * f * snap;
+      handRY = -10 + 28 * snap;
+      elbowLX = 14 * f;
+      handLX = 28 * f * snap;
+      handLY = -12 + 28 * snap;
+      footLX = -18 * f;
+      footRX = 18 * f;
+    } else if (fighter.grabType === 'beatdown_launch') {
+      const snap = 1 - Math.pow(1 - p, 2.2);
+      headX = 4 * f;
+      headY = -38 - 12 * snap;
+      elbowRX = 16 * f;
+      elbowRY = -10 - 24 * snap;
+      handRX = 22 * f;
+      handRY = 4 - 56 * snap;
+      elbowLX = -12 * f;
+      handLX = -16 * f;
+      footLX = -14 * f;
+      footRX = 16 * f;
+    } else {
+      const snap = 1 - Math.pow(1 - p, 2);
+      headX = 11 * f * snap;
+      headY = -39 + 6 * snap;
+      elbowRX = 18 * f;
+      handRX = (34 * snap + 10 * (1 - snap)) * f;
+      handRY = -26 + 22 * snap;
+      elbowLX = 14 * f;
+      handLX = (28 * snap + 8 * (1 - snap)) * f;
+      handLY = -28 + 20 * snap;
+      footLX = -18 * f;
+      footRX = 18 * f;
+    }
+  } else if (fighter.action === 'air_slam') {
+    headX = 8 * f;
+    headY = -34;
+    neckX = 6 * f;
+    pelvisY = -4;
+    elbowRX = 14 * f;
+    elbowRY = -10;
+    handRX = 24 * f;
+    handRY = 10;
+    elbowLX = 12 * f;
+    elbowLY = -12;
+    handLX = 20 * f;
+    handLY = 8;
+    kneeLX = -6 * f;
+    footLX = -12 * f;
+    footLY = 26;
+    kneeRX = 8 * f;
+    footRX = 14 * f;
+    footRY = 24;
+  } else if (fighter.action === 'air_shoot') {
+    // Acrobatic mid-air tucked gun/bow/beam shot aimed down & forward!
+    const p = fighter.actionDuration > 0 ? Math.min(1, fighter.actionTimer / fighter.actionDuration) : 0.5;
+    const recoil = Math.sin(p * Math.PI * 2) * 3.5;
+    headX = (5 - recoil * 0.4) * f;
+    headY = -40;
+    neckX = 3 * f;
+    pelvisY = -4;
+    elbowLX = (11 - recoil * 0.6) * f;
+    elbowLY = -16;
+    handLX = (23 - recoil) * f;
+    handLY = -10;
+    elbowRX = (15 - recoil * 0.6) * f;
+    elbowRY = -14;
+    handRX = (30 - recoil) * f;
+    handRY = -6;
+    kneeLX = -8 * f;
+    kneeLY = 10;
+    footLX = -18 * f;
+    footLY = 20;
+    kneeRX = 11 * f;
+    kneeRY = 8;
+    footRX = 4 * f;
+    footRY = 22;
+  } else if (fighter.action === 'finisher_active') {
+    // Complete multi-beat start-to-end animated finishing move choreography per finisher.style!
+    const p = fighter.actionDuration > 0 ? Math.min(1, fighter.actionTimer / fighter.actionDuration) : 0.5;
+    const finStyle = def.finisher.style;
+    const charge = Math.min(1, p / 0.34);
+    const strike = p < 0.34 ? 0 : Math.min(1, (p - 0.34) / 0.36);
+    const hold = p < 0.7 ? 0 : (p - 0.7) / 0.3;
+
+    if (finStyle === 'sever' || finStyle === 'scatter') {
+      // Phase 1: low iaido coil -> Phase 2: blitz X-slash dash -> Phase 3: upright blade-sheathe stance
+      if (p < 0.34) {
+        headX = 6 * f * charge;
+        headY = -36;
+        pelvisY = 6 * charge;
+        elbowRX = -15 * f * charge;
+        handRX = -24 * f * charge;
+        handRY = -14;
+        elbowLX = 10 * f;
+        handLX = 16 * f;
+      } else if (p < 0.7) {
+        headX = 12 * f;
+        headY = -39;
+        elbowRX = (16 + 10 * strike) * f;
+        handRX = (28 + 14 * strike) * f;
+        handRY = -32 + 24 * strike;
+        elbowLX = (12 + 8 * strike) * f;
+        handLX = (20 + 14 * strike) * f;
+        handLY = -12 - 22 * strike;
+      } else {
+        headX = 2 * f;
+        headY = -45;
+        elbowRX = -8 * f;
+        handRX = 4 * f * (1 - hold) - 10 * f * hold;
+        handRY = -12;
+        elbowLX = 10 * f;
+        handLX = 16 * f;
+        handLY = -22;
+      }
+      footLX = -17 * f;
+      footRX = 18 * f;
+    } else if (finStyle === 'crush' || finStyle === 'petrify') {
+      // Vault overhead hoisting weapon high -> earth-shattering two-handed slam -> crater shock pose
+      if (p < 0.38) {
+        const lift = p / 0.38;
+        headX = -4 * f;
+        headY = -45;
+        elbowRX = 6 * f;
+        handRX = -4 * f;
+        handRY = -54 * lift - 20 * (1 - lift);
+        elbowLX = -6 * f;
+        handLX = -10 * f;
+        handLY = -52 * lift - 20 * (1 - lift);
+      } else {
+        const smash = Math.min(1, (p - 0.38) / 0.28);
+        headX = (10 * smash) * f;
+        headY = -44 + 14 * smash;
+        pelvisY = 8 * smash;
+        elbowRX = 16 * f;
+        handRX = 28 * f;
+        handRY = -44 + 68 * smash;
+        elbowLX = 13 * f;
+        handLX = 24 * f;
+        handLY = -42 + 66 * smash;
+      }
+      footLX = -18 * f;
+      footRX = 19 * f;
+    } else if (finStyle === 'devour' || finStyle === 'drain') {
+      // Savage crouch -> jaw/claw rip lunge -> victor roar pose
+      if (p < 0.65) {
+        const snap = Math.sin(Math.min(1, p / 0.65) * Math.PI);
+        headX = (10 + 10 * snap) * f;
+        headY = -32;
+        neckX = 10 * f;
+        elbowRX = 16 * f;
+        handRX = (24 + 12 * snap) * f;
+        handRY = -24 + 14 * snap;
+        elbowLX = 14 * f;
+        handLX = (20 + 12 * snap) * f;
+        handLY = -22 + 14 * snap;
+      } else {
+        headX = -5 * f;
+        headY = -48;
+        elbowRX = 16 * f;
+        handRX = 28 * f;
+        handRY = -36;
+        elbowLX = -16 * f;
+        handLX = -26 * f;
+        handLY = -34;
+      }
+      footLX = -16 * f;
+      footRX = 17 * f;
+    } else if (finStyle === 'judgement' || finStyle === 'banish' || finStyle === 'bloom') {
+      // Skyward ascension / raised execution hand calling light/void/thorns down
+      const rise = Math.sin(Math.min(1, p / 0.75) * Math.PI * 0.5);
+      headX = 2 * f;
+      headY = -48 - 4 * rise;
+      elbowRX = 14 * f;
+      elbowRY = -32;
+      handRX = 20 * f;
+      handRY = -52 * rise - 20 * (1 - rise);
+      elbowLX = -14 * f;
+      elbowLY = -26;
+      handLX = -22 * f;
+      handLY = -32;
+      footLX = -12 * f;
+      footRX = 12 * f;
+    } else {
+      // disintegrate / incinerate / electrocute / shatter / impale / erode: focused twin-arm execution blast & recoil
+      const fire = p >= 0.34 ? Math.min(1, (p - 0.34) / 0.3) : 0;
+      headX = (6 * fire - 4 * (1 - fire)) * f;
+      headY = -42;
+      elbowRX = (16 + 4 * fire) * f;
+      elbowRY = -22;
+      handRX = (24 + 16 * fire) * f;
+      handRY = -24;
+      elbowLX = (12 + 4 * fire) * f;
+      elbowLY = -20;
+      handLX = (20 + 14 * fire) * f;
+      handLY = -22;
+      footLX = -17 * f;
+      footRX = 18 * f;
+    }
+  } else if (fighter.action === 'taunt') {
+    const bob = Math.sin(fighter.actionTimer * 12) * 3;
+    headX = -3 * f;
+    headY = -45 + bob;
+    elbowLX = -13 * f;
+    handLX = -16 * f;
+    handLY = -4;
+    elbowRX = 14 * f;
+    elbowRY = -30;
+    handRX = 22 * f;
+    handRY = -42 + bob;
   } else if (fighter.action === 'recovery') {
     const p = fighter.actionDuration > 0 ? Math.min(1, fighter.actionTimer / fighter.actionDuration) : 1;
     const ease = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
@@ -1534,58 +1955,22 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
     footRX = (17 - 5 * ease) * f;
   }
 
-  // Per-hit pose shaping (comboKits.ts): strike height, reach, lean, crouch, strike-path arc
-  if (fighter.action === 'basic_windup' || fighter.action === 'basic_active') {
-    const cd = def.basicCombo.length ? def.basicCombo[fighter.comboStep % def.basicCombo.length] : null;
-    const pose = cd?.pose;
-    if (pose) {
-      const p = fighter.actionDuration > 0 ? Math.min(1, fighter.actionTimer / fighter.actionDuration) : 0.5;
-      const active = fighter.action === 'basic_active';
-      const k = active ? Math.sin(p * Math.PI) : p;
-      const lift = -pose.h * 10 * k;
-      handRY += lift;
-      elbowRY += lift * 0.6;
-      handLY += lift * 0.4;
-      const reach = 1 + (pose.r - 1) * k;
-      handRX *= reach;
-      elbowRX *= 1 + (pose.r - 1) * 0.5 * k;
-      headX += pose.l * 5 * f * k;
-      neckX += pose.l * 3.5 * f * k;
-      pelvisX += pose.l * 2 * f * k;
-      const crouch = pose.c * 7 * k;
-      headY += crouch;
-      neckY += crouch;
-      pelvisY += crouch * 0.8;
-      if (active && pose.a) {
-        handRY += Math.sin(p * Math.PI * 2) * pose.a * 9;
-        handRX += Math.cos(p * Math.PI * 2) * pose.a * 4 * f;
-        handLX -= Math.sin(p * Math.PI * 2) * pose.a * 3 * f;
-      }
-    }
-  } else if ((fighter.action === 'special_windup' || fighter.action === 'special_active') && fighter.activeSpecialIndex >= 0) {
-    // Each special layers its own motion profile on the borrowed pose, so moves sharing a pose still move apart
-    const sp = getFighterEffectiveSpecials(fighter)[fighter.activeSpecialIndex];
-    if (sp) {
-      const prof = specialMotionProfile(sp.id);
-      const p = fighter.actionDuration > 0 ? Math.min(1, fighter.actionTimer / fighter.actionDuration) : 0.5;
-      const k = fighter.action === 'special_active' ? Math.sin(p * Math.PI) : p;
-      handRY += -prof.h * 9 * k;
-      handLY += -prof.h2 * 8 * k;
-      handRX += prof.r * 6 * f * k;
-      headX += prof.l * 4 * f * k;
-      neckX += prof.l * 3 * f * k;
-      pelvisY += prof.c * 6 * k;
-      headY += prof.c * 6 * k;
-      neckY += prof.c * 6 * k;
-      if (fighter.action === 'special_active') {
-        handRX += Math.sin(p * Math.PI * 2 * prof.spin) * 4 * f;
-        handLX += Math.cos(p * Math.PI * 2 * prof.spin) * 3 * f;
-      }
-    }
-  }
-  if (!Number.isFinite(headX + headY + neckX + neckY + pelvisX + pelvisY + handRX + handRY + handLX + handLY + elbowRX + elbowRY + elbowLX + elbowLY)) {
-    headX = 2 * f; headY = -44; neckX = f; neckY = -26; pelvisX = 0; pelvisY = -4;
-    elbowLX = -10 * f; elbowLY = -16; handLX = -4 * f; handLY = -8; elbowRX = 11 * f; elbowRY = -17; handRX = 20 * f; handRY = -14;
+  if (fighter.grabbedById !== null) {
+    const flail = Math.sin(fighter.walkCycle * 3 + fighter.id) * 7;
+    headX = -6 * f;
+    headY = -38;
+    elbowLX = -14 * f;
+    handLX = -22 * f;
+    handLY = -26 + flail;
+    elbowRX = 10 * f;
+    handRX = 18 * f;
+    handRY = -26 - flail;
+    kneeLX = -8 * f;
+    footLX = -12 * f;
+    footLY = 26 + flail * 0.5;
+    kneeRX = 8 * f;
+    footRX = 12 * f;
+    footRY = 26 - flail * 0.5;
   }
 
   return [
@@ -1620,7 +2005,8 @@ export function stepFighterPhysics(
   const inFullRagdoll = fighter.action === 'ragdoll' || fighter.action === 'dead';
   const isGetup = fighter.action === 'getup';
 
-  if (!isGrabbed) {
+  const heldInGrapple = isGrabbed || fighter.grabbedById !== null;
+  if (!heldInGrapple) {
     if (!inFullRagdoll) {
       if (isGetup && !isFrozen) {
         const p = fighter.actionDuration > 0 ? Math.min(1, fighter.actionTimer / fighter.actionDuration) : 1;
@@ -1631,6 +2017,7 @@ export function stepFighterPhysics(
         fighter.vy = 0;
         fighter.grounded = true;
         fighter.airJuggleCount = 0;
+        fighter.wasSpiked = false;
       } else {
         const canFlyNow =
           Boolean(def.canFly) &&
@@ -1657,7 +2044,7 @@ export function stepFighterPhysics(
           }
         } else {
           fighter.isFlying = false;
-          const gravScale = isTeleHeld ? 0.25 : isFrozen ? 0.65 : 1 + Math.min(0.45, fighter.airJuggleCount * 0.06);
+          const gravScale = isTeleHeld ? 0.25 : isFrozen ? 0.65 : fighter.wasSpiked ? 1.25 : 1 + Math.min(0.45, fighter.airJuggleCount * 0.06);
           fighter.vy += gravity * gravScale * dt;
           if (isTeleHeld) {
             fighter.vy = Math.min(fighter.vy, -35);
@@ -1672,13 +2059,15 @@ export function stepFighterPhysics(
         fighter.x += fighter.vx * dt;
         fighter.y += fighter.vy * dt;
 
-        // Ground check + ground bounce / air juggle reset
+        // Ground check + meteor spike floor bounce / air juggle reset
         if (fighter.y + footReach >= floorY) {
-          if (!fighter.grounded && fighter.vy > 580 && fighter.action !== 'dead') {
+          if (!fighter.grounded && (fighter.wasSpiked || fighter.vy > 580) && fighter.action !== 'dead') {
             fighter.y = floorY - footReach;
-            fighter.vy = -fighter.vy * 0.34;
-            fighter.squashX = 1.24;
-            fighter.squashY = 0.76;
+            const bounceMult = fighter.wasSpiked ? 0.48 : 0.34;
+            fighter.vy = -Math.max(fighter.wasSpiked ? 290 : 180, fighter.vy * bounceMult);
+            fighter.wasSpiked = false;
+            fighter.squashX = 1.28;
+            fighter.squashY = 0.72;
             fighter.grounded = false;
           } else {
             if (!fighter.grounded && fighter.vy > 180) {
@@ -1690,6 +2079,8 @@ export function stepFighterPhysics(
             fighter.grounded = true;
             fighter.isFlying = false;
             fighter.airJuggleCount = 0;
+            fighter.airJumpsUsed = 0;
+            fighter.wasSpiked = false;
           }
         } else {
           fighter.grounded = false;
@@ -1779,7 +2170,7 @@ export function stepFighterPhysics(
       } else {
         const targetX = fighter.x + pose[i].dx * fighter.squashX;
         const targetY = fighter.y + pose[i].dy * fighter.squashY;
-        const baseSpring = isFrozen ? 0.14 : isGrabbed ? 0.14 : isGetup ? 0.1 + 0.42 * getupProgress : 0.54;
+        const baseSpring = isFrozen ? 0.14 : heldInGrapple ? 0.16 : isGetup ? 0.1 + 0.42 * getupProgress : 0.54;
         const spring = baseSpring / substeps;
         n.x += vx * 0.42 + (targetX - n.x) * spring;
         n.y += vy * 0.42 + (targetY - n.y) * spring;
@@ -1816,7 +2207,9 @@ export function stepFighterPhysics(
           n.y = floorY - n.radius;
           n.oldX = n.x - vx * (inFullRagdoll ? 0.88 : 0.9);
           if (inFullRagdoll && vy > 1.5) {
-            n.oldY = n.y + vy * (vy > 5.5 ? 0.56 : 0.36);
+            const bounce = fighter.wasSpiked ? 0.64 : vy > 5.5 ? 0.56 : 0.36;
+            n.oldY = n.y + vy * bounce;
+            if (fighter.wasSpiked) fighter.wasSpiked = false;
           }
         }
         if (n.y - n.radius < bounds.top) {
@@ -2084,6 +2477,7 @@ export function resolveHit(
 
   let dmgMult = 1.0;
   if (attacker) {
+    dmgMult *= getInjuryPowerMultiplier(attacker);
     if ((attacker.statusEffects?.rage ?? 0) > 0) dmgMult *= 1.28;
     if ((attacker.statusEffects?.weakness ?? 0) > 0) dmgMult *= 0.7;
     if ((attacker.statusEffects?.curse ?? 0) > 0) dmgMult *= 0.75;
@@ -2188,7 +2582,15 @@ export function resolveHit(
   if (!defender.grounded && !blocked && !parried && defender.hp > 0) {
     defender.airJuggleCount += 1;
     airJuggle = defender.airJuggleCount;
-    effKbY = Math.min(effKbY, -185);
+    if (knockbackY >= 240) {
+      // Explicit downward meteor spike slams airborne victim straight to the deck!
+      effKbY = Math.max(effKbY, 460);
+      defender.wasSpiked = true;
+    } else {
+      effKbY = Math.min(effKbY, -185);
+    }
+  } else if (defender.grounded && !blocked && !parried && effKbY <= -280) {
+    defender.grounded = false;
   }
   const effRagdoll = parried || blocked ? 0 : relentlessSoak && defender.hp > 0 ? 0 : guardBroken ? Math.max(ragdollForce, 0.72) : ragdollForce;
 
