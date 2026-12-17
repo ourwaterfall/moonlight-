@@ -501,7 +501,7 @@ export const TeamDeathmatchModal: React.FC<Props> = ({
                     <FighterPortrait archetypeId={arch.id} size={38} className="rounded-xs border border-white/15 shrink-0" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-1">
-                        <span className="text-xs font-bold text-stone-100 truncate">{arch.name}</span>
+                        <span className="text-xs font-bold text-stone-100 leading-tight line-clamp-2 break-words">{arch.shortName ?? arch.name}</span>
                         {(playerCount > 0 || enemyCount > 0) && (
                           <span className="text-[10px] font-mono-num font-bold text-amber-300 shrink-0">
                             {playerCount > 0 ? `P×${playerCount}` : ''}{playerCount > 0 && enemyCount > 0 ? ' ' : ''}{enemyCount > 0 ? `E×${enemyCount}` : ''}

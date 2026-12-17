@@ -522,20 +522,8 @@ export class SandboxEngine {
       this.activeMissionId !== null ||
       this.activeBossBattleId !== null ||
       this.teamDeathmatchState !== null;
-    const topReserve =
-      this.phase === 'playing'
-        ? isNarrow
-          ? hasBanner
-            ? 152
-            : 88
-          : isShortLandscape
-            ? hasBanner
-              ? 94
-              : 44
-            : hasBanner
-              ? 106
-              : 54
-        : 52;
+    // The playing HUD is a single compact pill (top-left); keep only a slim strip clear above the arena
+    const topReserve = this.phase === 'playing' ? (hasBanner ? (isNarrow ? 104 : 84) : 50) : 52;
 
     const bottomDockReserve = this.phase === 'playing' ? (isNarrow ? 18 : 26) : 36;
 

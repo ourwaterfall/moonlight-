@@ -10,6 +10,8 @@ import {
   Hand,
   Home,
   Maximize2,
+  Menu,
+  Gauge,
   MessageSquare,
   Minimize2,
   Pause,
@@ -51,6 +53,7 @@ import {
   ToolMode,
 } from '../game/types';
 import { FighterPortrait } from './FighterPortrait';
+import { getQualitySetting, setQualitySetting, QualitySetting } from '../game/quality';
 
 export type PresetId =
   | 'duel'
@@ -104,6 +107,40 @@ interface Props {
 }
 
 const TEAM_IDS: TeamId[] = ['crimson', 'azure', 'emerald', 'amber'];
+
+const MenuSection: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
+  <section className="flex flex-col gap-1.5">
+    <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-stone-500">{title}</h3>
+    {children}
+  </section>
+);
+
+const MenuButton: React.FC<{
+  icon: React.ReactNode;
+  label: string;
+  hint?: string;
+  active?: boolean;
+  danger?: boolean;
+  testId?: string;
+  onClick: () => void;
+}> = ({ icon, label, hint, active, danger, testId, onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    data-testid={testId}
+    title={hint ?? label}
+    className={`flex items-center gap-2 h-10 px-2.5 rounded text-sm font-semibold text-left transition-colors cursor-pointer ${
+      danger
+        ? 'bg-red-500/12 text-red-200 hover:bg-red-500/25'
+        : active
+          ? 'bg-amber-500/18 text-amber-200 hover:bg-amber-500/28'
+          : 'bg-white/5 text-stone-200 hover:bg-white/10'
+    }`}
+  >
+    <span className="shrink-0 opacity-90">{icon}</span>
+    <span className="truncate">{label}</span>
+  </button>
+);
 const SPEED_OPTIONS = [0.25, 0.5, 1, 2];
 
 type CategoryFilter =
@@ -264,6 +301,12 @@ export const HudOverlay: React.FC<Props> = ({
   const [rosterSearch, setRosterSearch] = useState('');
   const [hudHidden, setHudHidden] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [quality, setQuality] = useState<QualitySetting>(() => getQualitySetting());
+  const closeMenuThen = (fn: () => void) => () => {
+    setMenuOpen(false);
+    fn();
+  };
 
   const cycleTimeScale = () => {
     const idx = SPEED_OPTIONS.indexOf(hud.timeScale);
@@ -339,347 +382,153 @@ export const HudOverlay: React.FC<Props> = ({
       {/* TOP PERIMETER BAR + OPTIONAL MISSION BANNER */}
       <div className="flex flex-col gap-1 min-w-0 shrink-0">
         <div className="flex flex-wrap items-center justify-between gap-1 sm:gap-1.5 min-w-0">
-          {/* Left Cluster: Live Team Counters (Compact on phones/landscape) */}
-          <div className="pointer-events-auto flex items-center gap-1.5 px-2 py-1 bg-[#10131b]/92 border border-white/10 rounded-md shadow-md max-w-full min-w-0">
-            <div className="flex items-center gap-1 shrink-0">
-              <Swords size={12} className="text-amber-400 lg:hidden" aria-hidden="true" />
-              <span className="hidden lg:inline font-display text-xs xl:text-sm font-bold tracking-wide text-stone-200 whitespace-nowrap">
-                FIGHTERS
-              </span>
-              <span
-                className="font-mono-num text-xs font-bold text-amber-400"
-                data-testid="alive-count"
-              >
-                {hud.aliveFighters}
-              </span>
-            </div>
-
-            <div className="h-3.5 w-px bg-white/10 shrink-0" aria-hidden="true" />
-
-            <div className="flex items-center gap-1.5 lg:gap-2 overflow-x-auto min-w-0 dock-scroll">
-              {activeTeams.length === 0 ? (
-                <span className="text-[11px] text-stone-400 whitespace-nowrap">
-                  Tap arena to spawn
-                </span>
-              ) : (
-                activeTeams.map((t) => {
-                  const meta = TEAM_META[t.team];
-                  return (
-                    <div
-                      key={t.team}
-                      className="flex items-center gap-1 text-[11px] whitespace-nowrap shrink-0"
-                    >
-                      <span
-                        className="w-2 h-2 rounded-xs shrink-0"
-                        style={{ backgroundColor: meta.color }}
-                        aria-hidden="true"
-                      />
-                      <span className="hidden lg:inline font-semibold text-stone-200">{meta.label}</span>
-                      <span className="font-mono-num font-bold text-stone-100">
-                        {t.aliveCount}
-                      </span>
-                      <span className="hidden xl:inline text-stone-400 font-mono-num">
-                        {Math.round(t.totalHp)}
-                      </span>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-
-          {/* Right Cluster: Single-row compact controls on landscape/desktop, tight 2-row on narrow portrait */}
-          <div className="pointer-events-auto flex flex-wrap items-center gap-1 px-1.5 py-1 bg-[#10131b]/92 border border-white/10 rounded-md shadow-md max-w-full min-w-0">
+          {/* Compact top-left pill: pause · speed · menu, plus live team counts */}
+          <div className="pointer-events-auto flex items-center gap-1 px-1 py-1 bg-[#10131b]/90 border border-white/10 rounded-full shadow-md min-w-0 max-w-full">
             <button
               type="button"
               onClick={onToggleSimPause}
               data-testid="sim-pause-btn"
               aria-label={hud.simPaused ? 'Resume Simulation' : 'Pause Simulation'}
-              title="Pause / Resume to place fighters [Space]"
-              className={`flex items-center gap-1 px-1.5 py-1 rounded text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                hud.simPaused
-                  ? 'bg-amber-500 text-stone-950 ring-1 ring-amber-300'
-                  : 'bg-white/10 text-stone-100 hover:bg-white/15'
+              title="Pause / Resume [Space]"
+              className={`w-9 h-9 flex items-center justify-center rounded-full transition-colors cursor-pointer shrink-0 ${
+                hud.simPaused ? 'bg-amber-500 text-stone-950' : 'bg-white/10 text-stone-100 hover:bg-white/15'
               }`}
             >
-              {hud.simPaused ? <Play size={12} /> : <Pause size={12} />}
-              <span className="hidden sm:inline">{hud.simPaused ? 'Resume' : 'Pause'}</span>
+              {hud.simPaused ? <Play size={16} /> : <Pause size={16} />}
             </button>
-
-            {/* Compact Speed Cycle on < xl, Full 4-button Speed Strip on xl+ */}
             <button
               type="button"
               onClick={cycleTimeScale}
-              aria-label={`Simulation speed ${hud.timeScale}x, click to cycle`}
+              aria-label={`Simulation speed ${hud.timeScale}x, tap to cycle`}
               title="Cycle simulation speed"
-              className="xl:hidden px-1.5 py-1 bg-[#090b10] border border-white/15 text-amber-400 rounded text-[11px] font-mono-num font-bold cursor-pointer whitespace-nowrap shrink-0"
+              className="h-9 min-w-9 px-2 flex items-center justify-center rounded-full bg-[#090b10] border border-white/15 text-amber-400 text-xs font-mono-num font-bold cursor-pointer shrink-0"
             >
               {hud.timeScale}x
             </button>
-
-            <div className="hidden xl:flex items-center bg-[#090b10] rounded p-0.5 border border-white/10 shrink-0">
-              {SPEED_OPTIONS.map((spd) => (
-                <button
-                  key={spd}
-                  type="button"
-                  onClick={() => onChangeTimeScale(spd)}
-                  aria-label={`Set speed ${spd}x`}
-                  className={`px-1.5 py-0.5 text-[11px] font-mono-num font-bold rounded-xs transition-colors cursor-pointer whitespace-nowrap ${
-                    hud.timeScale === spd
-                      ? 'bg-amber-500 text-stone-950'
-                      : 'text-stone-400 hover:text-stone-100'
-                  }`}
-                >
-                  {spd}x
-                </button>
-              ))}
+            <button
+              type="button"
+              onClick={() => setMenuOpen(true)}
+              data-testid="hud-menu-btn"
+              aria-label="Open menu"
+              aria-expanded={menuOpen}
+              title="Menu"
+              className="w-9 h-9 flex items-center justify-center rounded-full bg-white/10 hover:bg-white/15 text-stone-100 cursor-pointer shrink-0"
+            >
+              <Menu size={17} />
+            </button>
+            <div className="h-5 w-px bg-white/10 shrink-0 mx-0.5" aria-hidden="true" />
+            <div className="flex items-center gap-1.5 pr-2 overflow-x-auto min-w-0 dock-scroll">
+              <span className="font-mono-num text-xs font-bold text-amber-400 shrink-0" data-testid="alive-count" title="Fighters alive">
+                {hud.aliveFighters}
+              </span>
+              {activeTeams.map((t) => {
+                const meta = TEAM_META[t.team];
+                return (
+                  <span key={t.team} className="flex items-center gap-1 text-[11px] whitespace-nowrap shrink-0" title={meta.label}>
+                    <span className="w-2 h-2 rounded-xs shrink-0" style={{ backgroundColor: meta.color }} aria-hidden="true" />
+                    <span className="font-mono-num font-bold text-stone-100">{t.aliveCount}</span>
+                  </span>
+                );
+              })}
+              {hud.ffaMode && <span className="text-[10px] font-bold text-amber-300 shrink-0">FFA</span>}
+              {hud.matchMode && <span className="text-[10px] font-bold text-emerald-300 shrink-0">MATCH</span>}
             </div>
-
-            <button
-              type="button"
-              onClick={onToggleFfaMode}
-              data-testid="ffa-toggle-btn"
-              aria-label={hud.ffaMode ? 'Switch to Team Combat' : 'Switch to Free For All'}
-              title="Free-For-All: Every fighter attacks everyone"
-              className={`px-1.5 py-1 rounded text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                hud.ffaMode
-                  ? 'bg-amber-500/20 text-amber-300 border border-amber-400/50'
-                  : 'bg-white/5 text-stone-300 hover:bg-white/10'
-              }`}
-            >
-              {hud.ffaMode ? 'FFA' : 'Teams'}
-            </button>
-
-            <button
-              type="button"
-              onClick={onToggleMatchMode}
-              aria-label={hud.matchMode ? 'Switch to Endless Sandbox' : 'Switch to Match Victory Mode'}
-              className={`px-1.5 py-1 rounded text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                hud.matchMode
-                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/35'
-                  : 'bg-white/5 text-stone-300 hover:bg-white/10'
-              }`}
-            >
-              {hud.matchMode ? 'Match' : 'Sandbox'}
-            </button>
-
-            <button
-              type="button"
-              onClick={onToggleGore}
-              aria-label={hud.goreEnabled ? 'Disable blood and gore' : 'Enable blood and gore'}
-              title="Toggle Blood & Gore"
-              className={`flex items-center gap-1 px-1.5 py-1 rounded text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                hud.goreEnabled
-                  ? 'bg-red-500/20 text-red-300 border border-red-500/35'
-                  : 'bg-white/5 text-stone-400 hover:bg-white/10'
-              }`}
-            >
-              <Droplet size={12} />
-              <span className="hidden xl:inline">Gore</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onToggleSpeech}
-              aria-label={hud.speechEnabled ? 'Disable fighter chat' : 'Enable fighter chat'}
-              title="Toggle Fighter Chat & Mercy Pleas"
-              className={`flex items-center gap-1 px-1.5 py-1 rounded text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                hud.speechEnabled
-                  ? 'bg-sky-500/20 text-sky-300 border border-sky-500/35'
-                  : 'bg-white/5 text-stone-400 hover:bg-white/10'
-              }`}
-            >
-              <MessageSquare size={12} />
-              <span className="hidden xl:inline">Chat</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onToggleArenaTheme}
-              aria-label="Toggle Arena Backdrop Theme"
-              title="Switch Arena Backdrop: Colosseum / Studio"
-              className={`px-1.5 py-1 rounded text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                hud.arenaTheme === 'studio'
-                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-400/45'
-                  : 'bg-white/5 text-stone-300 hover:bg-white/10'
-              }`}
-            >
-              {hud.arenaTheme === 'studio' ? 'Studio' : 'Arena'}
-            </button>
-
-            <select
-              aria-label="Load battle preset"
-              defaultValue=""
-              onChange={(e) => {
-                const val = e.target.value as PresetId | '';
-                if (val) {
-                  onLoadPreset(val);
-                  e.target.value = '';
-                }
-              }}
-              className="w-[74px] xl:w-[96px] px-1 py-1 bg-[#171b24] text-stone-100 border border-white/15 rounded text-[11px] font-semibold cursor-pointer shrink-0"
-            >
-              <option value="" disabled>
-                Presets...
-              </option>
-              <option value="duel">1v1 Ronin vs Rime</option>
-              <option value="clash">3v3 Faction Clash</option>
-              <option value="shadow_court">New Blood 3v3</option>
-              <option value="legends_5v5">Legends 5v5</option>
-              <option value="nightmare_legion">Nightmare Legion 4v4</option>
-              <option value="monster_horde">Monster Horde vs Champions</option>
-              <option value="boss_monsters">Apex Boss Monsters Clash</option>
-              <option value="champion_uprising">Champions vs Emperor Vharos</option>
-              <option value="titan_raid">Titan Boss Raid</option>
-              <option value="chaos">4-Team Chaos Brawl</option>
-              <option value="ffa_brawl">8-Fighter Free-For-All</option>
-            </select>
-
-            <button
-              type="button"
-              onClick={onOpenMissions}
-              aria-label="Open Fight Missions"
-              data-testid="hud-missions-btn"
-              title="Fight Missions Campaign (16 Matches)"
-              className="flex items-center gap-1 px-1.5 py-1 bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-500/35 rounded text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Trophy size={12} />
-              <span>Missions</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenTeamDeathmatch}
-              aria-label="Open Team Deathmatch"
-              data-testid="hud-tdm-btn"
-              title="Team Deathmatch — Pick 3v3 1-at-a-Time Relay Elimination"
-              className="flex items-center gap-1 px-1.5 py-1 bg-cyan-500/18 hover:bg-cyan-500/32 text-cyan-200 border border-cyan-500/45 rounded text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Swords size={12} />
-              <span>TDM</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenBossBattles}
-              aria-label="Open Boss Battles"
-              data-testid="hud-bosses-btn"
-              title="Boss Battles — Spawn Your Team With Limits"
-              className="flex items-center gap-1 px-1.5 py-1 bg-red-500/18 hover:bg-red-500/35 text-red-200 border border-red-500/45 rounded text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Skull size={12} />
-              <span>Bosses</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onSetRosterOpen(true)}
-              aria-label="Open Fighter Roster Picker"
-              data-testid="hud-fighters-btn"
-              title="Pick Fighters & Roster"
-              className="flex items-center gap-1 px-1.5 py-1 bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-500/40 rounded text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Users size={12} />
-              <span>Roster</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onOpenCodex(selectedArchetype)}
-              aria-label="Open Fighter and Monster Info Codex"
-              data-testid="codex-btn"
-              title="Fighter & Monster Info Codex"
-              className="flex items-center gap-1 px-1.5 py-1 bg-amber-500/15 hover:bg-amber-500/30 text-amber-200 border border-amber-500/35 rounded text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <BookOpen size={12} />
-              <span>Codex</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onClearArena}
-              aria-label="Reset All"
-              data-testid="reset-all-btn"
-              title="Reset All (Clear Arena Empty)"
-              className="flex items-center gap-1 px-1.5 py-1 bg-red-500/15 hover:bg-red-500/30 text-red-200 border border-red-500/35 rounded text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Trash2 size={12} />
-              <span className="hidden xl:inline">Reset</span>
-            </button>
-
-            <button
-              type="button"
-              tabIndex={-1}
-              onClick={(e) => {
-                e.currentTarget.blur();
-                onToggleMute();
-              }}
-              aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-              title={muted ? 'Unmute [M]' : 'Mute [M]'}
-              className="p-1 bg-white/5 hover:bg-white/15 text-stone-200 rounded transition-colors cursor-pointer shrink-0"
-            >
-              {muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
-            </button>
-
-            <button
-              type="button"
-              tabIndex={-1}
-              onClick={(e) => {
-                e.currentTarget.blur();
-                toggleFullscreen();
-              }}
-              aria-label={isFullscreen ? 'Exit Full Screen' : 'Full Screen'}
-              title={isFullscreen ? 'Exit Full Screen' : 'Full Screen'}
-              className="p-1 bg-white/5 hover:bg-white/15 text-stone-200 rounded transition-colors cursor-pointer shrink-0"
-            >
-              {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-            </button>
-
-            <button
-              type="button"
-              tabIndex={-1}
-              onClick={(e) => {
-                e.currentTarget.blur();
-                onGoHome();
-              }}
-              aria-label="Go Home"
-              data-testid="hud-home-btn"
-              title="Go Home"
-              className="flex items-center gap-1 px-1.5 py-1 bg-white/8 hover:bg-white/15 text-stone-100 border border-white/10 rounded text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Home size={12} />
-              <span className="hidden sm:inline">Home</span>
-            </button>
-
-            <button
-              type="button"
-              tabIndex={-1}
-              onClick={(e) => {
-                e.currentTarget.blur();
-                onOpenPauseMenu();
-              }}
-              aria-label="Open Pause Menu"
-              title="Menu [Esc]"
-              className="p-1 bg-white/5 hover:bg-white/15 text-stone-200 rounded transition-colors cursor-pointer shrink-0"
-            >
-              <RotateCcw size={13} />
-            </button>
-
-            <button
-              type="button"
-              tabIndex={-1}
-              onClick={(e) => {
-                e.currentTarget.blur();
-                setHudHidden(true);
-              }}
-              aria-label="Hide HUD"
-              title="Hide HUD for Clean Battle View"
-              className="p-1 bg-white/5 hover:bg-white/15 text-stone-300 hover:text-amber-300 rounded transition-colors cursor-pointer shrink-0"
-            >
-              <EyeOff size={13} />
-            </button>
           </div>
         </div>
+
+        {/* Slide-out menu: every control grouped by purpose */}
+        {menuOpen && (
+          <div className="pointer-events-auto fixed inset-0 z-50 flex" role="dialog" aria-modal="true" aria-label="Game menu">
+            <button type="button" aria-label="Close menu" className="flex-1 bg-black/45 cursor-default" onClick={() => setMenuOpen(false)} />
+            <nav className="w-[min(320px,86vw)] h-full bg-[#10131b] border-l border-white/10 shadow-2xl overflow-y-auto dock-scroll p-3 flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <span className="font-display text-lg font-bold tracking-wide text-stone-100">Menu</span>
+                <button type="button" onClick={() => setMenuOpen(false)} aria-label="Close menu" className="w-9 h-9 flex items-center justify-center rounded-full bg-white/10 hover:bg-white/15 cursor-pointer">
+                  <X size={16} />
+                </button>
+              </div>
+
+              <MenuSection title="Modes">
+                <MenuButton icon={<Users size={15} />} label={hud.ffaMode ? 'Free-for-all (on)' : 'Teams'} hint="Tap to switch Teams / Free-for-all" active={hud.ffaMode} testId="ffa-toggle-btn" onClick={onToggleFfaMode} />
+                <MenuButton icon={<Shield size={15} />} label={hud.matchMode ? 'Match (on)' : 'Sandbox'} hint="Tap to switch Sandbox / Match victory" active={hud.matchMode} onClick={onToggleMatchMode} />
+                <MenuButton icon={<Swords size={15} />} label="Team Deathmatch" testId="hud-tdm-btn" onClick={closeMenuThen(onOpenTeamDeathmatch)} />
+                <MenuButton icon={<Trophy size={15} />} label="Missions" testId="hud-missions-btn" onClick={closeMenuThen(onOpenMissions)} />
+                <MenuButton icon={<Skull size={15} />} label="Boss Battles" testId="hud-bosses-btn" onClick={closeMenuThen(onOpenBossBattles)} />
+              </MenuSection>
+
+              <MenuSection title="Tools">
+                <MenuButton icon={<Sparkles size={15} />} label={hud.arenaTheme === 'studio' ? 'Backdrop: Studio' : 'Backdrop: Arena'} hint="Tap to switch backdrop" onClick={onToggleArenaTheme} />
+                <label className="flex flex-col gap-1 text-[11px] text-stone-400">
+                  <span>Battle presets</span>
+                  <select
+                    aria-label="Load battle preset"
+                    defaultValue=""
+                    onChange={(e) => {
+                      const val = e.target.value as PresetId | '';
+                      if (val) {
+                        onLoadPreset(val);
+                        e.target.value = '';
+                        setMenuOpen(false);
+                      }
+                    }}
+                    className="h-10 px-2 bg-[#171b24] text-stone-100 border border-white/15 rounded text-sm font-semibold cursor-pointer"
+                  >
+                    <option value="" disabled>
+                      Choose a preset...
+                    </option>
+                    <option value="duel">1v1 Duel</option>
+                    <option value="clash">3v3 Faction Clash</option>
+                    <option value="shadow_court">New Blood 3v3</option>
+                    <option value="legends_5v5">Legends 5v5</option>
+                    <option value="nightmare_legion">Nightmare Legion 4v4</option>
+                    <option value="monster_horde">Monster Horde vs Champions</option>
+                    <option value="boss_monsters">Apex Boss Monsters Clash</option>
+                    <option value="champion_uprising">Champions vs Emperor Vharos</option>
+                    <option value="titan_raid">Titan Boss Raid</option>
+                    <option value="chaos">4-Team Chaos Brawl</option>
+                    <option value="ffa_brawl">8-Fighter Free-For-All</option>
+                  </select>
+                </label>
+                <MenuButton icon={<Trash2 size={15} />} label="Clear arena" testId="reset-all-btn" danger onClick={closeMenuThen(onClearArena)} />
+              </MenuSection>
+
+              <MenuSection title="Info">
+                <MenuButton icon={<Users size={15} />} label="Roster" testId="hud-fighters-btn" onClick={closeMenuThen(() => onSetRosterOpen(true))} />
+                <MenuButton icon={<BookOpen size={15} />} label="Codex" testId="codex-btn" onClick={closeMenuThen(() => onOpenCodex(selectedArchetype))} />
+              </MenuSection>
+
+              <MenuSection title="Settings">
+                <MenuButton icon={muted ? <VolumeX size={15} /> : <Volume2 size={15} />} label={muted ? 'Sound: off' : 'Sound: on'} active={!muted} onClick={onToggleMute} />
+                <MenuButton icon={<Droplet size={15} />} label={hud.goreEnabled ? 'Blood: on' : 'Blood: off'} active={hud.goreEnabled} onClick={onToggleGore} />
+                <MenuButton icon={<MessageSquare size={15} />} label={hud.speechEnabled ? 'Chat bubbles: on' : 'Chat bubbles: off'} active={hud.speechEnabled} onClick={onToggleSpeech} />
+                <label className="flex items-center justify-between gap-2 h-10 px-2.5 rounded bg-white/5 text-sm text-stone-200">
+                  <span className="flex items-center gap-2"><Gauge size={15} /> Quality</span>
+                  <select
+                    aria-label="Graphics quality"
+                    value={quality}
+                    onChange={(e) => {
+                      const v = e.target.value as QualitySetting;
+                      setQuality(v);
+                      setQualitySetting(v);
+                    }}
+                    className="h-8 px-1.5 bg-[#171b24] text-stone-100 border border-white/15 rounded text-xs font-semibold cursor-pointer"
+                  >
+                    <option value="auto">Auto</option>
+                    <option value="low">Low (battery saver)</option>
+                    <option value="high">High</option>
+                  </select>
+                </label>
+                <MenuButton icon={isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />} label={isFullscreen ? 'Exit full screen' : 'Full screen'} onClick={toggleFullscreen} />
+                <MenuButton icon={<EyeOff size={15} />} label="Hide HUD" onClick={closeMenuThen(() => setHudHidden(true))} />
+              </MenuSection>
+
+              <MenuSection title="Game">
+                <MenuButton icon={<RotateCcw size={15} />} label="Pause menu" onClick={closeMenuThen(onOpenPauseMenu)} />
+                <MenuButton icon={<Home size={15} />} label="Home" testId="hud-home-btn" onClick={closeMenuThen(onGoHome)} />
+              </MenuSection>
+            </nav>
+          </div>
+        )}
 
         {/* Active Fight Mission Objective Banner */}
         {hud.missionId && (
@@ -1320,7 +1169,7 @@ export const HudOverlay: React.FC<Props> = ({
                             className="rounded-xs border border-white/15 shrink-0"
                           />
                           <div className="min-w-0 flex-1">
-                            <div className="text-xs font-bold truncate">{arch.name}</div>
+                            <div className="text-xs font-bold leading-tight line-clamp-2 break-words">{arch.shortName ?? arch.name}</div>
                             <div className="text-[10px] text-stone-400 font-mono-num truncate">
                               {arch.maxHp}HP · {arch.specials.length}Sp
                             </div>
@@ -1392,202 +1241,134 @@ export const BottomSpawnerDock: React.FC<BottomSpawnerDockProps> = React.memo(({
   const inBossMode = bossBattleId !== null;
   const bossGoldLeft = bossBudgetTotal - bossBudgetSpent;
 
+  const toolButtons: { id: ToolMode; label: string; icon: React.ReactNode }[] = [
+    { id: 'spawn', label: 'Spawn', icon: <Swords size={13} /> },
+    { id: 'grab', label: 'Grab', icon: <Hand size={13} /> },
+    { id: 'inspect', label: 'Inspect', icon: <Search size={13} /> },
+  ];
+
+  // Thin bar, collapsed by default: current pick, team, tool, and one tap to open the drawer
+  const bar = (
+    <div className="flex items-center gap-1.5 min-w-0 h-11">
+      <button
+        type="button"
+        onClick={onToggleDockCollapsed}
+        aria-label={dockCollapsed ? 'Open fighters drawer' : 'Close fighters drawer'}
+        aria-expanded={!dockCollapsed}
+        data-testid="dock-toggle-btn"
+        className="flex items-center gap-2 h-9 pl-1 pr-2.5 rounded-full bg-white/8 hover:bg-white/12 border border-white/10 text-stone-100 cursor-pointer min-w-0 shrink"
+      >
+        {activeArchetypeDef && (
+          <FighterPortrait archetypeId={activeArchetypeDef.id} size={28} className="rounded-full border border-white/15" />
+        )}
+        <span className="text-xs font-bold truncate max-w-[34vw] sm:max-w-[220px]">{activeArchetypeDef?.shortName ?? activeArchetypeDef?.name}</span>
+        {dockCollapsed ? <ChevronUp size={15} className="shrink-0 text-amber-300" /> : <ChevronDown size={15} className="shrink-0 text-amber-300" />}
+      </button>
+
+      {inBossMode ? (
+        <span className="flex items-center gap-1 text-[11px] font-bold text-red-300 whitespace-nowrap shrink-0">
+          <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: TEAM_META.crimson.color }} aria-hidden="true" />
+          Squad {bossUnitsUsed}/{bossUnitsMax}
+        </span>
+      ) : (
+        <div className="flex items-center gap-1 shrink-0" role="radiogroup" aria-label="Team">
+          {TEAM_IDS.map((teamId) => {
+            const meta = TEAM_META[teamId];
+            const active = selectedTeam === teamId;
+            return (
+              <button
+                key={teamId}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => onSelectTeam(teamId)}
+                aria-label={`${meta.label} team`}
+                title={meta.label}
+                className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer ${active ? 'bg-white/15 ring-2 ring-white/60' : 'hover:bg-white/8'}`}
+              >
+                <span className="w-3.5 h-3.5 rounded-full" style={{ backgroundColor: meta.color }} aria-hidden="true" />
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="flex items-center gap-0.5 bg-[#090b10] p-0.5 rounded-full border border-white/10 shrink-0 ml-auto">
+        {toolButtons.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => onSelectTool(t.id)}
+            aria-label={t.label}
+            aria-pressed={toolMode === t.id}
+            title={t.label}
+            className={`h-8 px-2.5 flex items-center gap-1 rounded-full text-[11px] font-semibold cursor-pointer whitespace-nowrap ${
+              toolMode === t.id ? 'bg-amber-500 text-stone-950 font-bold' : 'text-stone-400 hover:text-stone-100'
+            }`}
+          >
+            {t.icon}
+            <span className="hidden sm:inline">{t.label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
   if (dockCollapsed) {
     return (
-      <section
-        aria-label="Fighters Spawner Bar"
-        className="w-full bg-[#10131b] border-t border-white/15 px-2.5 py-1 flex items-center justify-between gap-2"
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          <span
-            className="w-2 h-2 rounded-xs shrink-0"
-            style={{ backgroundColor: TEAM_META[inBossMode ? 'crimson' : selectedTeam].color }}
-            aria-hidden="true"
-          />
-          {activeArchetypeDef && (
-            <button
-              type="button"
-              onClick={onToggleDockCollapsed}
-              className="flex items-center gap-1.5 text-xs font-bold text-stone-100 hover:text-amber-300 cursor-pointer whitespace-nowrap min-w-0"
-            >
-              <FighterPortrait
-                archetypeId={activeArchetypeDef.id}
-                size={20}
-                className="rounded-xs border border-white/15"
-              />
-              <span className="truncate max-w-[160px]">{activeArchetypeDef.name}</span>
-            </button>
-          )}
-          <span className="text-xs text-stone-400 hidden sm:inline">
-            · {toolMode.charAt(0).toUpperCase() + toolMode.slice(1)}
-          </span>
-        </div>
-
-        <button
-          type="button"
-          onClick={onToggleDockCollapsed}
-          aria-label="Expand Fighters Dock"
-          className="flex items-center gap-1 px-2.5 py-0.5 bg-amber-500 hover:bg-amber-400 text-stone-950 rounded text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
-        >
-          <ChevronUp size={13} />
-          <span>Show Fighters</span>
-        </button>
+      <section aria-label="Fighters bar" className="w-full bg-[#10131b] border-t border-white/15 px-2">
+        {bar}
       </section>
     );
   }
 
   return (
-    <section
-      aria-label="Fighters Spawner Menu"
-      className="w-full bg-[#10131b] border-t border-white/15 px-2 py-1 flex flex-col gap-1"
-    >
-      {/* Ultra-compact Single Control Strip: Title · Team · Tool · Search · Expand/Collapse */}
-      <div className="flex flex-wrap items-center justify-between gap-1 min-w-0">
-        <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-          <span className="font-display text-[11px] font-bold tracking-wide text-stone-200 uppercase whitespace-nowrap shrink-0">
-            Fighters ({filteredArchetypes.length})
-          </span>
-
-          {inBossMode ? (
-            <span className="flex items-center gap-1 text-[11px] font-bold text-red-300 whitespace-nowrap shrink-0">
-              <span
-                className="w-2 h-2 rounded-xs shrink-0"
-                style={{ backgroundColor: TEAM_META.crimson.color }}
-                aria-hidden="true"
-              />
-              <span>Your Squad ({bossUnitsUsed}/{bossUnitsMax})</span>
-            </span>
-          ) : (
-            <div className="flex items-center gap-0.5 bg-[#090b10] p-0.5 rounded border border-white/10 shrink-0">
-              {TEAM_IDS.map((teamId) => {
-                const meta = TEAM_META[teamId];
-                const active = selectedTeam === teamId;
-                return (
-                  <button
-                    key={teamId}
-                    type="button"
-                    onClick={() => onSelectTeam(teamId)}
-                    aria-label={`Select ${meta.label} team`}
-                    className={`flex items-center gap-1 px-1.5 py-0 rounded-xs text-[10px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                      active ? 'bg-white/15 text-white' : 'text-stone-400 hover:text-stone-200'
-                    }`}
-                  >
-                    <span
-                      className="w-2 h-2 rounded-xs shrink-0"
-                      style={{ backgroundColor: meta.color }}
-                      aria-hidden="true"
-                    />
-                    <span>{meta.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          <div className="flex items-center gap-0.5 bg-[#090b10] p-0.5 rounded border border-white/10 shrink-0">
-            <button
-              type="button"
-              onClick={() => onSelectTool('spawn')}
-              className={`flex items-center gap-1 px-1.5 py-0 rounded-xs text-[10px] font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
-                toolMode === 'spawn' ? 'bg-amber-500 text-stone-950 font-bold' : 'text-stone-400 hover:text-stone-100'
-              }`}
-            >
-              <Swords size={10} />
-              <span>Spawn</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onSelectTool('grab')}
-              className={`flex items-center gap-1 px-1.5 py-0 rounded-xs text-[10px] font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
-                toolMode === 'grab' ? 'bg-amber-500 text-stone-950 font-bold' : 'text-stone-400 hover:text-stone-100'
-              }`}
-            >
-              <Hand size={10} />
-              <span>Grab</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onSelectTool('inspect')}
-              className={`flex items-center gap-1 px-1.5 py-0 rounded-xs text-[10px] font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
-                toolMode === 'inspect' ? 'bg-amber-500 text-stone-950 font-bold' : 'text-stone-400 hover:text-stone-100'
-              }`}
-            >
-              <Search size={10} />
-              <span>Inspect</span>
-            </button>
-          </div>
+    <section aria-label="Fighters drawer" className="w-full bg-[#10131b] border-t border-white/15 px-2 pb-1.5 flex flex-col gap-1">
+      {bar}
+      <div className="flex items-center gap-1.5 min-w-0">
+        <select
+          aria-label="Fighter category"
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value as CategoryFilter)}
+          className="h-9 px-2 bg-[#171b24] text-stone-100 border border-white/15 rounded-full text-xs font-semibold cursor-pointer shrink-0 max-w-[46vw]"
+        >
+          {CATEGORY_TABS.map((tab) => (
+            <option key={tab.id} value={tab.id}>
+              {tab.label} ({categoryCounts[tab.id]})
+            </option>
+          ))}
+        </select>
+        <div className="relative flex-1 min-w-0">
+          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-500 pointer-events-none" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search fighters"
+            aria-label="Search fighters by name"
+            className="w-full h-9 pl-7 pr-2 bg-[#090b10] border border-white/15 rounded-full text-xs text-stone-100 placeholder:text-stone-500 focus:outline-none focus:border-amber-400"
+          />
         </div>
-
-        <div className="flex items-center gap-1 shrink-0">
-          <div className="relative w-28 sm:w-36">
-            <Search
-              size={11}
-              className="absolute left-1.5 top-1/2 -translate-y-1/2 text-stone-500 pointer-events-none"
-            />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search name / ref..."
-              aria-label="Filter fighters by name or reference"
-              className="w-full pl-5 pr-1.5 py-0 bg-[#090b10] border border-white/15 rounded text-[10px] text-stone-100 placeholder:text-stone-500 focus:outline-none focus:border-amber-400 h-5"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={onOpenRoster}
-            title="Expand Fullscreen Picker"
-            aria-label="Expand Fullscreen Picker"
-            className="p-0.5 bg-[#1b2232] hover:bg-[#252e42] border border-amber-400/25 text-amber-300 rounded text-xs cursor-pointer shrink-0"
-          >
-            <Maximize2 size={11} />
-          </button>
-          <button
-            type="button"
-            onClick={onToggleDockCollapsed}
-            aria-label="Minimize Dock"
-            title="Minimize Dock"
-            className="p-0.5 bg-white/5 hover:bg-white/15 text-stone-300 rounded cursor-pointer shrink-0"
-          >
-            <ChevronDown size={12} />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onOpenRoster}
+          title="Full-screen roster"
+          aria-label="Open full-screen roster"
+          className="h-9 w-9 flex items-center justify-center bg-[#1b2232] hover:bg-[#252e42] border border-amber-400/25 text-amber-300 rounded-full cursor-pointer shrink-0"
+        >
+          <Maximize2 size={14} />
+        </button>
       </div>
 
-      {/* Slim Category Filter Strip */}
-      <div className="flex items-center gap-0.5 bg-[#090b10] px-1 py-0.5 rounded border border-white/10 overflow-x-auto dock-scroll shrink-0">
-        {CATEGORY_TABS.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setCategoryFilter(tab.id)}
-            className={`px-1.5 py-0 text-[10px] font-semibold rounded-xs transition-colors cursor-pointer whitespace-nowrap shrink-0 leading-4 ${
-              categoryFilter === tab.id
-                ? 'bg-amber-500 text-stone-950 font-bold'
-                : 'text-stone-400 hover:text-stone-200'
-            }`}
-          >
-            {tab.label} ({categoryCounts[tab.id]})
-          </button>
-        ))}
-      </div>
-
-      {/* Compact Shorter Scrollable Character Grid */}
-      <div
-        data-testid="bottom-character-grid"
-        className="grid grid-cols-3 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 xl:grid-cols-12 gap-1 overflow-y-auto dock-scroll shrink-0 max-h-[50px] sm:max-h-[56px] pr-0.5"
-      >
+      {/* One horizontally scrolling row of large cards; names wrap to two lines instead of truncating */}
+      <div data-testid="bottom-character-grid" className="flex gap-1.5 overflow-x-auto dock-scroll pb-0.5 snap-x">
         {filteredArchetypes.length === 0 ? (
-          <div className="col-span-full py-1.5 text-center text-[11px] text-stone-400">
-            No fighters match &ldquo;{searchQuery}&rdquo;
-          </div>
+          <div className="py-3 px-2 text-[12px] text-stone-400">No fighters match &ldquo;{searchQuery}&rdquo;</div>
         ) : (
           filteredArchetypes.map((arch) => {
             const active = selectedArchetype === arch.id && toolMode === 'spawn';
             const cost = inBossMode ? getUnitCost(arch.id) : 0;
-            const canAfford =
-              !inBossMode ||
-              (bossUnitsUsed < bossUnitsMax && cost <= bossGoldLeft);
+            const canAfford = !inBossMode || (bossUnitsUsed < bossUnitsMax && cost <= bossGoldLeft);
             return (
               <button
                 key={arch.id}
@@ -1596,34 +1377,21 @@ export const BottomSpawnerDock: React.FC<BottomSpawnerDockProps> = React.memo(({
                   onSelectArchetype(arch.id);
                   if (toolMode !== 'spawn') onSelectTool('spawn');
                 }}
-                aria-label={`Select ${arch.name} (${arch.role})`}
-                title={`${arch.name} — ${arch.role} · ${getFighterReferenceLabel(arch)} · ${arch.maxHp} HP · ${arch.specials.length} Specials${
-                  inBossMode ? ` · ${cost}g` : ''
-                }`}
-                className={`flex items-center gap-1 px-1.5 py-0.5 rounded border text-left transition-colors cursor-pointer min-w-0 ${
+                aria-label={`Select ${arch.name}, ${arch.title}`}
+                title={`${arch.name} — ${arch.title} · ${arch.maxHp} HP${inBossMode ? ` · ${cost}g` : ''}`}
+                className={`snap-start shrink-0 w-[84px] flex flex-col items-center gap-0.5 p-1 rounded-lg border text-center transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#1f2738] border-amber-400 text-stone-100 shadow-sm'
+                    ? 'bg-[#1f2738] border-amber-400 text-stone-100'
                     : canAfford
                       ? 'bg-[#141822] border-white/10 text-stone-300 hover:border-white/30 hover:text-white'
                       : 'bg-[#0e1118] border-white/5 text-stone-500 opacity-55'
                 }`}
               >
-                <FighterPortrait
-                  archetypeId={arch.id}
-                  size={20}
-                  className="rounded-xs border border-white/15 shrink-0"
-                />
-                <div className="min-w-0 flex-1 leading-none">
-                  <div className="text-[10px] font-bold truncate">{arch.name}</div>
-                  <div className="text-[9px] font-mono-num truncate flex items-center gap-0.5 mt-0.5">
-                    <span className="text-stone-400">{arch.maxHp}HP</span>
-                    {inBossMode && (
-                      <span className={canAfford ? 'text-amber-300 font-bold' : 'text-red-400 font-bold'}>
-                        · {cost}g
-                      </span>
-                    )}
-                  </div>
-                </div>
+                <FighterPortrait archetypeId={arch.id} size={44} className="rounded-md border border-white/15" />
+                <span className="w-full text-[10.5px] font-bold leading-[1.15] line-clamp-2 min-h-[2.3em] break-words">{arch.shortName ?? arch.name}</span>
+                {inBossMode && (
+                  <span className={`text-[9px] font-mono-num font-bold ${canAfford ? 'text-amber-300' : 'text-red-400'}`}>{cost}g</span>
+                )}
               </button>
             );
           })

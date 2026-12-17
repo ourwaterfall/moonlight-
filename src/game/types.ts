@@ -788,6 +788,8 @@ export interface SpecialAttackDef {
 export interface ArchetypeDef {
   id: ArchetypeId;
   name: string;
+  /** Compact display name for tight UI (roster cards, dock bar). Falls back to name. */
+  shortName?: string;
   title: string;
   role: string;
   about: string;
