@@ -39,7 +39,8 @@ import {
   resolveHit,
   stepFighterPhysics,
 } from './physics';
-import { checkFfaVictory, checkTeamVictory, decideFighterAi, isHostile } from './ai';
+import { checkFfaVictory, checkTeamVictory, decideFighterAi, isHostile, resetAiMemory } from './ai';
+import { PERSONALITIES } from './aiPersonalities';
 import { AI_PROFILES, getFighterAiProfile } from './aiProfiles';
 import {
   COMBAT_MECHANICS_CATALOG,
@@ -586,12 +587,14 @@ test('all >=45 evolution paths define 3 progressive stages and human-speed basic
   }
 });
 
-test('AI fires the ultimate once the super meter is full and never charges energy', () => {
+test('AI fires the ultimate when its situation calls for it (wounded, stunned target) and never charges energy', () => {
   for (const id of ['umbra', 'rime', 'ronin', 'vharos'] as ArchetypeId[]) {
     const f = createFighter(id, 'crimson', 350, 640, 1);
     const enemy = createFighter('titan', 'azure', 470, 640, -1);
     f.grounded = true;
     enemy.grounded = true;
+    enemy.hp = Math.round(enemy.maxHp * 0.25);
+    enemy.stunTimer = 1;
     f.specialGlobalCooldown = 0;
     f.specialCooldowns = getFighterEffectiveSpecials(f).map(() => 0);
     f.superMeter = 100;
@@ -1130,3 +1133,97 @@ test('new drag, beatdown, bite, air_shoot, and finisher_active poses step withou
 
 
 
+
+test('every fighter has its own hand-written AI personality and no two are identical', () => {
+  const seen = new Map<string, string>();
+  for (const def of ARCHETYPE_LIST) {
+    const p = PERSONALITIES[def.id];
+    assert.ok(p, `${def.id} needs an explicit AI personality row`);
+    const prof = getFighterAiProfile(def.id);
+    assert.deepEqual(prof.personality, p);
+    for (const k of ['aggression', 'patience', 'dodgeSkill', 'jumpFrequency', 'comboGreed', 'retreatHp'] as const) {
+      assert.ok(p![k] >= 0 && p![k] <= 1, `${def.id}.${k} out of range`);
+    }
+    assert.ok(p!.idealRange >= 40 && p!.idealRange <= 450, `${def.id} idealRange`);
+    assert.ok(p!.dodgeReaction >= 0.08 && p!.dodgeReaction <= 0.45, `${def.id} dodgeReaction`);
+    const key = JSON.stringify(p);
+    assert.ok(!seen.has(key), `${def.id} shares an identical personality with ${seen.get(key)}`);
+    seen.set(key, def.id);
+  }
+  // Theme spot checks
+  assert.equal(PERSONALITIES.sniper!.signature, 'snipe');
+  assert.equal(PERSONALITIES.marsh_butcher!.signature, 'stalk');
+  assert.equal(PERSONALITIES.somnus!.signature, 'fog_ambush');
+  assert.equal(PERSONALITIES.grinmaw!.signature, 'trap_bait');
+  assert.equal(PERSONALITIES.azathoth!.signature, 'zone_control');
+  assert.ok(PERSONALITIES.sniper!.idealRange > PERSONALITIES.titan!.idealRange * 3);
+});
+
+test('AI keeps moving between attacks: no standing still while the basic strike cools down', () => {
+  for (const id of ['ronin', 'titan', 'sniper', 'umbra', 'marsh_butcher', 'pyromancer', 'grinmaw', 'azathoth'] as ArchetypeId[]) {
+    const f = createFighter(id, 'crimson', 520, 640, 1);
+    const foe = createFighter('reaper', 'azure', 520 + ARCHETYPES[id].basicRange + 60, 640, -1);
+    f.grounded = true;
+    foe.grounded = true;
+    f.specialCooldowns = f.specialCooldowns.map(() => 9);
+    resetAiMemory(f);
+    let still = 0;
+    let n = 0;
+    let seed = 7;
+    const rng = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 120; i++) {
+      f.basicCooldownTimer = 1;
+      f.jumpCooldown = 1;
+      const cmd = decideFighterAi(f, [f, foe], 1400, rng, false, [], [], i * 0.1);
+      n++;
+      const acting = cmd.triggerBasic || cmd.triggerSpecialIndex >= 0 || cmd.wantEvade || cmd.wantBackdash || cmd.wantShove || cmd.wantVault || cmd.wantGrab || cmd.wantBlock || cmd.wantJump;
+      if (!acting && cmd.moveDir === 0) still++;
+    }
+    assert.ok(still / n < 0.1, `${id} stood still in ${((still / n) * 100).toFixed(0)}% of decisions`);
+  }
+});
+
+test('threat reactions wait for the fighter\'s reaction time and are not perfect', () => {
+  const f = createFighter('titan', 'crimson', 500, 640, 1);
+  const foe = createFighter('sniper', 'azure', 900, 640, -1);
+  f.grounded = true;
+  const proj: Projectile = {
+    id: 77, ownerId: foe.id, team: 'azure', x: 640, y: 622, vx: -600, vy: 0, damage: 10, knockbackX: 0, knockbackY: 0,
+    ragdollForce: 0, color: '#fff', life: 1, maxLife: 1, radius: 6, kind: 'arrow', rotation: 0, hitIds: new Set(), trail: [],
+  } as unknown as Projectile;
+  resetAiMemory(f);
+  const first = decideFighterAi(f, [f, foe], 1400, () => 0.01, false, [proj], [], 10);
+  assert.equal(first.wantEvade || first.wantBlock || first.wantJump, false, 'no reaction on the very first frame a threat appears');
+  const later = decideFighterAi(f, [f, foe], 1400, () => 0.01, false, [proj], [], 10 + PERSONALITIES.titan!.dodgeReaction * 1.3);
+  assert.ok(later.wantEvade || later.wantBlock || later.wantJump, 'reacts once its reaction time has passed');
+  // A failed roll is final for that threat: the AI does not get to re-roll every frame
+  const g2 = createFighter('titan', 'crimson', 500, 640, 1);
+  g2.grounded = true;
+  resetAiMemory(g2);
+  decideFighterAi(g2, [g2, foe], 1400, () => 0.99, false, [proj], [], 20);
+  const miss = decideFighterAi(g2, [g2, foe], 1400, () => 0.99, false, [proj], [], 21);
+  const retry = decideFighterAi(g2, [g2, foe], 1400, () => 0.01, false, [proj], [], 21.1);
+  assert.equal(miss.wantEvade || miss.wantBlock, false);
+  assert.equal(retry.wantEvade || retry.wantBlock, false);
+});
+
+test('body separation keeps grounded fighters apart without jitter, but lets rolls and jumps pass', () => {
+  const bounds: ArenaBounds = { left: 0, right: 1200, top: 0, floorY: 680 };
+  const a = createFighter('titan', 'crimson', 600, 640, 1);
+  const b = createFighter('ronin', 'azure', 604, 640, -1);
+  a.vx = 200;
+  b.vx = -200;
+  for (let i = 0; i < 6; i++) resolveFighterBodyCollisions([a, b], bounds);
+  assert.ok(b.x - a.x >= 30, `separated: ${b.x - a.x}`);
+  assert.ok(a.vx <= 200 && b.vx >= -200 && Math.abs(a.vx - b.vx) < 1, 'closing velocity cancelled');
+  const c = createFighter('umbra', 'crimson', 600, 640, 1);
+  const d = createFighter('ronin', 'azure', 602, 640, -1);
+  c.action = 'evade';
+  resolveFighterBodyCollisions([c, d], bounds);
+  assert.equal(c.x, 600, 'a rolling fighter passes through');
+  const e = createFighter('rime', 'crimson', 600, 560, 1);
+  const g = createFighter('ronin', 'azure', 602, 640, -1);
+  resolveFighterBodyCollisions([e, g], bounds);
+  assert.equal(e.x, 600, 'a fighter jumping over passes above');
+  assert.ok(Number.isFinite(a.x) && Number.isFinite(b.x));
+});

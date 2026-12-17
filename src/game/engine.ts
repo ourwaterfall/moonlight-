@@ -1,4 +1,4 @@
-import { AiCommand, checkFfaVictory, checkTeamVictory, decideFighterAi, findNearestEnemy, isHostile } from './ai';
+import { AiCommand, checkFfaVictory, checkTeamVictory, decideFighterAi, findNearestEnemy, isAiLocked, isHostile } from './ai';
 import { getFighterAiProfile } from './aiProfiles';
 import { ARCHETYPES } from './archetypes';
 import {
@@ -215,6 +215,21 @@ export class SandboxEngine {
 
   // Juice & Timing
   private hitstopTimer = 0;
+  /** Simulation clock (seconds of simulated time), used by the AI for reaction delays and rhythms. */
+  private simClock = 0;
+  private lastHitstopEnd = -1;
+
+  /**
+   * Hitstop is global (it pauses every fighter), so keep it short and intentional: capped at 120ms, and
+   * a hit landing right after another freeze only gets a fraction, so crowded fights never chain-freeze.
+   */
+  private addHitstop(seconds: number) {
+    if (!Number.isFinite(seconds) || seconds <= 0) return;
+    let t = Math.min(0.12, seconds);
+    if (this.hitstopTimer > 0 || this.simClock - this.lastHitstopEnd < 0.3) t *= 0.35;
+    if (t < 0.012) return;
+    this.hitstopTimer = Math.max(this.hitstopTimer, t);
+  }
   private cinematicTimer = 0;
   private cinematicMaxTimer = 0.75;
   private cinematicColor = '#ffffff';
@@ -1512,6 +1527,7 @@ export class SandboxEngine {
     // Hitstop freezes simulation physics briefly while keeping shake & flash crisp
     if (this.hitstopTimer > 0) {
       this.hitstopTimer = Math.max(0, this.hitstopTimer - realDt);
+      if (this.hitstopTimer <= 0) this.lastHitstopEnd = this.simClock;
       return;
     }
 
@@ -1522,6 +1538,7 @@ export class SandboxEngine {
     }
 
     const simDt = Math.min(0.05, realDt * this.timeScale * 0.94 * (this.slowmoTimer > 0 ? 0.36 : 1));
+    this.simClock += simDt;
     const bounds = this.getBounds();
 
     // Update grabbed fighter tether
@@ -2446,12 +2463,13 @@ export class SandboxEngine {
         const profileTempo = getFighterAiProfile(f.archetypeId).attackTempo;
         const inCombo = f.comboWindowTimer > 0 && f.comboCount > 0;
         const airChain = !f.grounded && inCombo;
-        f.actionDuration = (airChain ? 0.09 : inCombo ? 0.16 : 0.31) / Math.max(0.75, profileTempo);
+        // Brief recoveries: fighters get back to moving almost at once; the cooldown gates the next swing, not movement
+        f.actionDuration = (airChain ? 0.07 : inCombo ? 0.1 : 0.14) / Math.max(0.75, profileTempo);
         f.basicCooldownTimer = airChain
-          ? Math.max(0.24, (def.basicCooldown * 0.28) / profileTempo)
+          ? Math.max(0.22, (def.basicCooldown * 0.26) / profileTempo)
           : inCombo
-            ? Math.max(0.45, (def.basicCooldown * 0.56) / profileTempo)
-            : def.basicCooldown / Math.max(0.75, profileTempo);
+            ? Math.max(0.4, (def.basicCooldown * 0.48) / profileTempo)
+            : (def.basicCooldown * 0.62) / Math.max(0.75, profileTempo);
       }
       return;
     }
@@ -2501,9 +2519,9 @@ export class SandboxEngine {
       if (f.actionTimer >= f.actionDuration) {
         f.action = 'recovery';
         f.actionTimer = 0;
-        f.actionDuration = sp.recoveryTime;
+        f.actionDuration = Math.min(sp.recoveryTime, sp.isUltimate ? 0.45 : 0.28);
         f.specialCooldowns[f.activeSpecialIndex] = sp.cooldown;
-        f.specialGlobalCooldown = 2.6 + Math.random() * 1.1;
+        f.specialGlobalCooldown = 1.1 + Math.random() * 0.6;
         f.activeSpecialIndex = -1;
         this.breakerActiveIds.delete(f.id);
         this.specialChargeBoost.delete(f.id);
@@ -2513,6 +2531,16 @@ export class SandboxEngine {
 
     if (f.action === 'recovery') {
       f.actionTimer += dt;
+      // Second half of a recovery: start drifting back into spacing so the fighter flows into its next move
+      if (f.actionTimer > f.actionDuration * 0.45 && f.grounded && f.rootTimer <= 0 && f.grabbingTargetId === null) {
+        const foe = findNearestEnemy(f, this.fighters, this.ffaMode);
+        if (foe) {
+          const gap = Math.abs(foe.x - f.x);
+          const toward: 1 | -1 = foe.x >= f.x ? 1 : -1;
+          const want = gap < def.preferredMinRange ? -toward : gap > def.basicRange * 1.25 ? toward : 0;
+          if (want !== 0) f.vx += (want * def.moveSpeed * 0.5 - f.vx) * Math.min(1, dt * 10);
+        }
+      }
       if (f.actionTimer >= f.actionDuration) {
         f.action = 'idle';
       }
@@ -2736,20 +2764,64 @@ export class SandboxEngine {
 
     const profile = getFighterAiProfile(f.archetypeId);
     let cmd = this.cachedAiCmds.get(f.id);
-    if (!cmd || f.aiThinkTimer <= 0 || f.action === 'block') {
+    // Think ~10-16 times a second. Reaction delays live inside the AI (per threat), so they never gate
+    // ordinary movement; a fighter that just came out of an action re-thinks immediately.
+    if (!cmd || f.aiThinkTimer <= 0 || f.action === 'block' || f.action === 'idle') {
       cmd = decideFighterAi(
         f,
         this.fighters,
-        bounds.right - bounds.left,
+        bounds.left + bounds.right,
         Math.random,
         this.ffaMode,
         this.projectiles,
-        this.hazards
+        this.hazards,
+        this.simClock
       );
       this.cachedAiCmds.set(f.id, cmd);
-      f.aiThinkTimer = profile.reactionTime;
+      f.aiThinkTimer = 0.06 + Math.min(0.05, profile.reactionTime * 0.15) + Math.random() * 0.02;
     }
     f.facing = cmd.newFacing;
+    // One-shot intents fire once; the cached command keeps only its movement until the next think
+    const oneShot = { ...cmd };
+    cmd.wantEvade = false;
+    cmd.wantBackdash = false;
+    cmd.wantShove = false;
+    cmd.wantVault = false;
+    cmd.wantGrab = false;
+    cmd.wantAirExtendJump = false;
+    cmd.wantAirShoot = false;
+    cmd.wantComboDash = false;
+    cmd.wantAirSlam = false;
+    cmd.wantAirChase = false;
+    cmd.wantGroundPound = false;
+    cmd.wantTaunt = false;
+    cmd.wantBeg = false;
+    cmd.wantJump = false;
+    cmd.triggerBasic = false;
+    cmd.triggerSpecialIndex = -1;
+    cmd = oneShot;
+
+    if (cmd.wantBackdash && f.grounded && f.rootTimer <= 0) {
+      // Short hop back out of reach: fast, readable, no invulnerability
+      f.action = 'evade';
+      f.actionTimer = 0;
+      f.actionDuration = 0.16;
+      f.evadeCooldown = Math.max(f.evadeCooldown, 0.55);
+      f.vx = cmd.evadeDir * Math.max(380, def.moveSpeed * 1.9 * profile.speedProfile);
+      f.vy = -120;
+      f.grounded = false;
+      sound.playDash();
+      this.spawnBurst(f.x, bounds.floorY - 4, '#cbd5e1', 4, 90, 'smoke');
+      return;
+    }
+
+    if (cmd.wantShove) {
+      const tgt = findNearestEnemy(f, this.fighters, this.ffaMode, profile.intelligence);
+      if (tgt && tgt.action !== 'dead' && tgt.grabbedById === null && Math.abs(tgt.x - f.x) <= 72 && Math.abs(tgt.y - f.y) <= 60) {
+        this.performShove(f, tgt, cmd.shoveKind, bounds);
+        return;
+      }
+    }
 
     if (cmd.wantEvade) {
       f.action = 'evade';
@@ -2765,9 +2837,10 @@ export class SandboxEngine {
       return;
     }
 
-    if (cmd.wantVault) {
-      f.lastVaultCooldown = 3.2;
-      f.vy = -Math.max(440, def.jumpForce * 0.82);
+    if (cmd.wantVault && f.grounded && f.rootTimer <= 0) {
+      f.lastVaultCooldown = 1.8;
+      f.jumpCooldown = Math.max(f.jumpCooldown, 0.8);
+      f.vy = -Math.max(470, def.jumpForce * 0.86);
       f.vx = f.facing * Math.max(360, def.moveSpeed * 1.45);
       f.grounded = false;
       f.invulnTimer = Math.max(f.invulnTimer, 0.22);
@@ -2948,7 +3021,14 @@ export class SandboxEngine {
         injSpeed *
         profile.speedProfile *
         getFighterSpeedMultiplier(f);
-      f.vx = cmd.moveDir * def.moveSpeed * speedMult;
+      const scale = Number.isFinite(cmd.moveScale) ? Math.max(0.25, Math.min(1.35, cmd.moveScale)) : 1;
+      const targetVx = cmd.moveDir * def.moveSpeed * speedMult * scale;
+      if (f.grounded) {
+        // Quick acceleration instead of instant snaps keeps footsies smooth and jitter-free
+        f.vx += (targetVx - f.vx) * Math.min(1, dt * 16);
+      } else {
+        f.vx += (targetVx - f.vx) * Math.min(1, dt * 4);
+      }
       const wasRetreat = f.action === 'retreat';
       f.action = cmd.wantRetreat || f.fearTimer > 0 ? 'retreat' : 'advance';
       if (cmd.wantRetreat && !wasRetreat && f.hp / f.maxHp < 0.45 && Math.random() < 0.55) {
@@ -2965,13 +3045,51 @@ export class SandboxEngine {
 
     if (cmd.wantJump && f.grounded && f.rootTimer <= 0 && f.jumpCooldown <= 0) {
       f.vy = -def.jumpForce * 0.72;
-      f.jumpCooldown = 2.0 + Math.random() * 0.8;
+      if (cmd.moveDir !== 0) f.vx = cmd.moveDir * Math.max(Math.abs(f.vx), def.moveSpeed * Math.max(1, cmd.moveScale ?? 1));
+      f.jumpCooldown = 1.1 + Math.random() * 0.6;
       f.grounded = false;
       f.squashX = 0.85;
       f.squashY = 1.18;
       sound.playJump();
       this.spawnBurst(f.x, bounds.floorY - 4, '#94a3b8', 5, 80, 'smoke');
     }
+  }
+
+  /** Body contact moves: a shove makes space, a trip sweeps the legs, a body check bowls the target over. */
+  private performShove(f: Fighter, tgt: Fighter, kind: 'shove' | 'trip' | 'body_check', bounds: ArenaBounds) {
+    const def = ARCHETYPES[f.archetypeId];
+    const dir: 1 | -1 = tgt.x >= f.x ? 1 : -1;
+    f.facing = dir;
+    f.action = 'recovery';
+    f.actionTimer = 0;
+    f.actionDuration = kind === 'body_check' ? 0.24 : 0.18;
+    f.vx = dir * (kind === 'body_check' ? 260 : 120);
+    f.squashX = 1.18;
+    f.squashY = 0.86;
+    const massRatio = Math.max(0.6, Math.min(1.7, def.mass / Math.max(0.5, ARCHETYPES[tgt.archetypeId].mass)));
+    const dmg = Math.max(1, Math.round(def.basicDamage * (kind === 'body_check' ? 0.5 : kind === 'trip' ? 0.35 : 0.2)));
+    let kbX = dir * 360 * massRatio;
+    let kbY = -80;
+    let rag = 0;
+    let label = 'SHOVE!';
+    let color = '#e7e5e4';
+    if (kind === 'trip') {
+      kbX = dir * 150;
+      kbY = -170;
+      rag = 0.45;
+      label = 'TRIP!';
+      color = '#a5f3fc';
+    } else if (kind === 'body_check') {
+      kbX = dir * 470 * massRatio;
+      kbY = -190;
+      rag = massRatio >= 1.15 ? 0.42 : 0.3;
+      label = rag >= 0.34 ? 'BODY CHECK!' : 'SHOULDER BARGE!';
+      color = '#fbbf24';
+    }
+    sound.playDash();
+    this.spawnBurst(f.x + dir * 18, bounds.floorY - 6, '#cbd5e1', 5, 110, 'smoke');
+    this.spawnFloater(tgt.x, tgt.y - 58, label, color, 0.85);
+    this.applyHitWithEffects(f, tgt, dmg, kbX, kbY, rag, f.x, false, color, rag >= 0.34 ? 'knockdown' : undefined, rag >= 0.34 ? 0.8 : undefined);
   }
 
   private startGrapple(grappler: Fighter, victim: Fighter, bounds: ArenaBounds) {
@@ -3178,7 +3296,7 @@ export class SandboxEngine {
       this.cinematicColor = def.auraColor;
       this.cinematicFocusX = f.x;
       this.cinematicFocusY = f.y - 30 * effScale;
-      this.hitstopTimer = Math.max(this.hitstopTimer, 0.16);
+      this.addHitstop(0.16);
       this.trauma = Math.min(1, this.trauma + 0.35);
       sound.playBreakerBlow();
       this.spawnBloom(f.x, f.y - 24 * effScale, 220, def.auraColor, 0.6, 1);
@@ -3432,7 +3550,7 @@ export class SandboxEngine {
           sound.playClash();
           const cx = (f.x + other.x) * 0.5;
           const cy = Math.min(f.y, other.y) - 20;
-          this.hitstopTimer = Math.max(this.hitstopTimer, 0.06);
+          this.addHitstop(0.06);
           this.trauma = Math.min(1, this.trauma + 0.22);
           this.spawnBloom(cx, cy, 110, '#fef08a', 0.22, 0.85);
           this.spawnStarburst(cx, cy, 88, '#fef08a', 10, 0.22);
@@ -4729,7 +4847,7 @@ export class SandboxEngine {
     if (beat.kind !== 'dash') f.facing = dir;
     this.beatSfx(beat.sfx);
     if (beat.shake) this.trauma = Math.min(1, this.trauma + beat.shake);
-    if (beat.hitstop) this.hitstopTimer = Math.max(this.hitstopTimer, beat.hitstop);
+    if (beat.hitstop) this.addHitstop(beat.hitstop);
 
     switch (beat.kind) {
       case 'slash': {
@@ -4975,7 +5093,7 @@ export class SandboxEngine {
         if (victim) {
           this.spawnRing(victim.x, victim.y - 18, 70, color, 0.3, 4);
           this.spawnStarburst(victim.x, victim.y - 20, 90, color, 10, 0.24);
-          this.hitstopTimer = Math.max(this.hitstopTimer, 0.07);
+          this.addHitstop(0.07);
           this.applyHitWithEffects(f, victim, dmg, (beat.vx ?? 300) * dir, beat.vy ?? -500, Math.max(0.8, sp.ragdollForce), f.x - dir * 30, true, color, status, statusDuration);
         } else {
           this.spawnSlashArc(f.x + dir * 30, f.y - 20, 60, color, dir, 'claw');
@@ -5106,7 +5224,7 @@ export class SandboxEngine {
     defender.facing = dir;
     sound.playBlock(true);
     sound.playSlash(true);
-    this.hitstopTimer = Math.max(this.hitstopTimer, 0.12);
+    this.addHitstop(0.12);
     this.trauma = Math.min(1, this.trauma + 0.45);
     this.slowmoTimer = Math.max(this.slowmoTimer, 0.35);
     this.spawnImpactFlash(defender.x + dir * 20, defender.y - 22, '#ffffff', 1.4);
@@ -6060,7 +6178,7 @@ export class SandboxEngine {
 
     if (res.parried) {
       sound.playBlock(true);
-      this.hitstopTimer = Math.max(this.hitstopTimer, 0.065);
+      this.addHitstop(0.065);
       this.spawnRing(defender.x, defender.y - 18, 78, '#fde047', 0.28, 4.5);
       this.spawnBloom(defender.x + defender.facing * 14, defender.y - 18, 95, '#fef08a', 0.22, 0.85);
       this.spawnStarburst(defender.x + defender.facing * 14, defender.y - 18, 92, '#fef08a', 10, 0.22);
@@ -6076,7 +6194,7 @@ export class SandboxEngine {
     } else if (res.blocked) {
       sound.playBlock(false);
       // Block: cold blue-white guard sparks spraying back toward the attacker plus a small guard ring
-      this.hitstopTimer = Math.max(this.hitstopTimer, 0.03);
+      this.addHitstop(0.03);
       this.spawnImpactFlash(defender.x + defender.facing * 16, defender.y - 20, '#bae6fd', 0.8);
       this.spawnDirectionalSparks(defender.x + defender.facing * 16, defender.y - 20, defender.facing, '#7dd3fc', 10, 300);
       this.spawnRing(defender.x + defender.facing * 14, defender.y - 20, 30, '#93c5fd', 0.16, 2.5);
@@ -6087,7 +6205,7 @@ export class SandboxEngine {
     } else {
       if (res.guardBroken) {
         sound.playGuardBreak();
-        this.hitstopTimer = Math.max(this.hitstopTimer, 0.085);
+        this.addHitstop(0.085);
         this.trauma = Math.min(1, this.trauma + 0.45);
         this.spawnRing(defender.x, defender.y - 20, 110, '#fbbf24', 0.34, 6);
         this.spawnStarburst(defender.x, defender.y - 20, 115, '#fbbf24', 12, 0.26);
@@ -6120,7 +6238,7 @@ export class SandboxEngine {
         this.spawnFloater(defender.x - 16, defender.y - 70, 'COUNTER HIT!', '#fb923c', 1.15);
         this.spawnImpactFlash(defender.x, defender.y - 24, '#fb923c', 1.4);
         this.spawnRing(defender.x, defender.y - 24, 58, '#fb923c', 0.24, 3.5);
-        this.hitstopTimer = Math.max(this.hitstopTimer, 0.07);
+        this.addHitstop(0.07);
       }
       if (res.airJuggle >= 2) {
         this.spawnFloater(defender.x + 22, defender.y - 64, `JUGGLE x${res.airJuggle}`, '#38bdf8', 0.92);
@@ -6130,7 +6248,7 @@ export class SandboxEngine {
       sound.playHit(heavy);
       // Freeze frames and shake scale with damage dealt
       const dmgScale = Math.min(1, res.finalDamage / 70);
-      this.hitstopTimer = Math.max(this.hitstopTimer, 0.022 + dmgScale * 0.085 + (res.breakerBlow ? 0.04 : 0) + (res.killed ? 0.03 : 0));
+      this.addHitstop(0.022 + dmgScale * 0.085 + (res.breakerBlow ? 0.04 : 0) + (res.killed ? 0.03 : 0));
       this.trauma = Math.min(1, this.trauma + 0.06 + dmgScale * 0.32);
       // Knockback squash on the victim
       defender.squashX = 1 + 0.12 + dmgScale * 0.18;
@@ -6483,7 +6601,7 @@ export class SandboxEngine {
     const y = defender.y - 20;
     const c = fin.color;
     this.slowmoTimer = Math.max(this.slowmoTimer, 0.9);
-    this.hitstopTimer = Math.max(this.hitstopTimer, 0.16);
+    this.addHitstop(0.16);
     this.trauma = Math.min(1, this.trauma + 0.7);
     this.spawnImpactFlash(x, y, '#ffffff', 2.2);
     this.finisherBanner = { text: fin.name.toUpperCase(), sub: `${def.name} · FINISHER`, color: c, life: 0, maxLife: 2.1 };

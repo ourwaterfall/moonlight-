@@ -2124,7 +2124,8 @@ export function stepFighterPhysics(
         fighter.action !== 'evade' &&
         fighter.action !== 'special_active'
       ) {
-        fighter.vx *= Math.pow(fighter.isFlying ? 0.015 : 0.0015, dt);
+        // Recovery keeps a little of the attack's follow-through so fighters glide out of swings instead of snapping to a halt
+        fighter.vx *= Math.pow(fighter.isFlying ? 0.015 : fighter.action === 'recovery' ? 0.03 : 0.0015, dt);
       }
     }
   }
@@ -2306,37 +2307,70 @@ export function stepFighterPhysics(
   }
 }
 
+/**
+ * Body separation: fighters standing on the floor never overlap. Overlap is removed in one smooth,
+ * mass-weighted correction and the velocity pushing into the other body is cancelled, so fighters stop
+ * against each other instead of jittering. Rolls (evade), ragdolls, grapples, and anyone clearly above the
+ * other (jumping over) pass through.
+ */
 export function resolveFighterBodyCollisions(fighters: Fighter[], bounds: ArenaBounds): void {
   const n = fighters.length;
+  const passes = (f: Fighter) =>
+    f.action === 'dead' || f.action === 'ragdoll' || f.action === 'evade' || f.grabbedById !== null || f.grabbingTargetId !== null;
   for (let i = 0; i < n; i++) {
     const a = fighters[i];
-    if (a.action === 'dead' || a.action === 'ragdoll') continue;
+    if (passes(a)) continue;
     const defA = ARCHETYPES[a.archetypeId];
     const sA = defA.scale * getFighterScaleMultiplier(a);
-    const rA = 16 * sA;
+    const rA = 18 * sA;
 
     for (let j = i + 1; j < n; j++) {
       const b = fighters[j];
-      if (b.action === 'dead' || b.action === 'ragdoll') continue;
+      if (passes(b)) continue;
       const defB = ARCHETYPES[b.archetypeId];
       const sB = defB.scale * getFighterScaleMultiplier(b);
-      const rB = 16 * sB;
+      const rB = 18 * sB;
 
-      if (Math.abs(a.y - b.y) > 48 * Math.max(sA, sB)) continue;
+      // One body clearly above the other: let it sail over (jump-overs, vaults, stomps)
+      if (Math.abs(a.y - b.y) > 30 * Math.max(sA, sB)) continue;
 
       const dx = b.x - a.x;
       const minSep = rA + rB;
       const absDx = Math.abs(dx);
-      if (absDx < minSep) {
-        const dir = dx >= 0 ? 1 : -1;
-        const overlap = (minSep - absDx) * 0.35;
-        const totalMass = defA.mass + defB.mass;
-        const pushA = (defB.mass / totalMass) * overlap;
-        const pushB = (defA.mass / totalMass) * overlap;
-
-        a.x = Math.max(bounds.left + rA, Math.min(bounds.right - rA, a.x - dir * pushA));
-        b.x = Math.max(bounds.left + rB, Math.min(bounds.right - rB, b.x + dir * pushB));
+      if (absDx >= minSep) continue;
+      const dir = absDx < 0.5 ? (a.id < b.id ? 1 : -1) : dx > 0 ? 1 : -1;
+      const overlap = (minSep - absDx) * 0.6;
+      const totalMass = defA.mass + defB.mass;
+      const shareA = defB.mass / totalMass;
+      const shareB = defA.mass / totalMass;
+      let ax = a.x - dir * overlap * shareA;
+      let bx = b.x + dir * overlap * shareB;
+      // A body pinned on a wall transfers the whole correction to the other
+      if (ax < bounds.left + rA) {
+        bx += bounds.left + rA - ax;
+        ax = bounds.left + rA;
+      } else if (ax > bounds.right - rA) {
+        bx -= ax - (bounds.right - rA);
+        ax = bounds.right - rA;
       }
+      if (bx < bounds.left + rB) {
+        ax += bounds.left + rB - bx;
+        bx = bounds.left + rB;
+      } else if (bx > bounds.right - rB) {
+        ax -= bx - (bounds.right - rB);
+        bx = bounds.right - rB;
+      }
+      a.x = Math.max(bounds.left + rA, Math.min(bounds.right - rA, ax));
+      b.x = Math.max(bounds.left + rB, Math.min(bounds.right - rB, bx));
+      // Cancel the closing velocity (keep the mass-weighted average so pushes still transfer)
+      const closing = a.vx * dir - b.vx * dir;
+      if (closing > 0) {
+        const avg = (a.vx * defA.mass + b.vx * defB.mass) / totalMass;
+        if (a.vx * dir > 0) a.vx = avg;
+        if (b.vx * -dir > 0) b.vx = avg;
+      }
+      if (!Number.isFinite(a.x)) a.x = (bounds.left + bounds.right) / 2;
+      if (!Number.isFinite(b.x)) b.x = (bounds.left + bounds.right) / 2;
     }
   }
 }

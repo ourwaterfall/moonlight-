@@ -339,6 +339,63 @@ export interface FighterAiProfile {
   brutality: number;
   /** Preferred throw finish when holding an enemy. */
   preferredThrow: GrappleThrowKind;
+  /** Hand-authored fight personality (spacing, temperament, dodging, special/ultimate habits, signature tactic). */
+  personality: AiPersonality;
+}
+
+/** How a fighter prefers to spend specials. */
+export type SpecialPattern = 'opener' | 'punisher' | 'combo_ender' | 'zoner' | 'trapper' | 'reactive';
+/** When a fighter cashes in a full super meter. */
+export type UltPattern = 'execute' | 'opener' | 'comeback' | 'combo' | 'crowd';
+/** The one behaviour that makes a fighter recognisable at a glance. */
+export type SignatureTactic =
+  | 'counter_wait' // patient; blocks and waits for a whiff, then punishes
+  | 'aerial' // lives in the air: jump-ins, air strikes, hops over
+  | 'armor_walk' // walks straight through hits, rarely blocks or dodges
+  | 'snipe' // holds max range and backs off when approached
+  | 'rushdown' // relentless short-range pressure with short hops
+  | 'footsies' // dances on the edge of its reach and whiff-punishes
+  | 'berserk' // gets wilder and more aggressive as health drops
+  | 'guard_advance' // advances behind its guard, shoves to open space
+  | 'grapple_hunt' // closes in for grabs, shoves and body checks
+  | 'pressure_wall' // herds opponents into the corner
+  | 'kite' // backpedals while firing, never lets foes settle
+  | 'zone_control' // holds the middle, slow, area specials, makes foes come to it
+  | 'summoner' // keeps distance while minions and totems work
+  | 'turret_nest' // plants traps/turrets and fights near them
+  | 'blink_behind' // flanks and crosses up behind the target
+  | 'pounce' // leaps onto targets from mid range
+  | 'dive_bomb' // jumps high and stomps down onto targets
+  | 'charge_bull' // backs off to get a run-up, then charges
+  | 'feint' // fake approaches and retreats to draw a whiff
+  | 'hit_and_run' // darts in, strikes, darts back out
+  | 'stalk' // never retreats, walks the target down relentlessly
+  | 'hook_pull' // pulls targets in from range, then punishes
+  | 'fog_ambush' // fogs/hangs back, then bursts in for an ambush
+  | 'trap_bait' // sets traps then retreats to lure foes across them
+  | 'juggle' // launches and chases into the air
+  | 'orbit'; // circles at mid range, switching sides with hops
+
+export interface AiPersonality {
+  /** 0 = waits for the opponent, 1 = constant pressure. */
+  aggression: number;
+  /** Preferred horizontal distance to the target, px. */
+  idealRange: number;
+  /** 0 = acts on impulse, 1 = waits for openings (hesitates longer before committing). */
+  patience: number;
+  /** Chance to react correctly to a read threat (projectile, zone, wind-up). */
+  dodgeSkill: number;
+  /** Seconds a threat must be visible before the fighter can react to it. */
+  dodgeReaction: number;
+  /** 0..1 how often it hops, jumps in and jumps over. */
+  jumpFrequency: number;
+  /** 0..1 how hard it chases combos instead of resetting to neutral. */
+  comboGreed: number;
+  /** HP ratio below which it starts backing off (0 = never retreats). */
+  retreatHp: number;
+  specialPattern: SpecialPattern;
+  ultPattern: UltPattern;
+  signature: SignatureTactic;
 }
 
 export type SpecialVisualStyle =

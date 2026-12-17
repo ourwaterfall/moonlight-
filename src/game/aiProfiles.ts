@@ -1,5 +1,6 @@
 import { ARCHETYPES, ARCHETYPE_LIST } from './archetypes';
 import { ArchetypeDef, ArchetypeId, FighterAiProfile, GrappleThrowKind } from './types';
+import { derivePersonality, PERSONALITIES } from './aiPersonalities';
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
@@ -197,6 +198,7 @@ function computeRawProfile(def: ArchetypeDef): FighterAiProfile {
     deflectSkill,
     brutality,
     preferredThrow,
+    personality: PERSONALITIES[def.id] ?? derivePersonality(def.policy, def.preferredMinRange, def.preferredMaxRange),
   };
 }
 
