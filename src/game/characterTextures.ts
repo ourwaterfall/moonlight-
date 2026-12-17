@@ -687,15 +687,8 @@ export function inferSurfaceTexture(
   category: string,
   archetypeId: string,
   isClothBody?: boolean,
-  monsterBody?: string
+  _creatureBody?: string
 ): SurfaceTextureKind {
-  if (monsterBody === 'dragon' || monsterBody === 'hydra') return 'dragon_scales';
-  if (monsterBody === 'magma') return 'magma_crust';
-  if (monsterBody === 'golem') return 'chiseled_stone';
-  if (monsterBody === 'werewolf' || monsterBody === 'minotaur') return 'weathered_leather';
-  if (monsterBody === 'winged_fiend') return 'chiseled_stone';
-  if (monsterBody === 'nm_maw_horror' || monsterBody === 'nm_crawler') return 'flayed_flesh';
-  if (monsterBody === 'nm_wraith' || monsterBody === 'nm_stalker') return 'shadow_mist';
   if (category === 'heavy') return 'obsidian_plate';
   if (isClothBody) return 'ninja_weave';
   return 'damascus_steel';

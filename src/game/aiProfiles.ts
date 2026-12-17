@@ -55,10 +55,10 @@ function computeRawProfile(def: ArchetypeDef): FighterAiProfile {
           : def.personality === 'feral'
             ? -0.14
             : -0.08;
-  const monsterAdj = def.isMonster ? -0.11 : 0;
+  const creatureAdj = def.isCreature ? -0.11 : 0;
 
   const intelligence = clamp(
-    override.intelligence ?? explicit.intelligence ?? tierIntelBase + personalityIntel + monsterAdj + (h - 0.5) * 0.15,
+    override.intelligence ?? explicit.intelligence ?? tierIntelBase + personalityIntel + creatureAdj + (h - 0.5) * 0.15,
     0.2,
     0.99
   );
@@ -106,7 +106,7 @@ function computeRawProfile(def: ArchetypeDef): FighterAiProfile {
   );
 
   const isFeralBiter =
-    def.isMonster ||
+    def.isCreature ||
     def.isNightmare ||
     def.isEldritch ||
     def.personality === 'feral' ||

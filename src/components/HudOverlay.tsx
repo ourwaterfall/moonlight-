@@ -63,8 +63,8 @@ export type PresetId =
   | 'ffa_brawl'
   | 'titan_raid'
   | 'champion_uprising'
-  | 'monster_horde'
-  | 'boss_monsters';
+  | 'creature_horde'
+  | 'boss_creatures';
 
 interface Props {
   hud: HudSnapshot;
@@ -427,9 +427,9 @@ export const HudOverlay: React.FC<Props> = ({
                     <option value="clash">3v3 Faction Clash</option>
                     <option value="shadow_court">Shadow Court 3v3</option>
                     <option value="legends_5v5">Ascended 5v5</option>
-                    <option value="nightmare_legion">Horror Monsters 4v4</option>
-                    <option value="monster_horde">Monster Horde vs Champions</option>
-                    <option value="boss_monsters">Apex Boss Monsters Clash</option>
+                    <option value="nightmare_legion">Horror Legion 4v4</option>
+                    <option value="creature_horde">Creature Horde vs Champions</option>
+                    <option value="boss_creatures">Apex Boss Creatures Clash</option>
                     <option value="champion_uprising">Champions vs the Worldbreaker</option>
                     <option value="titan_raid">Starfall Titan Raid</option>
                     <option value="chaos">4-Team Chaos Brawl</option>

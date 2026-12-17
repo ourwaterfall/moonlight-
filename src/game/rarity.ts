@@ -1,7 +1,7 @@
 import type { ArchetypeDef, ArchetypeId } from './types';
 
 /**
- * Rarity: a power-and-prestige rating on every fighter and monster. It roughly tracks raw power
+ * Rarity: a power-and-prestige rating on every fighter and creature. It roughly tracks raw power
  * (higher tiers beat lower ones in the balance sim), while fighters inside one tier are tuned to trade
  * wins evenly. Mythic is reserved for bosses.
  */
@@ -18,7 +18,7 @@ export const RARITY_META: Record<Rarity, { label: string; color: string; bg: str
   mythic: { label: 'Mythic', color: '#fb7185', bg: 'rgba(225,29,72,0.28)', border: '#f43f5e', rank: 5 },
 };
 
-/** Rarity of every fighter and monster on the roster. */
+/** Rarity of every fighter and creature on the roster. */
 export const RARITY: Record<ArchetypeId, Rarity> = {
   // Eldritch & Horror
   azathoth: 'mythic',
@@ -65,40 +65,32 @@ export const RARITY: Record<ArchetypeId, Rarity> = {
   zahra_kade: 'epic',
   talin_frost: 'epic',
   mireya_quell: 'epic',
-  // Monsters
-  gloop_slime: 'common',
-  ember_mite: 'common',
-  thornback_rat: 'common',
-  duskwing_bat: 'common',
-  spore_puff: 'common',
-  scrap_goblin: 'common',
-  mire_toad: 'uncommon',
-  ashfang_wolf: 'uncommon',
-  shardshell_crab: 'uncommon',
-  hexcap_goblin: 'uncommon',
-  lantern_wisp: 'uncommon',
-  silkfang_spider: 'uncommon',
-  moonhide_ravager: 'rare',
-  mazehorn_brute: 'rare',
-  cinder_golem: 'rare',
-  mossback_golem: 'rare',
-  lidless_watcher: 'rare',
-  spirestone_gargoyle: 'rare',
-  hollow_stalker: 'rare',
-  grave_wraith: 'rare',
-  fen_hydra: 'epic',
-  trench_kraken: 'epic',
-  sinew_crawler: 'epic',
-  bile_maw: 'epic',
-  rimebone_wyrm: 'epic',
-  basalt_juggernaut: 'epic',
-  thunderhoof_behemoth: 'epic',
-  ashwing_drake: 'legendary',
-  hellmaw_fiend: 'legendary',
-  ironroot_titan: 'legendary',
-  ninefold_hydra: 'mythic',
-  starfall_titan: 'mythic',
-  sunken_leviathan: 'mythic',
+  // Creatures
+  // Creatures
+  sicklefang_raptor: 'common',
+  razorgill_piranha: 'common',
+  pale_crawler: 'common',
+  crestwing_pterosaur: 'uncommon',
+  frilled_spitter: 'uncommon',
+  greyfin_shark: 'uncommon',
+  stormcoil_eel: 'uncommon',
+  still_mannequin: 'uncommon',
+  umbral_wraith: 'uncommon',
+  spikeback_stegosaur: 'rare',
+  clubtail_ankylosaur: 'rare',
+  anvilhead_shark: 'rare',
+  abyss_angler: 'rare',
+  faceless_stalker: 'rare',
+  the_shrieker: 'rare',
+  trihorn_charger: 'epic',
+  river_sailback: 'epic',
+  deepgrasp_squid: 'epic',
+  bog_mother: 'epic',
+  skin_mimic: 'epic',
+  gravejaw_tyrant: 'legendary',
+  tidewyrm_mosasaur: 'legendary',
+  megatooth_leviathan: 'mythic',
+  endless_night: 'mythic',
 };
 
 export function getRarity(def: Pick<ArchetypeDef, 'id'>): Rarity {

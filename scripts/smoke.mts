@@ -1,4 +1,4 @@
-// Headless smoke test: mixed fighters + monsters on the real engine (update + render against a stub canvas).
+// Headless smoke test: mixed fighters + creatures on the real engine (update + render against a stub canvas).
 // Fails on any thrown error or NaN position/HP. Usage: npx tsx scripts/smoke.mts [simSeconds=180] [bodies=10]
 const noop = () => {};
 const grad = { addColorStop: noop };
@@ -18,8 +18,8 @@ const { sound } = await import(`${ROOT}/src/game/sound.ts`);
 sound.muted = true;
 const SECS = Number(process.argv[2] ?? 180);
 const N = Number(process.argv[3] ?? 10);
-const fightersIds = ARCHETYPE_LIST.filter((a: any) => !a.isMonster).map((a: any) => a.id);
-const monsterIds = ARCHETYPE_LIST.filter((a: any) => a.isMonster).map((a: any) => a.id);
+const fightersIds = ARCHETYPE_LIST.filter((a: any) => !a.isCreature).map((a: any) => a.id);
+const creatureIds = ARCHETYPE_LIST.filter((a: any) => a.isCreature).map((a: any) => a.id);
 const engine: any = new SandboxEngine(fakeCanvas(), noop, noop);
 engine.enterArena('empty', false);
 engine.autoEvolve = process.env.EVOLVE === '1';
@@ -35,7 +35,7 @@ for (let t = 0; t < SECS * 60; t++) {
       const b = engine.getBounds();
       const alive = engine.fighters.filter((f: any) => f.action !== 'dead').length;
       for (let i = alive; i < N; i++) {
-        const pool = k % 3 === 2 ? monsterIds : fightersIds;
+        const pool = k % 3 === 2 ? creatureIds : fightersIds;
         const id = pool[(k * 7) % pool.length];
         engine.spawnFighter(id, teams[k % 4], b.left + 80 + ((k * 137) % Math.max(1, b.right - b.left - 160)), b.floorY - 90, k % 2 ? -1 : 1);
         k++; spawned++;

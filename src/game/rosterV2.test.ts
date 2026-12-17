@@ -1,4 +1,4 @@
-// Roster v2 tests that need the real engine: rarity, kit sizes, the special-uniqueness audit, monster spawning
+// Roster tests that need the real engine: rarity, kit sizes, the special-uniqueness audit, creature spawning
 // and the live-body cap, the heal-light fix (evolutions, sun column, Team Deathmatch relay) and behaviour coverage.
 // The engine is loaded against a stub canvas (same approach as scripts/smoke.mts).
 import test from 'node:test';
@@ -57,7 +57,7 @@ if (!g.window) {
 }
 
 const { SandboxEngine } = await import('./engine');
-const { ARCHETYPES, ARCHETYPE_LIST, FIGHTER_LIST, MONSTER_LIST } = await import('./archetypes');
+const { ARCHETYPES, ARCHETYPE_LIST, FIGHTER_LIST, CREATURE_LIST } = await import('./archetypes');
 const { RARITY, RARITY_ORDER, getRarity, rarityRank } = await import('./rarity');
 const { getChoreography } = await import('./specialChoreography');
 const { BEHAVIORS } = await import('./behaviors');
@@ -80,7 +80,7 @@ function freeze(f: Eng) {
   f.basicCooldownTimer = 99;
 }
 
-test('every character and monster has an explicit rarity; Mythic is boss-only and tiers rank in order', () => {
+test('every character and creature has an explicit rarity; Mythic is boss-only and tiers rank in order', () => {
   for (const def of ARCHETYPE_LIST) {
     const r = RARITY[def.id];
     assert.ok(r, `${def.id} has no rarity`);
@@ -94,11 +94,11 @@ test('every character and monster has an explicit rarity; Mythic is boss-only an
   for (const d of ARCHETYPE_LIST) if (/boss/i.test(d.role)) assert.ok(rarityRank(getRarity(d)) >= 4, `${d.id} boss should be Legendary+`);
 });
 
-test('every fighter has exactly 6 specials (monsters 2-4) and 422 specials + ultimates ship in total', () => {
+test('every fighter has exactly 6 specials (creatures 3) and 390 specials + ultimates ship in total', () => {
   for (const def of FIGHTER_LIST) assert.equal(def.specials.length, 6, `${def.id} has ${def.specials.length} specials`);
-  for (const def of MONSTER_LIST) assert.ok(def.specials.length >= 2 && def.specials.length <= 4, `${def.id} has ${def.specials.length} specials`);
+  for (const def of CREATURE_LIST) assert.equal(def.specials.length, 3, `${def.id} has ${def.specials.length} specials`);
   const total = ARCHETYPE_LIST.reduce((n, d) => n + d.specials.length + 1, 0);
-  assert.equal(total, 422);
+  assert.equal(total, 390);
 });
 
 test('uniqueness audit: no two specials share a style, signature or beat fingerprint', () => {
@@ -124,13 +124,13 @@ test('uniqueness audit: no two specials share a style, signature or beat fingerp
     }
   }
   assert.deepEqual(dupes, []);
-  assert.equal(styles.size, 422);
+  assert.equal(styles.size, 390);
 });
 
-test('every monster spawns and fights without NaN, and the live-body cap holds (swarm critters take half a slot)', () => {
+test('every creature spawns and fights without NaN, and the live-body cap holds (swarm critters take half a slot)', () => {
   const e = newEngine();
   const b = e.getBounds();
-  for (const m of MONSTER_LIST) {
+  for (const m of CREATURE_LIST) {
     e.clearArena();
     const a = e.spawnFighter(m.id, 'crimson', b.left + 300, b.floorY - 90, 1);
     const foe = e.spawnFighter('ilya_marsh', 'azure', b.left + 520, b.floorY - 90, -1);
@@ -141,19 +141,19 @@ test('every monster spawns and fights without NaN, and the live-body cap holds (
   // Cap: keep tapping swarm critters through the player spawn path until refused
   const cap = maxLiveFighters();
   e.clearArena();
-  e.selectedArchetype = 'gloop_slime';
+  e.selectedArchetype = 'razorgill_piranha';
   e.selectedTeam = 'crimson';
   let accepted = 0;
   for (let i = 0; i < cap * 3; i++) if (e.userSpawnAt(b.left + 60 + (i % 40) * 25, b.floorY - 90)) accepted++;
-  assert.equal(ARCHETYPES.gloop_slime.capWeight, 0.5);
+  assert.equal(ARCHETYPES.razorgill_piranha.capWeight, 0.5);
   assert.equal(accepted, cap * 2, 'swarm critters take half a slot each');
   assert.ok(e.liveCapLoad() <= cap + 1e-6);
-  // Full-weight monsters are refused once the arena is full
-  e.selectedArchetype = 'mazehorn_brute';
+  // Full-weight creatures are refused once the arena is full
+  e.selectedArchetype = 'trihorn_charger';
   assert.equal(e.userSpawnAt(b.left + 400, b.floorY - 90), false);
   // A full swarm brawl keeps projectiles and zones inside their caps
   e.clearArena();
-  const swarm = MONSTER_LIST.filter((m) => m.swarm).map((m) => m.id);
+  const swarm = CREATURE_LIST.filter((m) => m.swarm).map((m) => m.id);
   let k = 0;
   while (e.liveCapLoad() + 0.5 <= cap) {
     e.spawnFighter(swarm[k % swarm.length], k % 2 ? 'azure' : 'crimson', b.left + 60 + ((k * 53) % (b.right - b.left - 120)), b.floorY - 90);

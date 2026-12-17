@@ -58,6 +58,7 @@ import { drawKitZone, drawStyledBeam, tickKitZone, triggerKitZone } from './kitZ
 import { runtimeCounters } from './runtimeCounters';
 import { closeBeatAtRuntime, isCloseIdentity, isShotSpecial, NATIVE_PROJECTILE_STYLES } from './combatIdentity';
 import { chestOf, handPoint, hasLineOfSight, solveAim } from './aim';
+import { drawTideWater } from './tideWater';
 import { AscHost, drawAscendedAura, drawClashBeam, runAscendedBeat, teleportFighter, tickClashBeam } from './ascendedKit';
 import { drawKitParticle, drawKitProjectile, KIT_GROUND_PROJECTILES, KIT_TETHERED_PROJECTILES, skyfallImpact, tickKitProjectile } from './kitProjectiles';
 import {
@@ -852,7 +853,7 @@ export class SandboxEngine {
     this.spawnFighter('ren_aldarae', 'crimson', mid - 220 * xScale, b.floorY - 80, 1);
     this.spawnFighter('aurel_vane', 'crimson', mid - 330 * xScale, b.floorY - 80, 1);
     this.spawnFighter('nyx_calloran', 'azure', mid + 210 * xScale, b.floorY - 80, -1);
-    this.spawnFighter('ashfang_wolf', 'azure', mid + 320 * xScale, b.floorY - 80, -1);
+    this.spawnFighter('sicklefang_raptor', 'azure', mid + 320 * xScale, b.floorY - 80, -1);
   }
 
   public clearMissionState() {
@@ -1142,8 +1143,8 @@ export class SandboxEngine {
       | 'ffa_brawl'
       | 'titan_raid'
       | 'champion_uprising'
-      | 'monster_horde'
-      | 'boss_monsters',
+      | 'creature_horde'
+      | 'boss_creatures',
     enableMatchMode = this.matchMode
   ) {
     this.clearArena();
@@ -1182,7 +1183,7 @@ export class SandboxEngine {
       this.spawnFighter('brakka_orr', 'amber', b.right - 130 * xScale, y, -1);
       this.spawnFighter('zuri_en', 'amber', b.right - 210 * xScale, y, -1);
     } else if (preset === 'titan_raid') {
-      const boss = this.spawnFighter('starfall_titan', 'amber', mid + 220 * xScale, y - 30, -1);
+      const boss = this.spawnFighter('gravejaw_tyrant', 'amber', mid + 220 * xScale, y - 30, -1);
       boss.maxHp = Math.round(boss.maxHp * 1.2);
       boss.hp = boss.maxHp;
       boss.displayHp = boss.maxHp;
@@ -1193,16 +1194,16 @@ export class SandboxEngine {
       boss.maxHp = Math.round(boss.maxHp * 1.3);
       boss.hp = boss.maxHp;
       boss.displayHp = boss.maxHp;
-    } else if (preset === 'monster_horde') {
+    } else if (preset === 'creature_horde') {
       line(['vessa_thorne', 'gorrin_vale', 'yuna_hollowell'], 'azure', 1, 160, 90);
-      line(['mazehorn_brute', 'ashfang_wolf', 'scrap_goblin', 'ember_mite', 'gloop_slime'], 'emerald', -1, 140, 70);
-    } else if (preset === 'boss_monsters') {
-      this.spawnFighter('fen_hydra', 'emerald', mid - 260 * xScale, y - 20, 1);
-      this.spawnFighter('rimebone_wyrm', 'azure', mid - 140 * xScale, y - 10, 1);
-      this.spawnFighter('ashwing_drake', 'crimson', mid + 150 * xScale, y - 10, -1);
-      this.spawnFighter('lidless_watcher', 'amber', mid + 270 * xScale, y - 20, -1);
+      line(['trihorn_charger', 'sicklefang_raptor', 'sicklefang_raptor', 'sicklefang_raptor', 'crestwing_pterosaur'], 'emerald', -1, 140, 70);
+    } else if (preset === 'boss_creatures') {
+      this.spawnFighter('gravejaw_tyrant', 'emerald', mid - 260 * xScale, y - 20, 1);
+      this.spawnFighter('deepgrasp_squid', 'azure', mid - 140 * xScale, y - 10, 1);
+      this.spawnFighter('tidewyrm_mosasaur', 'crimson', mid + 150 * xScale, y - 10, -1);
+      this.spawnFighter('bog_mother', 'amber', mid + 270 * xScale, y - 20, -1);
     } else if (preset === 'nightmare_legion') {
-      line(['hollow_stalker', 'grave_wraith', 'sinew_crawler', 'bile_maw'], 'crimson', 1, 140, 85);
+      line(['faceless_stalker', 'umbral_wraith', 'pale_crawler', 'the_shrieker'], 'crimson', 1, 140, 85);
       line(['oryx_ten', 'zuri_en', 'tala_voss', 'solenne_arc'], 'azure', -1, 140, 85);
     }
     this.emitHud();
@@ -1245,7 +1246,7 @@ export class SandboxEngine {
   public onNotice: ((text: string) => void) | null = null;
 
   /** Sandbox spawn from the player's tap, respecting the per-device cap on live fighters. */
-  /** Live bodies counted against the cap: monsters count, swarm critters take half a slot. */
+  /** Live bodies counted against the cap: creatures count, swarm critters take half a slot. */
   public liveCapLoad(): number {
     let load = 0;
     for (const f of this.fighters) if (f.action !== 'dead') load += ARCHETYPES[f.archetypeId].capWeight ?? 1;
@@ -1501,7 +1502,7 @@ export class SandboxEngine {
         this.missionInitialCrimsonHp += reinforce.maxHp;
         this.wakeLoop();
         const rDef = ARCHETYPES[this.missionReinforcementArchetype];
-        if (rDef.isMonster) sound.playMonsterRoar(rDef.tier !== 'basic');
+        if (rDef.isCreature) sound.playCreatureRoar(rDef.tier !== 'basic');
         else sound.playSlash(false);
         this.emitHud();
       } else {
@@ -1537,7 +1538,7 @@ export class SandboxEngine {
       this.spawnedBossSquadStack.push({ fighterId: spawned.id, cost });
       this.wakeLoop();
       const sDef = ARCHETYPES[this.selectedArchetype];
-      if (sDef.isMonster) sound.playMonsterRoar(sDef.tier !== 'basic');
+      if (sDef.isCreature) sound.playCreatureRoar(sDef.tier !== 'basic');
       else sound.playSlash(false);
       this.emitHud();
       return;
@@ -1547,8 +1548,8 @@ export class SandboxEngine {
     if (!this.userSpawnAt(pt.x, pt.y)) return;
     this.wakeLoop();
     const spawnDef = ARCHETYPES[this.selectedArchetype];
-    if (spawnDef.isMonster) {
-      sound.playMonsterRoar(spawnDef.tier !== 'basic');
+    if (spawnDef.isCreature) {
+      sound.playCreatureRoar(spawnDef.tier !== 'basic');
     } else {
       sound.playSlash(false);
     }
@@ -1640,6 +1641,11 @@ export class SandboxEngine {
       }
     }
 
+    // The tide channel floods in while any sea creature is alive and drains after the last one
+    const wantTide = this.fighters.some((f) => f.action !== 'dead' && ARCHETYPES[f.archetypeId].aquatic) ? 1 : 0;
+    this.tideLevel += (wantTide - this.tideLevel) * Math.min(1, realDt * (wantTide ? 1.6 : 0.8));
+    if (this.tideLevel < 0.005) this.tideLevel = 0;
+
     // Hit flashes always decay in real time
     for (let i = 0; i < this.fighters.length; i++) {
       const f = this.fighters[i];
@@ -1699,7 +1705,12 @@ export class SandboxEngine {
       }
       const prevVx = f.vx;
       const prevVy = f.vy;
+      const wasGrounded = f.grounded;
       stepFighterPhysics(f, simDt, bounds, isGrabbed);
+      // Sea creatures breach out of the tide channel and crash back into it
+      if (this.tideLevel > 0.3 && ARCHETYPES[f.archetypeId].aquatic && f.action !== 'dead' && wasGrounded !== f.grounded && Math.abs(f.vy - prevVy) + Math.abs(prevVy) > 160) {
+        this.beatVfx('splash', f.x, bounds.floorY - 22, '#7dd3fc', 50 * ARCHETYPES[f.archetypeId].scale);
+      }
       // Floor-bounce & Meteor Spike Crater impacts when tumbling ragdolls rebound off the deck
       if (
         f.action === 'ragdoll' &&
@@ -2951,7 +2962,7 @@ export class SandboxEngine {
       this.spawnBurst(f.x, f.y - 24, '#ef4444', 12, 220, 'ember');
       this.spawnFloater(f.x, f.y - 76 * def.scale, 'RAGE!', '#ef4444', 1.05);
       this.trauma = Math.min(1, this.trauma + 0.2);
-      sound.playMonsterRoar(true);
+      sound.playCreatureRoar(true);
     }
     if (cmd.leadAim) f.aimLead = true;
     if (cmd.wantParry && f.action !== 'block') f.blockTimer = 0;
@@ -3566,8 +3577,8 @@ export class SandboxEngine {
       this.spawnFloater(f.x, f.y - 78 * effScale, sp.name, sp.accentColor, 0.95);
     }
 
-    if (def.isMonster && Math.random() < 0.65) {
-      sound.playMonsterRoar(def.tier !== 'basic');
+    if (def.isCreature && Math.random() < 0.65) {
+      sound.playCreatureRoar(def.tier !== 'basic');
     }
     // Per-fighter aura identity flares on every special windup
     this.spawnRing(f.x, f.y - 16, 38, def.auraColor, 0.24, 2.5);
@@ -3596,6 +3607,7 @@ export class SandboxEngine {
     this.poseAim(f, sol.angle, 0.3);
     const burstCount = !f.grounded && (profile.aerialAggression >= 0.65 || f.comboCount >= 3) ? 2 : 1;
     const dmg = Math.max(4, Math.round(def.basicDamage * 0.72));
+    this.aimSolved = true;
     for (let i = 0; i < burstCount; i++) {
       const ang = sol.angle + (burstCount > 1 ? (i - 0.5) * 0.05 : 0);
       this.spawnProjectile(
@@ -3604,6 +3616,7 @@ export class SandboxEngine {
         kind === 'rifle_round' || kind === 'spirit_slash', { gravity }
       );
     }
+    this.aimSolved = false;
     sound.playAirShoot();
     f.vy = Math.min(f.vy, -195);
     f.grounded = false;
@@ -3671,6 +3684,7 @@ export class SandboxEngine {
       this.poseAim(f, angle, 0.34);
       const shots = Math.max(1, stepDef.projCount ?? 1);
       const spread = Math.min(0.1, stepDef.projSpread ?? 0.08);
+      this.aimSolved = true;
       for (let k = 0; k < shots; k++) {
         const a2 = angle + (shots > 1 ? (k - (shots - 1) / 2) * spread : 0);
         const main = k === Math.floor((shots - 1) / 2);
@@ -3684,6 +3698,7 @@ export class SandboxEngine {
           { gravity, applySlow: false, applyPoison: false, status: stepDef.status, statusDuration: stepDef.statusDuration }
         );
       }
+      this.aimSolved = false;
       this.spawnImpactFlash(muzzle.x, muzzle.y, stepColor, 0.5);
       if (def.comboKit) playImpactFx(this.kit, stepDef.fx ?? def.comboKit.impact, muzzle.x + Math.cos(angle) * 8, muzzle.y + Math.sin(angle) * 8, f.facing, stepColor);
       if (stepDef.aoeRadius && Math.abs(target.x - f.x) < stepDef.aoeRadius + 40) {
@@ -4883,7 +4898,7 @@ export class SandboxEngine {
       case 'zap': sound.playZap(); break;
       case 'explosion': sound.playExplosion(); break;
       case 'hit': sound.playHit(true); break;
-      case 'roar': sound.playMonsterRoar(true); break;
+      case 'roar': sound.playCreatureRoar(true); break;
       case 'magic': sound.playMagicCast('arcane'); break;
       case 'ice': sound.playMagicCast('ice'); break;
       case 'heal': sound.playHeal(); break;
@@ -4960,7 +4975,7 @@ export class SandboxEngine {
       this.spawnBurst(f.x, f.y - 10, '#3f6212', 18, 220, 'ink');
       this.beatVfx('splash', f.x, f.y - 10, '#65a30d', 90);
       this.trauma = Math.min(1, this.trauma + 0.5);
-      sound.playMonsterRoar(true);
+      sound.playCreatureRoar(true);
     }
   }
 
@@ -5079,8 +5094,18 @@ export class SandboxEngine {
         }
         const baseAngle = speed < 0 ? Math.PI - aim : aim;
         const perDmg = Math.max(1, Math.round(dmg / Math.max(1, count * 0.65)));
+        // Radial bursts stay radial only on ultimates; a regular special fans its volley at the target,
+        // and the fan is kept tight enough that the outer shots still land near the body.
+        const radial = !!beat.radial && (!!sp.isUltimate || !target);
+        let spreadEach = beat.projSpread ?? 0.15;
+        if (target && !groundKind && count > 1) {
+          const d = Math.max(60, Math.hypot(target.x - sx, target.y - sy));
+          spreadEach = Math.min(spreadEach, (2 * Math.atan2(40, d)) / (count - 1));
+        }
+        this.aimSolved = true;
+        this.burstShot = radial;
         for (let i = 0; i < count; i++) {
-          const a = beat.radial ? (i / count) * Math.PI * 2 - Math.PI / 2 : baseAngle + (count > 1 ? (i - (count - 1) / 2) * (beat.projSpread ?? 0.15) : 0);
+          const a = radial ? (i / count) * Math.PI * 2 - Math.PI / 2 : baseAngle + (count > 1 ? (i - (count - 1) / 2) * spreadEach : 0);
           const vx = Math.cos(a) * Math.abs(speed);
           const vy = groundKind ? 0 : Math.sin(a) * Math.abs(speed);
           this.spawnProjectile(f, sx, sy, vx, vy, beat.projRadius ?? 10, perDmg, sp.knockbackX * (beat.knockbackMult ?? 1), sp.knockbackY, sp.ragdollForce, color, kind, !!beat.homing, !!beat.piercing, {
@@ -5089,6 +5114,8 @@ export class SandboxEngine {
             statusDuration,
           });
         }
+        this.aimSolved = false;
+        this.burstShot = false;
         this.spawnBloom(sx, sy, 70, color, 0.18, 0.7);
         break;
       }
@@ -5472,6 +5499,13 @@ export class SandboxEngine {
     return hits;
   }
 
+  /** Set while a caller has already solved the aim for the projectiles it is spawning. */
+  private aimSolved = false;
+  /** 0..1 flood level of the tide channel drawn over the floor (sea creatures). */
+  private tideLevel = 0;
+  /** Set while a radial burst (ultimate nova) is spawning: those shots are not aimed. */
+  private burstShot = false;
+
   private spawnProjectile(
     owner: Fighter,
     x: number,
@@ -5490,6 +5524,37 @@ export class SandboxEngine {
     opts?: { gravity?: number; applySlow?: boolean; applyPoison?: boolean; status?: StatusEffectType; statusDuration?: number }
   ) {
     const chargeBoost = owner.action === 'special_active' ? this.specialChargeBoost.get(owner.id) ?? 1 : 1;
+    // Engine-handled specials aim straight at where the target was; re-aim them from the hand with lead
+    // and pull wide fan shots in toward the body. Radial bursts and backward shots are left alone.
+    let aimed = this.aimSolved && !this.burstShot && !homing;
+    if (!this.aimSolved && !homing && (owner.action === 'special_active' || owner.action === 'special_windup') && !KIT_GROUND_PROJECTILES.has(kind) && kind !== 'ground_wave') {
+      const spd = Math.hypot(vx, vy);
+      const tgt = spd > 40 ? findNearestEnemy(owner, this.fighters, this.ffaMode) : null;
+      if (tgt) {
+        const tDef = ARCHETYPES[tgt.archetypeId];
+        const c = chestOf(tgt, tDef.scale);
+        const ang = Math.atan2(vy, vx);
+        let dev = ang - Math.atan2(c.y - y, c.x - x);
+        while (dev > Math.PI) dev -= Math.PI * 2;
+        while (dev < -Math.PI) dev += Math.PI * 2;
+        if (Math.abs(dev) < 0.7) {
+          const oDef = ARCHETYPES[owner.archetypeId];
+          const effS = oDef.scale * getFighterScaleMultiplier(owner);
+          const hand = handPoint(owner, effS, Math.atan2(c.y - (owner.y - 24 * effS), c.x - owner.x));
+          x = hand.x;
+          y = hand.y;
+          const prof = getFighterAiProfile(owner.archetypeId);
+          const sol = solveAim(x, y, c.x, c.y, tgt.vx, tgt.vy, spd, opts?.gravity ?? 0, 0.55 + prof.intelligence * 0.45, tgt.grounded);
+          const d = Math.max(60, Math.hypot(c.x - x, c.y - y));
+          const maxDev = Math.atan2(36, d);
+          const nd = Math.max(-maxDev, Math.min(maxDev, dev * 0.4));
+          vx = Math.cos(sol.angle + nd) * spd;
+          vy = Math.sin(sol.angle + nd) * spd;
+          this.poseAim(owner, sol.angle, 0.3);
+          aimed = true;
+        }
+      }
+    }
     this.projectiles.push({
       id: this.nextProjId++,
       ownerId: owner.id,
@@ -5516,6 +5581,7 @@ export class SandboxEngine {
       status: opts?.status,
       statusDuration: opts?.statusDuration,
       rotation: Math.atan2(vy, vx),
+      aimed,
       hitIds: new Set(),
       trail: [],
     });
@@ -6232,7 +6298,7 @@ export class SandboxEngine {
         break;
       case 'fear':
         if (target.fearTimer <= 0) {
-          sound.playMonsterRoar(false);
+          sound.playCreatureRoar(false);
           this.spawnFloater(target.x + ox, target.y - 72 * sc, 'FEAR!', '#e879f9', 0.95);
         }
         target.fearTimer = Math.max(target.fearTimer, duration);
@@ -7151,6 +7217,8 @@ export class SandboxEngine {
     for (const f of sorted) {
       this.renderFighter(ctx, f);
     }
+    // Tide channel over the floor while a sea creature is in the arena
+    drawTideWater(ctx, bounds, this.tideLevel, this.titleTourTime, isLowQuality());
 
     this.renderProjectiles(ctx);
     this.renderVfx(ctx);

@@ -2,6 +2,7 @@ import { activeCombo } from './comboChains';
 import { ARCHETYPES } from './archetypes';
 import { getFighterEffectiveSpecials, getFighterScaleMultiplier } from './evolutions';
 import { getPoseStyle } from './specialChoreography';
+import { HORIZONTAL_BASE, rigOf } from './creatureRig';
 import {
   ArchetypeId,
   BoneConstraint,
@@ -89,8 +90,8 @@ export function createFighter(
 ): Fighter {
   const def = ARCHETYPES[archetypeId];
   const { nodes, constraints } = createSkeleton(x, y, def.scale);
-  // Monsters and swarm critters have no cape to simulate
-  const capeNodes = Array.from({ length: def.isMonster ? 0 : 4 }, (_, i) => ({
+  // Creatures and swarm critters have no cape to simulate
+  const capeNodes = Array.from({ length: def.isCreature ? 0 : 4 }, (_, i) => ({
     x: x - facing * i * 6,
     y: y - 24 * def.scale + i * 7,
     oldX: x - facing * i * 6,
@@ -251,7 +252,7 @@ export function getFighterHeight(fighter: Fighter): number {
 
 /**
  * Computes desired local offsets relative to (fighter.x, fighter.y) for active muscle posing,
- * including multi-hit combo poses, athletic evade dashes, and monster silhouettes.
+ * including multi-hit combo poses, athletic evade dashes, and creature silhouettes.
  */
 const motionProfiles = new Map<string, { h: number; h2: number; r: number; l: number; c: number; spin: number }>();
 /** Stable per-special motion offsets (derived from the special id) layered over its borrowed pose. */
@@ -303,8 +304,9 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
   let footRX = 10 * f;
   let footRY = 34;
 
-  // Monster posture adjustments (low quadruped crouch / predatory hunch)
-  if (def.monsterBody === 'quadruped' || def.monsterBody === 'arachnid') {
+  // Creature posture adjustments (low quadruped crouch / predatory hunch)
+  const rig = rigOf(def.creatureBody);
+  if (rig === 'quadruped') {
     headX = 14 * f;
     headY = -18;
     neckX = 7 * f;
@@ -324,24 +326,24 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
     kneeRX = 10 * f;
     kneeRY = 18;
     footRX = 14 * f;
-  } else if (def.monsterBody === 'werewolf') {
-    headX = 6 * f;
-    headY = -36;
+  } else if (def.creatureBody === 'shrieker' || def.creatureBody === 'bog_horror') {
+    // Stooped horrors: head hangs forward of the chest
+    headX = 7 * f;
+    headY = -37;
     neckX = 4 * f;
-    neckY = -21;
+    neckY = -22;
   }
 
   type LocomotionStyle = 'quadruped' | 'hover' | 'shinobi' | 'martial' | 'heavy' | 'marksman' | 'feral' | 'twitch_stalk' | 'crawler' | 'standard';
   const getLocomotionStyle = (): LocomotionStyle => {
     if (def.locomotion) return def.locomotion;
-    if (def.monsterBody === 'nm_crawler') return 'crawler';
-    if (def.monsterBody === 'quadruped' || def.monsterBody === 'arachnid') return 'quadruped';
+    if (rig === 'crawler') return 'crawler';
+    if (rig === 'quadruped') return 'quadruped';
+    if (rig === 'flyer' || rig === 'shroud') return 'hover';
+    if (rig === 'theropod') return 'feral';
+    if (rig === 'squid') return 'heavy';
     const id = fighter.archetypeId;
-    if (
-      def.monsterBody === 'winged_fiend' ||
-      def.monsterBody === 'nm_wraith' ||
-      id === 'azathoth' || id === 'valak'
-    ) return 'hover';
+    if (id === 'azathoth' || id === 'valak') return 'hover';
     if (
       id === 'assimilant' || id === 'grinmaw'
     ) return 'twitch_stalk';
@@ -351,7 +353,6 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
     if (
       id === 'cthulhu' || id === 'marsh_butcher' || id === 'hook_abbot'
     ) return 'heavy';
-    if (def.monsterBody === 'werewolf' || def.monsterBody === 'minotaur') return 'feral';
     return 'standard';
   };
   const loco = getLocomotionStyle();
@@ -2060,6 +2061,69 @@ function computePoseOffsets(fighter: Fighter): Array<{ dx: number; dy: number }>
         handRX += Math.sin(p * Math.PI * 2 * prof.spin) * 4 * f;
         handLX += Math.cos(p * Math.PI * 2 * prof.spin) * 3 * f;
       }
+    }
+  }
+  // Horizontal creature rigs (theropods, fish, serpents): the spine lies level. Action poses still move the
+  // body, as damped deltas from the upright stance, so a bite lunges the head and a hit rocks the body.
+  const hb = rig ? HORIZONTAL_BASE[rig] : undefined;
+  if (hb) {
+    const dHx = headX - 2 * f, dHy = headY + 44, dNx = neckX - f, dNy = neckY + 26, dPx = pelvisX, dPy = pelvisY + 4;
+    const swim = rig === 'fish' || rig === 'serpent';
+    const k = swim ? 0.45 : 0.6;
+    const ky = swim ? 0.25 : 0.5;
+    const undul = swim ? Math.sin(t * 1.6 + fighter.id) * 2.2 : 0;
+    headX = hb.head[0] * f + dHx * k;
+    headY = hb.head[1] + dHy * ky + undul;
+    neckX = hb.neck[0] * f + dNx * k;
+    neckY = hb.neck[1] + dNy * ky - undul * 0.5;
+    pelvisX = hb.pelvis[0] * f + dPx * k;
+    pelvisY = hb.pelvis[1] + dPy * ky;
+    const moving = Math.abs(fighter.vx) > 25 && fighter.grounded ? 1 : 0;
+    const ph = t * 1.4;
+    if (rig === 'quadruped' || rig === 'crawler') {
+      // Four-legged gait: diagonal pairs swing together; crawlers splay their limbs wide and high
+      const crawl = rig === 'crawler';
+      const stepA = Math.sin(ph) * moving;
+      const stepB = Math.sin(ph + Math.PI) * moving;
+      const lift = (v: number) => Math.max(0, v) * (crawl ? 10 : 7);
+      const fx = neckX + (crawl ? 8 : 1) * f;
+      const hx = pelvisX + (crawl ? -2 : 1) * f;
+      elbowLX = fx + (crawl ? 6 : 0) * f + stepA * 4 * f; elbowLY = crawl ? -12 : 10;
+      handLX = fx + (crawl ? 12 : 1) * f + stepA * 9 * f; handLY = 34 - lift(Math.cos(ph)) ;
+      elbowRX = fx + (crawl ? 8 : 3) * f + stepB * 4 * f; elbowRY = crawl ? -10 : 10;
+      handRX = fx + (crawl ? 15 : 4) * f + stepB * 9 * f; handRY = 34 - lift(Math.cos(ph + Math.PI));
+      kneeLX = hx + (crawl ? -8 : 0) * f + stepB * 4 * f; kneeLY = crawl ? -14 : 12;
+      footLX = hx + (crawl ? -12 : -1) * f + stepB * 9 * f; footLY = 34 - lift(Math.cos(ph + Math.PI));
+      kneeRX = hx + (crawl ? -6 : 2) * f + stepA * 4 * f; kneeRY = crawl ? -12 : 12;
+      footRX = hx + (crawl ? -9 : 2) * f + stepA * 9 * f; footRY = 34 - lift(Math.cos(ph));
+      const bob = Math.abs(Math.sin(ph)) * moving * (crawl ? 2.5 : 1.5);
+      neckY -= bob;
+      pelvisY -= bob * 0.6;
+    } else if (rig === 'flyer') {
+      // Pterosaur: wings (the arms) spread and beat in the air, fold when walking on the ground
+      const air = !fighter.grounded || fighter.isFlying;
+      const beat = air ? Math.sin(t * 4.5 + fighter.id) : 0;
+      elbowLX = neckX - 10 * f; elbowLY = neckY - 6 - beat * 8;
+      handLX = neckX - 20 * f; handLY = neckY - 2 - beat * 14;
+      elbowRX = neckX + 8 * f; elbowRY = neckY - 8 - beat * 8;
+      handRX = neckX + 18 * f; handRY = neckY - 4 - beat * 14;
+      if (!air) {
+        // Knuckle-walking on folded wings
+        elbowLY = neckY + 10; handLX = neckX + 4 * f; handLY = 34;
+        elbowRY = neckY + 10; handRX = neckX + 10 * f; handRY = 34;
+      }
+    } else if (swim) {
+      // Fins and tail are drawn procedurally; park the limb nodes under the body
+      elbowLX = neckX - 4 * f; elbowLY = neckY + 6; handLX = neckX - 8 * f; handLY = neckY + 10;
+      elbowRX = neckX + 2 * f; elbowRY = neckY + 6; handRX = neckX - 2 * f; handRY = neckY + 10;
+      kneeLX = pelvisX - 4 * f; kneeLY = 26; footLX = pelvisX - 8 * f; footLY = 34;
+      kneeRX = pelvisX + 4 * f; kneeRY = 26; footRX = pelvisX + 6 * f; footRY = 34;
+    } else {
+      // Theropod: small arms tucked under the chest, legs keep their stride
+      elbowLX = neckX + 3 * f + (elbowLX - -10 * f) * 0.3; elbowLY = neckY + 7;
+      handLX = neckX + 7 * f + (handLX - -4 * f) * 0.35; handLY = neckY + 12 + (handLY + 8) * 0.25;
+      elbowRX = neckX + 5 * f + (elbowRX - 11 * f) * 0.3; elbowRY = neckY + 8;
+      handRX = neckX + 9 * f + (handRX - 20 * f) * 0.35; handRY = neckY + 13 + (handRY + 14) * 0.25;
     }
   }
   // Shooting: the front arm points along the shot (set by the engine when a projectile leaves the hand),

@@ -7,7 +7,7 @@ import { isCloseIdentity } from './combatIdentity';
 /**
  * Behaviour library. A data-driven set of 50+ tactical behaviours layered on top of the core AI (which
  * already moves, dodges, rolls, shoves, trips and jumps). Each behaviour scores how much it wants to act in
- * the current situation; a per-fighter / per-monster profile weights every behaviour (0 = never). The AI
+ * the current situation; a per-fighter / per-creature profile weights every behaviour (0 = never). The AI
  * picks the best-scoring ready behaviour now and then, so fighters show their personality without the
  * library ever freezing them in place.
  */
@@ -301,7 +301,7 @@ export const BEHAVIORS: BehaviorDef[] = [
     when: (c) => (c.targetDowned && c.absDx > 160 && c.f.tauntCooldown <= 0 ? 1.3 : 0),
     act: (_c, cmd) => { cmd.wantTaunt = true; } },
   { id: 'intimidate', label: 'Intimidating roar', category: 'mind', cooldown: 12,
-    when: (c) => (c.def.isMonster && c.nearestEnemyDist > 260 && c.f.tauntCooldown <= 0 ? 1.1 : 0),
+    when: (c) => (c.def.isCreature && c.nearestEnemyDist > 260 && c.f.tauntCooldown <= 0 ? 1.1 : 0),
     act: (_c, cmd) => { cmd.wantTaunt = true; } },
   { id: 'aura_charge', label: 'Charge aura (super meter)', category: 'power', cooldown: 7,
     when: (c) => (c.nearestEnemyDist > 300 && c.f.superMeter < 90 && c.f.grounded ? 1.4 : 0),
@@ -352,7 +352,7 @@ const W = (ids: string[], w: number, out: BehaviorProfile) => {
   for (const id of ids) out[id] = Math.max(out[id] ?? 0, w);
 };
 
-/** Hand-tuned profile adjustments for specific fighters and monsters (on top of the derived profile). */
+/** Hand-tuned profile adjustments for specific fighters and creatures (on top of the derived profile). */
 const OVERRIDES: Partial<Record<ArchetypeId, BehaviorProfile>> = {
   talin_frost: { parry_late: 1.8, counter_hit: 1.8, meditate: 1.4 },
   oryx_ten: { parry_late: 1.6, meditate: 1.6, counter_hit: 1.5 },
@@ -368,18 +368,10 @@ const OVERRIDES: Partial<Record<ArchetypeId, BehaviorProfile>> = {
   yuna_hollowell: { lead_shot: 1.8, snipe_hold: 1.6 },
   tomo_brask: { rage_mode: 1.8, wall_throw: 1.4 },
   ilya_marsh: { parry_late: 1.5, punish_whiff: 1.6 },
-  gloop_slime: { swarm_surround: 2, pounce_leap: 1.6 },
-  ember_mite: { swarm_surround: 1.8, pressure_rush: 1.5 },
-  duskwing_bat: { dive_stomp: 1.8, swarm_surround: 1.6 },
-  ashfang_wolf: { swarm_surround: 1.8, orbit_strafe: 1.5 },
-  shardshell_crab: { block_windup: 1.8, counter_hit: 1.8 },
-  ironroot_titan: { guard_ally: 1.8, block_windup: 1.5 },
-  moonhide_ravager: { rage_mode: 2, pressure_rush: 1.7 },
-  hollow_stalker: { zone_trap: 1.8, flank_behind: 1.5 },
 };
 
 /**
- * Behaviour profile for a fighter or monster: everybody gets the core defensive set; personality,
+ * Behaviour profile for a fighter or creature: everybody gets the core defensive set; personality,
  * signature tactic, policy, body and rarity switch on the rest. Weights are 0 (never) .. 2 (favourite).
  */
 export function getBehaviorProfile(def: ArchetypeDef, profile: FighterAiProfile): BehaviorProfile {
@@ -389,7 +381,7 @@ export function getBehaviorProfile(def: ArchetypeDef, profile: FighterAiProfile)
   W(['roll_through_projectile', 'hop_low_shot', 'backdash_out', 'block_windup', 'leave_hazard', 'escape_corner', 'punish_whiff', 'climb_to_target', 'finish_low_target', 'struggle_free', 'avoid_wall'], 0.6 + smart * 0.4, out);
   W(['dodge_beam', 'counter_hit', 'combo_dash_extend', 'revenge', 'gang_up', 'spread_out', 'guard_break_sweep', 'opener_gap_close'], 0.4 + smart * 0.5, out);
   W(['parry_late', 'counter_beam', 'ult_opportunist'], 0.3 + smart * 0.9, out);
-  if (!def.isMonster) W(['meditate', 'heal_special', 'wait_out_dot', 'guard_crush_retreat', 'retreat_to_heal'], 0.8, out);
+  if (!def.isCreature) W(['meditate', 'heal_special', 'wait_out_dot', 'guard_crush_retreat', 'retreat_to_heal'], 0.8, out);
   else W(['heal_special', 'intimidate'], 0.9, out);
   if (def.swarm) W(['swarm_surround', 'pounce_leap', 'panic', 'flee_low_hp'], 1.4, out);
   if (def.isAscended) W(['transform', 'aura_charge', 'counter_beam', 'dash_in'], 1.6, out);

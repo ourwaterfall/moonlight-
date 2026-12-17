@@ -1,7 +1,7 @@
 import { HazardZone, Particle, Projectile, SlashEffect, SpecialAttackDef, SpecialVisualStyle, StatusEffectType } from './types';
 import { ANIME_ORIGINALS_CHOREOGRAPHY } from './specialChoreographyAnimeOriginals';
 import { ASCENDED_MOVES } from './archetypesAscended';
-import { MONSTER_MOVES } from './archetypesMonsters';
+import { CREATURE_MOVES } from './archetypesCreatures';
 import { EXTRA_MOVES } from './rosterExtras';
 
 /**
@@ -1245,8 +1245,8 @@ export const SPECIAL_CHOREOGRAPHY: Partial<Record<SpecialVisualStyle, SpecialCho
     ],
   },
   ...ANIME_ORIGINALS_CHOREOGRAPHY,
-  // Roster v2: the Ascended, monsters and the extra specials of the fighters who stayed
-  ...Object.fromEntries([...ASCENDED_MOVES, ...MONSTER_MOVES, ...EXTRA_MOVES].map((m) => [m.special.style, m.choreo])),
+  // Roster v2: the Ascended, creatures and the extra specials of the fighters who stayed
+  ...Object.fromEntries([...ASCENDED_MOVES, ...CREATURE_MOVES, ...EXTRA_MOVES].map((m) => [m.special.style, m.choreo])),
 };
 
 // Beats are authored for readability; the runner needs them in time order.

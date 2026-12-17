@@ -3,7 +3,7 @@ import type { ComboStepDef, HazardZone, Projectile, SlashEffect, SpecialAttackDe
 
 /**
  * Compact builders for roster v2 content (extra specials for the kept fighters, the Ascended and the
- * monsters). A move is a SpecialAttackDef plus its beat choreography; both are registered together so a
+ * creatures). A move is a SpecialAttackDef plus its beat choreography; both are registered together so a
  * special can never exist without the sequence that plays it.
  */
 
@@ -37,6 +37,7 @@ export const rf = (at: number, window = 1.2, x: Extra = {}): B => ({ at, kind: '
 export const gu = (at: number, damageShare: number, x: Extra = {}): B => ({ at, kind: 'gust', damageShare, radius: 240, ...x });
 export const ru = (at: number, damageShare: number, x: Extra = {}): B => ({ at, kind: 'rush', damageShare, radius: 96, ...x });
 export const cb = (at: number, damageShare: number, style: string, beamDuration = 0.9, x: Extra = {}): B => ({ at, kind: 'clash_beam', damageShare, style, beamDuration, beamWidth: 26, ...x });
+export const mi = (at: number, damageShare: number, x: Extra = {}): B => ({ at, kind: 'mimic', damageShare, ...x });
 export const ab = (at: number, damageShare: number, radius = 200, x: Extra = {}): B => ({ at, kind: 'aura_burst', damageShare, radius, shake: 0.5, ...x });
 
 export interface MoveStats {

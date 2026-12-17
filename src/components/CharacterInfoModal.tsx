@@ -7,7 +7,7 @@ import {
   ANIME_INSPIRED_LIST,
   ARCHETYPES,
   ARCHETYPE_LIST,
-  MONSTER_LIST,
+  CREATURE_LIST,
   ELDRITCH_LIST,
   ASCENDED_LIST,
   getFighterReferenceLabel,
@@ -215,7 +215,7 @@ export const CharacterInfoModal: React.FC<Props> = ({
       className="fixed inset-0 z-50 bg-black/78 flex items-center justify-center p-3 sm:p-5"
       role="dialog"
       aria-modal="true"
-      aria-label="Fighter & Monster Codex"
+      aria-label="Fighter & Creature Codex"
       data-testid="codex-modal"
     >
       <div className="w-full max-w-5xl h-[92dvh] sm:h-[86dvh] max-h-[760px] bg-[#10131b] border border-white/15 rounded-md shadow-2xl flex flex-col overflow-hidden">
@@ -224,10 +224,10 @@ export const CharacterInfoModal: React.FC<Props> = ({
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <BookOpen size={17} className="text-amber-400 shrink-0" />
             <h2 className="font-display text-lg sm:text-xl font-bold tracking-wide text-stone-100 truncate">
-              FIGHTER &amp; MONSTER CODEX
+              FIGHTER &amp; CREATURE CODEX
             </h2>
             <span className="font-mono-num text-xs text-stone-400 hidden sm:inline">
-              {ANIME_INSPIRED_LIST.length} Anime · {ASCENDED_LIST.length} Ascended · {ELDRITCH_LIST.length} Eldritch · {MONSTER_LIST.length} Monsters
+              {ANIME_INSPIRED_LIST.length} Anime · {ASCENDED_LIST.length} Ascended · {ELDRITCH_LIST.length} Eldritch · {CREATURE_LIST.length} Creatures
             </span>
           </div>
 
@@ -390,7 +390,7 @@ export const CharacterInfoModal: React.FC<Props> = ({
               </div>
             </aside>
 
-            {/* Right Detailed Fighter/Monster Card */}
+            {/* Right Detailed Fighter/Creature Card */}
             <section className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 flex flex-col gap-4 sm:gap-5">
               {/* Hero Bio Row */}
               <div className="flex flex-col sm:flex-row gap-4 items-center sm:items-start">

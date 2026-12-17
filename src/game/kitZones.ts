@@ -68,7 +68,7 @@ export function triggerKitZone(host: KitHost, h: HazardZone, b: ArenaBounds): bo
       hitAll(0, -140, 0.1, true, 200, (f) => host.applyStatusEffect(f, 'stun', 0.6));
       break;
     case 'maw_strike':
-      sound.playMonsterRoar(false);
+      sound.playCreatureRoar(false);
       host.spawnSlashArc(h.x, fy - 50, 60, h.color, 1, 'claw');
       host.spawnSlashArc(h.x, fy - 40, 60, h.color, -1, 'claw');
       hitAll(120, -300, 0.4, false);

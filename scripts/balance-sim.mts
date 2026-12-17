@@ -1,6 +1,6 @@
 // Headless AI-vs-AI balance sim: 1v1 matches on the real engine (no rendering).
 //
-// Sampled mode (default): every fighter and monster plays SAME matches against random opponents of its own
+// Sampled mode (default): every fighter and creature plays SAME matches against random opponents of its own
 // rarity and CROSS matches against other tiers, split across worker processes.
 //   OUT=/tmp/bal SAME=24 CROSS=8 SEED=1 npx tsx scripts/balance-sim.mts run <part> <parts>
 // Then summarize the result files (per-fighter within-tier win rate, tier-vs-tier matrix, outliers):

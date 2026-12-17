@@ -1,13 +1,13 @@
 import { ArchetypeDef, ArchetypeId } from './types';
 
-// Brawlforge roster: original anime-style fighters, Eldritch & Horror, the Ascended and spawnable monsters.
+// Brawlforge roster: original anime-style fighters, Eldritch & Horror, the Ascended and spawnable creatures.
 // Every fighter has a unique 4-5 hit combo, 3-4 specials with distinct styles, a super-meter ultimate and a signature finisher.
 // Styles marked as choreographed are executed by the beat system in specialChoreography.ts; the rest have bespoke handlers in the engine.
 
 import { ELDRITCH_ARCHETYPES } from './archetypesEldritch';
 import { ANIME_ORIGINALS_ARCHETYPES } from './archetypesAnimeOriginals';
 import { ASCENDED_ARCHETYPES } from './archetypesAscended';
-import { MONSTER_ARCHETYPES } from './archetypesMonsters';
+import { CREATURE_ARCHETYPES } from './archetypesCreatures';
 import { EXTRA_CHAINS, EXTRA_SPECIALS } from './rosterExtras';
 import { getRarity, rarityRank } from './rarity';
 import { COMBO_KITS } from './comboKits';
@@ -23,8 +23,8 @@ export const ARCHETYPES: Record<ArchetypeId, ArchetypeDef> = {
   ...ANIME_ORIGINALS_ARCHETYPES,
   // ==================== THE ASCENDED ====================
   ...ASCENDED_ARCHETYPES,
-  // ==================== MONSTERS ====================
-  ...MONSTER_ARCHETYPES,
+  // ==================== CREATURES ====================
+  ...CREATURE_ARCHETYPES,
 };
 
 /**
@@ -80,11 +80,11 @@ for (const a of Object.values(ARCHETYPES)) {
   }
 }
 
-/** Everything spawnable: fighters and monsters. */
+/** Everything spawnable: fighters and creatures. */
 export const ARCHETYPE_LIST: ArchetypeDef[] = Object.values(ARCHETYPES);
-/** Fighters only (no monsters). */
-export const FIGHTER_LIST: ArchetypeDef[] = ARCHETYPE_LIST.filter((a) => !a.isMonster);
-export const MONSTER_LIST: ArchetypeDef[] = ARCHETYPE_LIST.filter((a) => !!a.isMonster).sort((p, q) => rarityRank(getRarity(p)) - rarityRank(getRarity(q)));
+/** Fighters only (no creatures). */
+export const FIGHTER_LIST: ArchetypeDef[] = ARCHETYPE_LIST.filter((a) => !a.isCreature);
+export const CREATURE_LIST: ArchetypeDef[] = ARCHETYPE_LIST.filter((a) => !!a.isCreature).sort((p, q) => rarityRank(getRarity(p)) - rarityRank(getRarity(q)));
 export const ELDRITCH_LIST: ArchetypeDef[] = ARCHETYPE_LIST.filter((a) => !!a.isEldritch);
 export const ANIME_INSPIRED_LIST: ArchetypeDef[] = ARCHETYPE_LIST.filter((a) => !!a.isAnimeInspired);
 export const ASCENDED_LIST: ArchetypeDef[] = ARCHETYPE_LIST.filter((a) => !!a.isAscended);

@@ -278,7 +278,7 @@ function buildPath(id: ArchetypeId): EvolutionStageDef[] {
   });
 }
 
-/** Evolution paths for fighters, transformation forms for the Ascended; monsters do not evolve. */
+/** Evolution paths for fighters, transformation forms for the Ascended; creatures do not evolve. */
 export const EVOLUTION_PATHS: Partial<Record<ArchetypeId, EvolutionStageDef[]>> = Object.fromEntries(
   (Object.keys(ARCHETYPES) as ArchetypeId[]).map((id) => [id, buildPath(id)]).filter(([, path]) => (path as EvolutionStageDef[]).length > 0)
 ) as Partial<Record<ArchetypeId, EvolutionStageDef[]>>;

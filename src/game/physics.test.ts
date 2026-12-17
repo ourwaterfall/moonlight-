@@ -4,7 +4,7 @@ import {
   ANIME_INSPIRED_LIST,
   ARCHETYPES,
   ARCHETYPE_LIST,
-  MONSTER_LIST,
+  CREATURE_LIST,
   ASCENDED_LIST,
   FIGHTER_LIST,
   ELDRITCH_LIST,
@@ -66,13 +66,13 @@ const TEST_BOUNDS: ArenaBounds = {
   floorY: 680,
 };
 
-test('roster v2: 22 anime-style originals, 10 Eldritch, 10 Ascended, 33 monsters with unique ids and full kits', () => {
+test('roster v3: 22 anime-style originals, 10 Eldritch, 10 Ascended, 24 creatures with unique ids and full kits', () => {
   assert.equal(ANIME_INSPIRED_LIST.length, 22, `Expected 22 anime-style originals, got ${ANIME_INSPIRED_LIST.length}`);
   assert.equal(ELDRITCH_LIST.length, 10);
   assert.equal(ASCENDED_LIST.length, 10);
-  assert.equal(MONSTER_LIST.length, 33, `Expected 33 monsters, got ${MONSTER_LIST.length}`);
+  assert.equal(CREATURE_LIST.length, 24, `Expected 24 creatures, got ${CREATURE_LIST.length}`);
   assert.equal(FIGHTER_LIST.length, 42);
-  assert.equal(ARCHETYPE_LIST.length, 75);
+  assert.equal(ARCHETYPE_LIST.length, 66);
 
   const ids = new Set(ARCHETYPE_LIST.map((a) => a.id));
   assert.equal(ids.size, ARCHETYPE_LIST.length);
@@ -80,7 +80,7 @@ test('roster v2: 22 anime-style originals, 10 Eldritch, 10 Ascended, 33 monsters
   assert.equal(names.size, ARCHETYPE_LIST.length, 'Fighter names must be unique');
 
   for (const arch of ARCHETYPE_LIST) {
-    if (arch.isMonster) assert.ok(arch.specials.length >= 2 && arch.specials.length <= 4, `${arch.name} monster should have 2-4 specials`);
+    if (arch.isCreature) assert.ok(arch.specials.length >= 2 && arch.specials.length <= 4, `${arch.name} creature should have 2-4 specials`);
     else assert.equal(arch.specials.length, 6, `${arch.name} should have 6 specials, got ${arch.specials.length}`);
     assert.ok(arch.basicCombo.length >= 3 && arch.basicCombo.length <= 5, `${arch.name} should have a 3-5 hit combo`);
     assert.ok(arch.about.length > 15, `${arch.name} should have descriptive lore`);
@@ -90,11 +90,11 @@ test('roster v2: 22 anime-style originals, 10 Eldritch, 10 Ascended, 33 monsters
     const spIds = new Set(arch.specials.map((s) => s.id));
     assert.equal(spIds.size, arch.specials.length, `${arch.name} special ids must be unique`);
     assert.ok(arch.maxHp >= 100, `${arch.name} HP expected >= 100, got ${arch.maxHp}`);
-    if (arch.isMonster) assert.ok(arch.monsterBody, `${arch.name} monster must define monsterBody`);
+    if (arch.isCreature) assert.ok(arch.creatureBody, `${arch.name} creature must define creatureBody`);
     assert.ok(arch.basicCooldown >= 0.5, `${arch.name} basicCooldown should be deliberate, got ${arch.basicCooldown}`);
     assert.ok(arch.moveSpeed > 0);
   }
-  // Every fighter (not monster) also carries 3 combo chains
+  // Every fighter (not creature) also carries 3 combo chains
   for (const arch of FIGHTER_LIST) {
     const chains = [arch.basicCombo, ...(arch.comboChains ?? [])];
     assert.ok(chains.length >= 3, `${arch.name} should have 3 combo chains, got ${chains.length}`);
@@ -268,7 +268,7 @@ test('progressive injury stages track HP thresholds and knockback impulses trigg
 });
 
 test('freeze shatter deals 1.35x bonus damage and poison corrosion deals 1.2x damage', () => {
-  const attacker = createFighter('mazehorn_brute', 'crimson', 300, 600, 1);
+  const attacker = createFighter('trihorn_charger', 'crimson', 300, 600, 1);
   const frozenTarget = createFighter('vessa_thorne', 'azure', 350, 600, -1);
   frozenTarget.freezeTimer = 2.0;
   frozenTarget.action = 'block'; // Frozen fighters cannot block
@@ -288,7 +288,7 @@ test('freeze shatter deals 1.35x bonus damage and poison corrosion deals 1.2x da
 test('status effects (freeze, fear, root) govern AI and fighters evade incoming projectiles/hazards', () => {
   const ninja = createFighter('nyx_calloran', 'crimson', 500, 640, 1);
   ninja.grounded = true;
-  const enemy = createFighter('mazehorn_brute', 'azure', 720, 640, -1);
+  const enemy = createFighter('trihorn_charger', 'azure', 720, 640, -1);
   enemy.grounded = true;
 
   // Frozen -> zero movement, zero attacks
@@ -493,7 +493,7 @@ test('every fighter has a combo sequence and special-style set no other fighter 
     const seq = arch.basicCombo.map((c) => c.animStyle).join('>');
     assert.ok(!comboSeqs.has(seq), `${arch.name} shares combo sequence ${seq} with ${comboSeqs.get(seq)}`);
     comboSeqs.set(seq, arch.name);
-    assert.ok(new Set(arch.basicCombo.map((c) => c.animStyle)).size >= (arch.isMonster ? 2 : 3), `${arch.name} combo needs distinct animStyles`);
+    assert.ok(new Set(arch.basicCombo.map((c) => c.animStyle)).size >= (arch.isCreature ? 2 : 3), `${arch.name} combo needs distinct animStyles`);
     for (const sp of [...arch.specials, arch.ultimate]) {
       assert.ok(!styleOwner.has(sp.style), `${arch.name} reuses style ${sp.style} from ${styleOwner.get(sp.style)}`);
       styleOwner.set(sp.style, arch.name);
@@ -502,8 +502,8 @@ test('every fighter has a combo sequence and special-style set no other fighter 
 });
 
 test('bounded flight drains flightEnergy, auto-lands at 0, and recharges while grounded', () => {
-  const flyer = createFighter('spirestone_gargoyle', 'crimson', 500, 610, 1);
-  assert.equal(ARCHETYPES.spirestone_gargoyle.canFly, true);
+  const flyer = createFighter('crestwing_pterosaur', 'crimson', 500, 610, 1);
+  assert.equal(ARCHETYPES.crestwing_pterosaur.canFly, true);
   assert.equal(flyer.flightEnergy, 100);
 
   flyer.isFlying = true;
@@ -527,7 +527,7 @@ test('bounded flight drains flightEnergy, auto-lands at 0, and recharges while g
   assert.ok(flyer.flightEnergy > 50, `Expected grounded flightEnergy to recharge, got ${flyer.flightEnergy}`);
 
   // AI can make flying decisions
-  const rival = createFighter('hellmaw_fiend', 'azure', 860, 610, -1);
+  const rival = createFighter('gravejaw_tyrant', 'azure', 860, 610, -1);
   stepFighterPhysics(flyer, 0.016, TEST_BOUNDS, false);
   assert.ok(Number.isFinite(flyer.x) && Number.isFinite(flyer.y));
   const aiCmd = decideFighterAi(rival, [flyer, rival], 1200, () => 0.01);
@@ -553,7 +553,7 @@ test('evolutions upgrade a fighter\'s own specials in place and the ultimate is 
   }
 });
 
-test('every fighter (not monsters) has an evolution path define 3 progressive stages and human-speed basic attacks', () => {
+test('every fighter (not creatures) has an evolution path define 3 progressive stages and human-speed basic attacks', () => {
   const pathKeys = Object.keys(EVOLUTION_PATHS) as ArchetypeId[];
   assert.equal(pathKeys.length, FIGHTER_LIST.length, 'every fighter has an evolution path');
   for (const f of FIGHTER_LIST) assert.ok(EVOLUTION_PATHS[f.id], `${f.id} needs an evolution path`);
@@ -603,7 +603,7 @@ test('Eldritch & Horror group: 10 fighters with signature kits, passives and ori
   for (const id of ids) {
     const a = ARCHETYPES[id];
     assert.ok(a && a.isEldritch, `${id} must be in the Eldritch group`);
-    assert.ok(!ASCENDED_LIST.includes(a) && !MONSTER_LIST.includes(a), `${id} must not leak into other groups`);
+    assert.ok(!ASCENDED_LIST.includes(a) && !CREATURE_LIST.includes(a), `${id} must not leak into other groups`);
     assert.ok(pickDialogueLine(id, a.personality, 'chat', () => 0.25).length > 2, `${id} needs dialogue`);
     assert.equal(EVOLUTION_PATHS[id]?.length, 3);
     for (const sp of [...a.specials, a.ultimate]) assert.ok(getChoreography(sp.style), `${id}: ${sp.style} must be choreographed`);
@@ -645,7 +645,7 @@ test('original anime-style group: 22 original fighters, 88 distinct choreographi
     'tomo_brask', 'shiori_kagenui', 'ilya_marsh', 'pip_sprocket', 'yuna_hollowell',
   ];
   assert.equal(ANIME_INSPIRED_LIST.length, 22);
-  const groups = [MONSTER_LIST, ELDRITCH_LIST, ANIME_INSPIRED_LIST, ASCENDED_LIST];
+  const groups = [CREATURE_LIST, ELDRITCH_LIST, ANIME_INSPIRED_LIST, ASCENDED_LIST];
   const seenGroupIds = new Set<ArchetypeId>();
   let totalGrouped = 0;
   for (const grp of groups) {
@@ -767,9 +767,9 @@ test('non-winged fighters stay grounded (only winged creatures retain canFly) an
     assert.ok(!animeDef.canFly, `${animeDef.name} should not have constant flying enabled`);
   }
   for (const def of ASCENDED_LIST) assert.ok(!def.canFly, `${def.name} should stay grounded`);
-  // Only winged creatures, floating spirits/eyes and the dragon-riding Valak fly
+  // Only the winged pterosaur and the dragon-riding Valak fly
   const flyers = ARCHETYPE_LIST.filter((a) => a.canFly).map((a) => a.id).sort();
-  assert.deepEqual(flyers, ['ashwing_drake', 'duskwing_bat', 'grave_wraith', 'hellmaw_fiend', 'lantern_wisp', 'lidless_watcher', 'rimebone_wyrm', 'spirestone_gargoyle', 'valak']);
+  assert.deepEqual(flyers, ['crestwing_pterosaur', 'valak']);
 
   const f = createFighter('aurel_vane', 'crimson', 400, 500, 1);
   f.superMeter = 100;
@@ -896,7 +896,7 @@ test('all 57 fighters have strictly unique AI intelligence, reaction times, spee
   assert.equal(speeds.size, ARCHETYPE_LIST.length, 'Every fighter must have a strictly unique speedProfile');
   assert.equal(tempos.size, ARCHETYPE_LIST.length, 'Every fighter must have a strictly unique attackTempo');
   assert.ok(
-    getFighterAiProfile('nyarlathotep').intelligence > getFighterAiProfile('mazehorn_brute').intelligence,
+    getFighterAiProfile('nyarlathotep').intelligence > getFighterAiProfile('sicklefang_raptor').intelligence,
     'Master tacticians should out-think feral brutes'
   );
   assert.ok(

@@ -346,7 +346,7 @@ class SoundEngine {
     this.playFilteredNoise(ctx, 0.16, 2200, 3900, 0.09, 'bandpass', 2.8);
   }
 
-  public playMonsterRoar(heavy = false) {
+  public playCreatureRoar(heavy = false) {
     const ctx = this.ensureContext();
     if (!ctx || !this.canPlay('roar', 160)) return;
     const now = ctx.currentTime;

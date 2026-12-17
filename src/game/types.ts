@@ -73,25 +73,35 @@ export type StatusEffectType =
   | 'regen'
   | 'unstoppable';
 
-export type MonsterBodyStyle =
-  | 'slime'
-  | 'goblin'
-  | 'quadruped'
-  | 'arachnid'
-  | 'winged_fiend'
-  | 'fungus'
-  | 'floating_orb'
-  | 'minotaur'
-  | 'werewolf'
-  | 'dragon'
-  | 'hydra'
-  | 'kraken'
-  | 'magma'
-  | 'golem'
-  | 'nm_stalker'
-  | 'nm_crawler'
-  | 'nm_wraith'
-  | 'nm_maw_horror';
+/** Procedural creature body rigs (creatureRenderer.ts draws each one from the physics nodes). */
+export type CreatureBody =
+  // dinosaurs
+  | 'raptor'
+  | 'spitter'
+  | 'tyrant'
+  | 'sailback'
+  | 'pterosaur'
+  | 'stegosaur'
+  | 'ankylosaur'
+  | 'triceratops'
+  // sea creatures
+  | 'piranha'
+  | 'shark'
+  | 'hammerhead'
+  | 'megalodon'
+  | 'angler'
+  | 'eel'
+  | 'squid'
+  | 'mosasaur'
+  // horrors
+  | 'crawler'
+  | 'stalker'
+  | 'mannequin'
+  | 'shrieker'
+  | 'mimic'
+  | 'bog_horror'
+  | 'wraith'
+  | 'night_titan';
 
 export type ArchetypeId =
   // Eldritch & Horror
@@ -139,40 +149,31 @@ export type ArchetypeId =
   | 'zahra_kade'
   | 'talin_frost'
   | 'mireya_quell'
-  // Monsters
-  | 'gloop_slime'
-  | 'ember_mite'
-  | 'thornback_rat'
-  | 'duskwing_bat'
-  | 'spore_puff'
-  | 'scrap_goblin'
-  | 'mire_toad'
-  | 'ashfang_wolf'
-  | 'shardshell_crab'
-  | 'hexcap_goblin'
-  | 'lantern_wisp'
-  | 'silkfang_spider'
-  | 'moonhide_ravager'
-  | 'mazehorn_brute'
-  | 'cinder_golem'
-  | 'mossback_golem'
-  | 'lidless_watcher'
-  | 'spirestone_gargoyle'
-  | 'hollow_stalker'
-  | 'grave_wraith'
-  | 'fen_hydra'
-  | 'trench_kraken'
-  | 'sinew_crawler'
-  | 'bile_maw'
-  | 'rimebone_wyrm'
-  | 'basalt_juggernaut'
-  | 'thunderhoof_behemoth'
-  | 'ashwing_drake'
-  | 'hellmaw_fiend'
-  | 'ironroot_titan'
-  | 'ninefold_hydra'
-  | 'starfall_titan'
-  | 'sunken_leviathan';
+  // Creatures
+  | 'sicklefang_raptor'
+  | 'razorgill_piranha'
+  | 'pale_crawler'
+  | 'crestwing_pterosaur'
+  | 'frilled_spitter'
+  | 'greyfin_shark'
+  | 'stormcoil_eel'
+  | 'still_mannequin'
+  | 'umbral_wraith'
+  | 'spikeback_stegosaur'
+  | 'clubtail_ankylosaur'
+  | 'anvilhead_shark'
+  | 'abyss_angler'
+  | 'faceless_stalker'
+  | 'the_shrieker'
+  | 'trihorn_charger'
+  | 'river_sailback'
+  | 'deepgrasp_squid'
+  | 'bog_mother'
+  | 'skin_mimic'
+  | 'gravejaw_tyrant'
+  | 'tidewyrm_mosasaur'
+  | 'megatooth_leviathan'
+  | 'endless_night';
 
 export type WeaponType =
   | 'axe'
@@ -252,7 +253,7 @@ export type HeadgearStyle =
   | 'hunter_mask'
   | 'jade_hairpin'
   | 'kasa'
-  | 'monster_none'
+  | 'creature_none'
   | 'nm_flayed_skull'
   | 'nm_lantern_cage'
   | 'nm_stitch_mask'
@@ -744,7 +745,7 @@ export type SpecialVisualStyle =
   | 'spirit_arrow_rain'
   | 'spirit_step_shot'
   | 'ult_spirit_thousand_foxes'
-  // Roster v2 choreographies (extra specials, the Ascended, monsters)
+  // Roster v2 choreographies (extra specials, the Ascended, creatures)
   | `x_${string}`;
 
 export interface ComboStepDef {
@@ -945,7 +946,10 @@ export interface ArchetypeDef {
   about: string;
   tier: FighterTier;
   category: FighterCategory;
-  isMonster?: boolean;
+  /** Creatures roster group (animals and scary entities). */
+  isCreature?: boolean;
+  /** Sea creature: floods the arena floor into a tide channel and swims submerged. */
+  aquatic?: boolean;
   isNightmare?: boolean;
   isNewBlood?: boolean;
   /** Eldritch & Horror roster group. */
@@ -968,7 +972,7 @@ export interface ArchetypeDef {
   skinTone?: string;
   surfaceTexture?: SurfaceTextureKind;
   trimTexture?: SurfaceTextureKind;
-  monsterBody?: MonsterBodyStyle;
+  creatureBody?: CreatureBody;
   personality: FighterPersonality;
   mercyChance: number;
   evadeChance?: number;
@@ -1009,9 +1013,9 @@ export interface ArchetypeDef {
   comboKit?: ComboKit;
   /** Extra combo strings: the AI picks a chain per string by range and situation (basicCombo is chain 0). */
   comboChains?: ComboStepDef[][];
-  /** Monsters: share of a fighter slot this body takes against the live-fighter cap (swarms are cheap). */
+  /** Creatures: share of a fighter slot this body takes against the live-fighter cap (swarms are cheap). */
   capWeight?: number;
-  /** Monsters: swarm critters skip capes, trails and heavy rendering. */
+  /** Creatures: swarm critters skip capes, trails and heavy rendering. */
   swarm?: boolean;
   /** Procedural costume pieces drawn by the character renderer. */
   accessories: AccessoryStyle[];
@@ -1393,6 +1397,8 @@ export interface SpeechBubble {
 
 export interface Projectile {
   id: number;
+  /** Fired along a solved aim line at a target (not a radial burst, orbit or ground crawler). */
+  aimed?: boolean;
   ownerId: number;
   team: TeamId;
   x: number;

@@ -218,8 +218,8 @@ export function renderAccessoriesBack(ctx: CanvasRenderingContext2D, f: Fighter,
   ctx.save();
   // Eldritch & Horror silhouettes (cosmic mass, great wings, dragon mount...) sit furthest back
   renderHorrorBack(ctx, f, s, isFlash, primary, secondary);
-  // Monster bodies draw their own wings; humanoids get layered procedural ones
-  if (!def.isMonster) {
+  // Creature bodies draw their own wings; humanoids get layered procedural ones
+  if (!def.isCreature) {
     if (has(acc, 'wings')) drawWings(d, 'feather');
     if (has(acc, 'stone_wings')) drawWings(d, 'stone');
     if (has(acc, 'bone_wings')) drawWings(d, 'bone');
@@ -372,7 +372,7 @@ function orbitals(d: DetailCtx, cx: number, cy: number, back: boolean) {
 /** Torso-level accessories drawn after the torso and before the head. */
 export function renderAccessoriesTorso(ctx: CanvasRenderingContext2D, f: Fighter, s: number, isFlash: boolean, primary: string, secondary: string) {
   const def = ARCHETYPES[f.archetypeId];
-  if (def.isMonster) return;
+  if (def.isCreature) return;
   const d = mk(ctx, f, s, isFlash, primary, secondary);
   const acc = def.accessories;
   const neck = f.nodes[NODE_NECK];

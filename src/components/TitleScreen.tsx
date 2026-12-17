@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { BookOpen, Flame, Play, Skull, Swords, Trophy } from 'lucide-react';
-import { ANIME_INSPIRED_LIST, ARCHETYPE_LIST, ASCENDED_LIST, ELDRITCH_LIST, MONSTER_LIST } from '../game/archetypes';
+import { ANIME_INSPIRED_LIST, ARCHETYPE_LIST, ASCENDED_LIST, ELDRITCH_LIST, CREATURE_LIST } from '../game/archetypes';
 import { RarityBadge } from './RarityBadge';
 import { BOSS_BATTLES, loadBossProgress } from '../game/bossBattles';
 import { loadMissionProgress, MISSIONS } from '../game/missions';
@@ -35,9 +35,9 @@ export const TitleScreen: React.FC<Props> = ({
     [bossProgress]
   );
 
-  // Showcase the Ascended and the strongest monsters, all with procedural portraits
+  // Showcase the Ascended and the strongest creatures, all with procedural portraits
   const featuredLegends = useMemo(() => {
-    return [...ASCENDED_LIST.slice(0, 6), ...MONSTER_LIST.slice(-6)].slice(0, 12);
+    return [...ASCENDED_LIST.slice(0, 6), ...CREATURE_LIST.slice(-6)].slice(0, 12);
   }, []);
 
   return (
@@ -57,9 +57,9 @@ export const TitleScreen: React.FC<Props> = ({
           </span>
         </div>
         <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 text-stone-300">
-          <span>{ARCHETYPE_LIST.length - MONSTER_LIST.length} Fighters</span>
+          <span>{ARCHETYPE_LIST.length - CREATURE_LIST.length} Fighters</span>
           <span className="text-stone-600">·</span>
-          <span className="text-lime-300 font-bold">{MONSTER_LIST.length} Monsters</span>
+          <span className="text-lime-300 font-bold">{CREATURE_LIST.length} Creatures</span>
           <span className="text-stone-600">·</span>
           <span className="text-cyan-300 font-bold">{ANIME_INSPIRED_LIST.length} Anime-Style Originals</span>
           <span className="text-stone-600">·</span>
@@ -198,14 +198,14 @@ export const TitleScreen: React.FC<Props> = ({
           <div className="flex flex-wrap items-center justify-between gap-1 text-xs mb-1.5 px-0.5">
             <span className="font-display text-xs sm:text-sm font-bold tracking-wider uppercase text-amber-400 flex items-center gap-1.5">
               <Swords size={13} />
-              The Ascended &amp; Mythic Monsters
+              The Ascended &amp; Mythic Creatures
             </span>
             <button
               type="button"
               onClick={() => onOpenCodex('vael_oruun')}
               className="text-stone-300 hover:text-amber-300 text-[11px] font-semibold cursor-pointer"
             >
-              Inspect all {ARCHETYPE_LIST.length} fighters &amp; monsters in Codex →
+              Inspect all {ARCHETYPE_LIST.length} fighters &amp; creatures in Codex →
             </button>
           </div>
 

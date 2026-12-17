@@ -147,7 +147,7 @@ function buildPortrait(archetypeId: ArchetypeId): string {
   for (let i = 0; i < 70; i++) stepFighterPhysics(fighter, 1 / 60, bounds, false);
   const head = fighter.nodes[NODE_HEAD];
   const neck = fighter.nodes[NODE_NECK];
-  const isBig = def.isMonster || def.scale >= 1.2;
+  const isBig = def.isCreature || def.scale >= 1.2;
   const zoom = ((isBig ? 1.55 : 2.25) / Math.max(0.85, def.scale)) * (W / 192);
   const focusX = (head.x + neck.x) * 0.5 + 4;
   const focusY = isBig ? neck.y + 8 : (head.y + neck.y) * 0.5 + 6;

@@ -104,7 +104,7 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       host.spawnBloodSpray(x, y, face, 12, true, true);
       break;
     case 'war_horn':
-      sound.playMonsterRoar(true);
+      sound.playCreatureRoar(true);
       if (a) {
         host.spawnRing(a.x, a.y - 24, 160, '#fca5a5', 0.6, 5);
         for (let i = 0; i < 8; i++) P(a.x, a.y - 40, (Math.random() - 0.5) * 120, -100, c, 3.5, 0.8, 'note', -20);
@@ -191,7 +191,7 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       break;
     case 'moon_rise':
       host.spawnBloom(x, b.top + 70, 120, '#fef2f2', 0.9, 0.7);
-      sound.playMonsterRoar(true);
+      sound.playCreatureRoar(true);
       break;
     case 'stone_set':
       for (let i = 0; i < 12; i++) P(x + (Math.random() - 0.5) * 30, y + (Math.random() - 0.5) * 60, 0, 0, '#a8a29e', 5, 0.7, 'dust', 0);
@@ -219,7 +219,7 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       break;
     case 'three_bites':
       for (let k = 0; k < 3; k++) host.spawnSlashArc(x, y - 30 + k * 22, 60, k === 0 ? '#fb923c' : k === 1 ? '#a3e635' : '#7dd3fc', face, 'claw');
-      sound.playMonsterRoar(false);
+      sound.playCreatureRoar(false);
       break;
     case 'acid_melt':
       for (let i = 0; i < 16; i++) P(x + (Math.random() - 0.5) * 30, y, (Math.random() - 0.5) * 30, -30, '#a3e635', 4, 1.3, 'bubble', -20);
@@ -285,7 +285,7 @@ export function runFinisherStep(host: KitHost, step: PendingFinisherStep) {
       break;
     case 'gulp':
       if (a) for (let i = 0; i < 12; i++) P(x, y, (a.x - x) * 2, (a.y - 30 - y) * 2, '#65a30d', 4, 0.5, 'ink', 0);
-      sound.playMonsterRoar(true);
+      sound.playCreatureRoar(true);
       break;
     case 'echo_fade':
       for (let i = 0; i < 4; i++) host.spawnRing(x + (i - 1.5) * 30, y, 30, '#4c1d95', 0.7, 2);

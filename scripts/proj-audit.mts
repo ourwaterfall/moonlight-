@@ -7,7 +7,7 @@ const { sound } = await import(`${ROOT}/src/game/sound.ts`);
 sound.muted = true;
 const noop = () => {};
 const SECS = Number(process.argv[2] ?? 40);
-const ids = ARCHETYPE_LIST.filter((a: any) => !a.isMonster).map((a: any) => a.id);
+const ids = ARCHETYPE_LIST.filter((a: any) => !a.isCreature).map((a: any) => a.id);
 const out: any = {};
 for (const id of ids) {
   const g = globalThis as any;

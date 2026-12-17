@@ -21,7 +21,7 @@ const { SandboxEngine } = await import(`${ROOT}/src/game/engine.ts`);
 const { ARCHETYPE_LIST } = await import(`${ROOT}/src/game/archetypes.ts`);
 const { sound } = await import(`${ROOT}/src/game/sound.ts`);
 sound.muted = true;
-// SWARM=1 spawns only the cheap swarm monsters (half a cap slot each) to check the caps hold under swarms
+// SWARM=1 spawns only the cheap swarm creatures (half a cap slot each) to check the caps hold under swarms
 const ids: string[] = ARCHETYPE_LIST.filter((a: any) => process.env.SWARM !== '1' || a.swarm).map((a: any) => a.id);
 const MIN = Number(process.argv[2] ?? 5);
 const N = Number(process.argv[3] ?? 16);

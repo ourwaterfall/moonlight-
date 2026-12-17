@@ -1,4 +1,4 @@
-// Headless smoke test: mixed fighters + monsters on the real engine (update + render against a stub canvas).
+// Headless smoke test: mixed fighters + creatures on the real engine (update + render against a stub canvas).
 // Fails on any thrown error or NaN position/HP. Usage: npx tsx scripts/smoke.mts [simSeconds=180] [bodies=10]
 const noop = () => {};
 const grad = { addColorStop: noop };
