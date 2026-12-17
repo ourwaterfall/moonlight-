@@ -200,14 +200,14 @@ interface SpecialTags {
 }
 
 const ESCAPE_STYLES = new Set<string>([
-  'blink_ember', 'backflip_scatter', 'frost_nova', 'solar_nova', 'flame_jet', 'wing_gust', 'beholder_blink',
-  'ice_mirror', 'updraft_waltz', 'rewind_step', 'veil_drift', 'mist_step', 'oryx_yawn_step',
+  'blink_ember', 'backflip_scatter', 'frost_nova', 'solar_nova', 'flame_jet', 'wing_gust',
+  'ice_mirror', 'updraft_waltz', 'rewind_step', 'mist_step', 'oryx_yawn_step', 'x_caspian_rewind_guard', 'x_nyx_null_mirror',
 ]);
 const HEAL_STYLES = new Set<string>([
-  'bastion_heal', 'sanctuary_mend', 'natures_bloom', 'vow_of_steel', 'ancestral_mend', 'hydra_regen',
-  'wrench_overdrive', 'rewind_step', 'haste_sigil', 'gumori_vapor_mend',
+  'bastion_heal', 'natures_bloom', 'vow_of_steel', 'ancestral_mend', 'hydra_regen',
+  'wrench_overdrive', 'rewind_step', 'gumori_vapor_mend', 'x_caspian_rewind_guard', 'x_tomo_second_wind', 'x_vessa_oath_banner',
 ]);
-const COUNTER_STYLES = new Set<string>(['iai_counter', 'frost_riposte', 'axi_barrier_counter']);
+const COUNTER_STYLES = new Set<string>(['iai_counter', 'frost_riposte', 'axi_barrier_counter', 'x_talin_frozen_aegis', 'x_crab_shell_guard', 'x_zuri_chime_counter']);
 const DISABLE_STATUS = new Set<string>(['stun', 'freeze', 'root', 'sleep', 'tele_hold', 'daze', 'fear', 'shadow_bind', 'cripple', 'frostbite', 'silence', 'knockdown', 'wind_shear', 'blind']);
 const TAG_CACHE = new WeakMap<SpecialAttackDef, SpecialTags>();
 
@@ -220,16 +220,16 @@ function tagsOf(sp: SpecialAttackDef): SpecialTags {
   const style = sp.style as string;
   const has = (...words: string[]) => words.some((w) => style.includes(w));
   const t: SpecialTags = {
-    proj: kinds.has('proj') || kinds.has('beam') || kinds.has('wave') || kinds.has('chain') || has('volley', 'beam', 'lance', 'bolt', 'shot', 'ray', 'barrage', 'throw', 'orb'),
+    proj: kinds.has('proj') || kinds.has('beam') || kinds.has('clash_beam') || kinds.has('wave') || kinds.has('chain') || has('volley', 'beam', 'lance', 'bolt', 'shot', 'ray', 'barrage', 'throw', 'orb'),
     zone: kinds.has('hazard') || kinds.has('rain') || has('mine', 'trap', 'field', 'zone', 'totem', 'prison', 'snare', 'fog', 'mist', 'rain', 'well', 'eruption', 'pool'),
-    gap: kinds.has('dash') || kinds.has('leap') || beats.some((b) => b.kind === 'blink' && b.blinkMode !== 'away' && b.blinkMode !== 'origin') || has('dash', 'rush', 'charge', 'leap', 'pounce', 'stampede', 'lunge', 'step', 'drop', 'dive'),
+    gap: kinds.has('dash') || kinds.has('leap') || kinds.has('rush') || beats.some((b) => b.kind === 'blink' && b.blinkMode !== 'away' && b.blinkMode !== 'origin') || has('dash', 'rush', 'charge', 'leap', 'pounce', 'stampede', 'lunge', 'step', 'drop', 'dive'),
     launcher: kinds.has('lift') || sp.knockbackY <= -380 || has('uppercut', 'launch'),
     pull: kinds.has('pull') || kinds.has('tether') || kinds.has('grab') || has('hook', 'grip', 'pull', 'chain', 'lash'),
     disable: !!sp.status && DISABLE_STATUS.has(sp.status),
     heal: HEAL_STYLES.has(style) || beats.some((b) => (b.heal ?? 0) > 0),
     escape: ESCAPE_STYLES.has(style) || beats.some((b) => b.kind === 'blink' && b.blinkMode === 'away'),
     counter: COUNTER_STYLES.has(style) || kinds.has('counter') || kinds.has('reflect'),
-    aoe: kinds.has('roar') || kinds.has('slam') || kinds.has('orbit') || has('nova', 'quake', 'cyclone', 'whirl', 'storm', 'shake'),
+    aoe: kinds.has('roar') || kinds.has('slam') || kinds.has('aura_burst') || kinds.has('orbit') || has('nova', 'quake', 'cyclone', 'whirl', 'storm', 'shake'),
     summon: kinds.has('summon') || kinds.has('clone') || has('summon', 'swarm', 'wisps', 'sprite'),
     marks: sp.status === 'mark',
     detonates: kinds.has('detonate'),
