@@ -2987,9 +2987,9 @@ export class SandboxEngine {
       }
       case 'guillotine_chop': {
         sound.playHit(true);
-        const reach = sp.style === 'guillotine_chop' ? 145 : 95;
+        const reach = 145;
         this.spawnSlashArc(f.x + dir * 28, f.y - 22, reach * 0.75, sp.accentColor, dir);
-        if (sp.style === 'guillotine_chop') {
+        {
           this.trauma = Math.min(1, this.trauma + 0.5);
           this.spawnBloom(f.x + dir * 32, f.y - 16, 130, sp.accentColor, 0.26, 0.85);
         }

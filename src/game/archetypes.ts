@@ -8,6 +8,7 @@ import { cb, sp, ult } from './archetypeHelpers';
 import { ELDRITCH_ARCHETYPES } from './archetypesEldritch';
 import { COMBO_KITS } from './comboKits';
 import { FINISHER_SEQUENCES } from './finisherSequences';
+import { BALANCE } from './balance';
 
 export const ARCHETYPES: Record<ArchetypeId, ArchetypeDef> = {
   // ==================== BLADE & STEEL ====================
@@ -1935,6 +1936,13 @@ for (const a of Object.values(ARCHETYPES)) {
   a.comboKit = { impact: kit.impact, finale: kit.finale };
   a.basicCombo = a.basicCombo.map((c, i) => ({ ...c, pose: c.pose ?? kit.poses[Math.min(i, kit.poses.length - 1)] }));
   a.finisher = { ...a.finisher, sequence: FINISHER_SEQUENCES[a.id] };
+  const bal = BALANCE[a.id];
+  if (bal) {
+    a.maxHp = Math.round(a.maxHp * bal.hp);
+    a.basicDamage = Math.max(2, Math.round(a.basicDamage * bal.dmg));
+    a.specials = a.specials.map((sp) => ({ ...sp, damage: Math.round(sp.damage * bal.dmg) }));
+    a.ultimate = { ...a.ultimate, damage: Math.round(a.ultimate.damage * bal.dmg) };
+  }
 }
 
 export const ARCHETYPE_LIST: ArchetypeDef[] = Object.values(ARCHETYPES);

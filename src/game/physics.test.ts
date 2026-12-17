@@ -619,3 +619,109 @@ test('Marsh Butcher rises once from a lethal blow, and relentless advance soaks 
   const soak = resolveHit(foe, walker, 100, 200, -100, 0.9, foe.x, true);
   assert.ok(soak.finalDamage <= 70 && soak.ragdollTriggered === false);
 });
+
+// ============================ Attack uniqueness ============================
+test('no two attacks share the same (style, VFX path, mechanic) signature across the roster', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { fileURLToPath } = await import('node:url');
+  const engineSrc = readFileSync(fileURLToPath(new URL('./engine.ts', import.meta.url)), 'utf8');
+  // Native handlers: every case in onSpecialStart owns its own body (no fall-through sharing)
+  const startAt = engineSrc.indexOf('private onSpecialStart(');
+  const endAt = engineSrc.indexOf('\n  private ', startAt + 10);
+  const body = engineSrc.slice(startAt, endAt);
+  assert.ok(!/case '[a-z_0-9]+':\s*\n\s*case '/.test(body), 'native special handlers must not fall through to a shared body');
+  assert.ok(!/sp\.style === '/.test(body), 'native special handlers must not branch on another style inside a shared body');
+  const tickAt = engineSrc.indexOf('private onSpecialTick(');
+  const tickBody = engineSrc.slice(tickAt, engineSrc.indexOf('\n  private ', tickAt + 10));
+  assert.ok(!/sp\.style === '/.test(tickBody), 'no shared per-tick branch for several styles');
+
+  const beatSig = (b: any) => [b.kind, b.fromSky ? 'sky' : '', b.channel ?? b.projKind ?? b.hazardKind ?? b.slashKind ?? b.blinkMode ?? '', b.style ?? '', b.vfx ?? ''].join(':');
+  const beatMech = (b: any) => [b.status, b.homing && 'homing', b.piercing && 'pierce', b.returning && 'return', b.heal && 'heal', b.shield && 'shield', b.haste && 'haste', b.invuln && 'invuln', b.stealth && 'stealth', b.pullStrength && 'pull', b.lifesteal && 'lifesteal'].filter(Boolean).join(',');
+  const seenStyle = new Map<string, string>();
+  const seenSig = new Map<string, string>();
+  const elementOwner = new Map<string, string>();
+  for (const arch of ARCHETYPE_LIST) {
+    for (const sp of [...arch.specials, arch.ultimate]) {
+      const who = `${arch.name} "${sp.name}"`;
+      assert.ok(!seenStyle.has(sp.style), `${who} reuses style ${sp.style} from ${seenStyle.get(sp.style)}`);
+      seenStyle.set(sp.style, who);
+      const ch = getChoreography(sp.style);
+      const vfxPath = ch ? `choreo:${ch.signature}` : `native:${sp.style}`;
+      const cd = ch?.continuousDash;
+      const shape = ch ? ch.beats.map(beatSig).join('>') + (cd ? `|dash:${cd.particle ?? ''}:${cd.carry ? 'carry' : ''}${cd.launch ? 'launch' : ''}${cd.mark ? 'mark' : ''}` : '') : `native:${sp.style}`;
+      const mech = [sp.status ?? '', ...(ch ? ch.beats.map(beatMech) : [])].join(',');
+      const sig = `${shape}|${mech}`;
+      assert.ok(!seenSig.has(sig), `${who} duplicates ${seenSig.get(sig)} (${sig})`);
+      seenSig.set(sig, who);
+      assert.ok(!seenSig.has(vfxPath) || vfxPath.startsWith('native'), `${who} shares VFX path ${vfxPath}`);
+      // Signature VFX elements belong to one fighter only (no recoloured reuse across the roster)
+      for (const b of ch?.beats ?? []) {
+        const els = [b.projKind && `proj:${b.projKind}`, b.hazardKind && `zone:${b.hazardKind}`, b.channel && `channel:${b.channel}`, b.kind === 'beam' && `beam:${b.style ?? 'plain'}`, b.kind === 'wave' && `wave:${b.style ?? 'quake'}`].filter(Boolean) as string[];
+        for (const e of els) {
+          const owner = elementOwner.get(e);
+          assert.ok(!owner || owner === arch.id, `${who} reuses ${e} owned by ${owner}`);
+          elementOwner.set(e, arch.id);
+        }
+      }
+    }
+  }
+
+  // Finishers: a unique timed sequence per fighter, built from steps no other fighter uses
+  const finSeqs = new Set<string>();
+  const stepOwner = new Map<string, string>();
+  for (const arch of ARCHETYPE_LIST) {
+    const seq = arch.finisher.sequence ?? [];
+    assert.ok(seq.length >= 2, `${arch.name} finisher needs a multi-step sequence`);
+    const key = seq.map((s) => s.kind).join('>');
+    assert.ok(!finSeqs.has(key), `${arch.name} finisher sequence duplicated`);
+    finSeqs.add(key);
+    for (const st of seq) {
+      const owner = stepOwner.get(st.kind);
+      assert.ok(!owner || owner === arch.id, `${arch.name} finisher step ${st.kind} belongs to ${owner}`);
+      stepOwner.set(st.kind, arch.id);
+    }
+  }
+
+  // Combo hits: pose + impact + closing flourish + mechanic never repeat
+  const comboSigs = new Set<string>();
+  const impacts = new Set<string>();
+  const finales = new Set<string>();
+  for (const arch of ARCHETYPE_LIST) {
+    assert.ok(arch.comboKit, `${arch.name} needs a combo kit`);
+    assert.ok(!impacts.has(arch.comboKit!.impact), `${arch.name} reuses impact ${arch.comboKit!.impact}`);
+    assert.ok(!finales.has(arch.comboKit!.finale), `${arch.name} reuses finale ${arch.comboKit!.finale}`);
+    impacts.add(arch.comboKit!.impact);
+    finales.add(arch.comboKit!.finale);
+    arch.basicCombo.forEach((c, i) => {
+      assert.ok(c.pose, `${arch.name} ${c.name} needs a pose`);
+      const p = c.pose!;
+      for (const v of [p.h, p.r, p.l, p.c, p.a, p.t]) assert.ok(Number.isFinite(v), `${arch.name} ${c.name} pose must be finite`);
+      assert.ok(p.t >= 0.6 && p.t <= 1.5 && p.r >= 0.7 && p.r <= 1.4, `${arch.name} ${c.name} pose out of range`);
+      const last = i === arch.basicCombo.length - 1;
+      const sig = `${c.animStyle}|${p.h},${p.r},${p.l},${p.c},${p.a},${p.t}|${c.fx ?? arch.comboKit!.impact}|${last ? arch.comboKit!.finale : ''}|${c.status ?? ''}|${c.hitCount ?? 1}`;
+      assert.ok(!comboSigs.has(sig), `${arch.name} ${c.name} duplicates another combo hit`);
+      comboSigs.add(sig);
+      // Within a fighter, the bare motion (animStyle + pose) also differs hit to hit
+      assert.ok(!comboSigs.has(`${arch.id}|${c.animStyle}|${p.h},${p.r},${p.l},${p.c},${p.a}`), `${arch.name} repeats a hit motion`);
+      comboSigs.add(`${arch.id}|${c.animStyle}|${p.h},${p.r},${p.l},${p.c},${p.a}`);
+    });
+  }
+});
+
+test('attack kit: new zones have handlers, channels stop cleanly and kit beats leave no NaN', async () => {
+  const { isKitZone } = await import('./kitZones');
+  for (const entry of Object.values(SPECIAL_CHOREOGRAPHY)) {
+    for (const b of entry!.beats) {
+      if (b.kind === 'channel') assert.ok(b.channel && (b.window ?? 0) > 0 && (b.window ?? 0) <= 1.5, 'channel beats need a kind and a bounded window');
+      if (b.kind === 'orbit') assert.ok((b.window ?? 0) > 0 && (b.window ?? 0) <= 5, 'orbit beats need a bounded lifetime');
+    }
+  }
+  for (const k of ['sun_column', 'pike_wall', 'fissure', 'labyrinth_wall', 'abyss_eye', 'clock_face', 'laser_trip', 'shock_wave', 'bile_geyser'] as HazardZone['kind'][]) {
+    assert.ok(isKitZone(k), `${k} must be handled by the kit`);
+  }
+  // Balance multipliers stay in a sane band
+  const { BALANCE } = await import('./balance');
+  for (const [id, b] of Object.entries(BALANCE)) {
+    assert.ok(b!.dmg >= 0.45 && b!.dmg <= 2.4 && b!.hp >= 0.55 && b!.hp <= 1.8, `${id} balance multiplier out of band`);
+  }
+});
