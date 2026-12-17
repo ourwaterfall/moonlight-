@@ -309,6 +309,20 @@ export const BEHAVIORS: BehaviorDef[] = [
   { id: 'transform', label: 'Power up into the next form', category: 'power', cooldown: 6,
     when: (c) => (c.def.isAscended && c.f.superMeter >= 45 && c.f.evolutionStage < 3 && (c.hpRatio < 0.85 - c.f.evolutionStage * 0.2 || c.nearestEnemyDist > 260) ? 3 : 0),
     act: (_c, cmd) => { cmd.wantTransform = true; } },
+  // ------------------------------------------------------------------ creatures
+  { id: 'freeze_when_watched', label: 'Freeze while watched, close in when not', category: 'mind', cooldown: 0.6,
+    when: (c) => {
+      const watched = c.target.facing === (c.f.x > c.target.x ? 1 : -1);
+      return c.absDx > 70 && c.absDx < 420 ? (watched ? 2.4 : 2.1) : 0;
+    },
+    act: (c, cmd) => {
+      const watched = c.target.facing === (c.f.x > c.target.x ? 1 : -1);
+      if (watched) { cmd.moveDir = 0; cmd.moveScale = 0; cmd.newFacing = c.dirToTarget; }
+      else moveTo(cmd, c.dirToTarget, 1.6);
+    } },
+  { id: 'circle_prey', label: 'Circle the prey before striking', category: 'movement', cooldown: 2.2,
+    when: (c) => (c.absDx > 130 && c.absDx < 330 && !c.targetVulnerable ? 1.5 : 0),
+    act: (c, cmd) => { moveTo(cmd, c.absDx > 220 ? c.dirToTarget : away(c), 0.85); cmd.newFacing = c.dirToTarget; } },
   { id: 'opener_gap_close', label: 'Open with a gap-closer', category: 'offense', cooldown: 4,
     when: (c) => (c.absDx > 200 && c.readySpecial((sp) => has(sp, 'dash', 'rush', 'relay', 'charge', 'lunge', 'leap', 'drop', 'step')) >= 0 ? 1.3 : 0),
     act: (c, cmd) => { cmd.triggerSpecialIndex = c.readySpecial((sp) => has(sp, 'dash', 'rush', 'relay', 'charge', 'lunge', 'leap', 'drop', 'step') && c.dist <= sp.rangeMax && c.dist >= sp.rangeMin - 10); } },
@@ -354,6 +368,20 @@ const W = (ids: string[], w: number, out: BehaviorProfile) => {
 
 /** Hand-tuned profile adjustments for specific fighters and creatures (on top of the derived profile). */
 const OVERRIDES: Partial<Record<ArchetypeId, BehaviorProfile>> = {
+  // Creatures
+  still_mannequin: { freeze_when_watched: 2.4, flank_behind: 1.4 },
+  faceless_stalker: { freeze_when_watched: 1.2, stalk_walk: 1.8, circle_prey: 1.2 },
+  sicklefang_raptor: { swarm_surround: 2, pounce_leap: 1.8, flank_behind: 1.4 },
+  razorgill_piranha: { swarm_surround: 2, pressure_rush: 1.6 },
+  pale_crawler: { flank_behind: 1.8, pounce_leap: 1.5 },
+  crestwing_pterosaur: { dive_stomp: 2, climb_to_target: 1.6 },
+  greyfin_shark: { circle_prey: 2, punish_whiff: 1.6 },
+  anvilhead_shark: { circle_prey: 1.6, dash_in: 1.6 },
+  trihorn_charger: { dash_in: 1.8, wall_throw: 1.5 },
+  gravejaw_tyrant: { intimidate: 1.8, pressure_rush: 1.6, wall_throw: 1.4 },
+  the_shrieker: { pressure_rush: 1.6, rage_mode: 1.5 },
+  bog_mother: { stalk_walk: 1.8, zone_trap: 1.4 },
+  spikeback_stegosaur: { block_windup: 1.6, counter_hit: 1.6 },
   talin_frost: { parry_late: 1.8, counter_hit: 1.8, meditate: 1.4 },
   oryx_ten: { parry_late: 1.6, meditate: 1.6, counter_hit: 1.5 },
   zahra_kade: { dash_in: 1.8, hit_and_run: 1.5, combo_dash_extend: 1.6 },
@@ -384,6 +412,7 @@ export function getBehaviorProfile(def: ArchetypeDef, profile: FighterAiProfile)
   if (!def.isCreature) W(['meditate', 'heal_special', 'wait_out_dot', 'guard_crush_retreat', 'retreat_to_heal'], 0.8, out);
   else W(['heal_special', 'intimidate'], 0.9, out);
   if (def.swarm) W(['swarm_surround', 'pounce_leap', 'panic', 'flee_low_hp'], 1.4, out);
+  if (def.aquatic) W(['circle_prey', 'pounce_leap'], 1.5, out);
   if (def.isAscended) W(['transform', 'aura_charge', 'counter_beam', 'dash_in'], 1.6, out);
   const shoots = !!def.rangedBasicKind && !isCloseIdentity(def.identity);
   if (shoots) W(['lead_shot', 'kite_shoot', 'snipe_hold', 'jump_shot'], 1.3, out);
