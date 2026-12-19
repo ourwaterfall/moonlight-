@@ -373,8 +373,11 @@ function buildPath(id: ArchetypeId): EvolutionStageDef[] {
       };
     });
   }
-  const seeds = SEEDS[id];
-  if (!seeds) return [];
+  const seeds = SEEDS[id] ?? [
+    S(`${def.name}, Awakened`, `${def.title} Unbound`, 'A focused surge sharpens the fighter’s defining technique.', def.auraColor, `${def.specials[0].name}: Awakened`),
+    S(`${def.name}, Unbound`, `${def.title} Ascendant`, 'A deeper reserve of strength empowers the fighter’s next technique.', def.glowColor, `${def.specials[1].name}: Unbound`),
+    S(`${def.name}, Apex`, `${def.title} Perfected`, 'The fighter reaches the peak of their original discipline.', def.primaryColor, `${def.specials[2].name}: Apex`),
+  ];
   return seeds.map((seed, i) => {
     const base = STAGE_BASE[i];
     const upgradeIdx = Math.min(i, def.specials.length - 1);
@@ -399,7 +402,7 @@ function buildPath(id: ArchetypeId): EvolutionStageDef[] {
   });
 }
 
-/** Evolution paths for fighters, transformation forms for the Ascended; monsters do not evolve. */
+/** Every fighter has a three-stage evolution path; Ascended fighters use their authored transformation forms. */
 export const EVOLUTION_PATHS: Partial<Record<ArchetypeId, EvolutionStageDef[]>> = Object.fromEntries(
   (Object.keys(ARCHETYPES) as ArchetypeId[]).map((id) => [id, buildPath(id)]).filter(([, path]) => (path as EvolutionStageDef[]).length > 0)
 ) as Partial<Record<ArchetypeId, EvolutionStageDef[]>>;

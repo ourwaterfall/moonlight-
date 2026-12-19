@@ -313,9 +313,9 @@ export const CharacterInfoModal: React.FC<Props> = ({
           </div>
         ) : (
           /* Main Split Layout */
-          <div className="flex-1 flex flex-col sm:flex-row min-h-0 overflow-hidden">
+          <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
             {/* Left Roster List */}
-            <aside className="w-full sm:w-60 md:w-76 border-b sm:border-b-0 sm:border-r border-white/10 bg-[#0d1018] flex flex-col max-h-40 sm:max-h-none min-h-0 shrink-0">
+            <aside className="w-full lg:w-60 xl:w-76 border-b lg:border-b-0 lg:border-r border-white/10 bg-[#0d1018] flex flex-col max-h-40 lg:max-h-none min-h-0 shrink-0">
               <div className="p-2.5 flex flex-col gap-2 border-b border-white/10">
                 <div className="relative">
                   <Search
@@ -393,7 +393,7 @@ export const CharacterInfoModal: React.FC<Props> = ({
             {/* Right Detailed Fighter/Monster Card */}
             <section className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 flex flex-col gap-4 sm:gap-5">
               {/* Hero Bio Row */}
-              <div className="flex flex-col sm:flex-row gap-4 items-center sm:items-start">
+              <div className="flex flex-col lg:flex-row gap-4 items-center lg:items-start">
                 <div className="flex flex-col gap-2 shrink-0 max-w-full">
                   <div className="flex flex-wrap sm:flex-nowrap items-center justify-center sm:justify-start gap-2.5">
                     <FighterPortrait
@@ -465,7 +465,21 @@ export const CharacterInfoModal: React.FC<Props> = ({
                     </button>
                   </div>
 
-                  <p className="text-sm text-stone-300 leading-relaxed">{def.about}</p>
+                  <p className="text-sm text-stone-300 leading-relaxed">{def.backstory}</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                    <div className="bg-[#151924] border border-white/10 rounded px-2.5 py-2">
+                      <div className="text-[10px] text-stone-400 uppercase">Identity</div>
+                      <div className="text-xs font-bold text-stone-100">{def.identity ?? def.role}</div>
+                    </div>
+                    <div className="bg-[#151924] border border-white/10 rounded px-2.5 py-2">
+                      <div className="text-[10px] text-stone-400 uppercase">Visual Profile</div>
+                      <div className="text-xs text-stone-300 capitalize">{def.visualProfile}</div>
+                    </div>
+                    <div className="bg-[#151924] border border-white/10 rounded px-2.5 py-2">
+                      <div className="text-[10px] text-stone-400 uppercase">VFX Identity</div>
+                      <div className="text-xs text-stone-300 break-words">{def.vfxProfile}</div>
+                    </div>
+                  </div>
                   {(def.riseAgain || def.relentless) && (
                     <p className="text-xs text-lime-300/90 leading-relaxed" data-testid="codex-passives">
                       <span className="font-bold uppercase tracking-wide">Passive:</span>{' '}
@@ -555,6 +569,20 @@ export const CharacterInfoModal: React.FC<Props> = ({
                   <h4 className="font-display text-base font-bold tracking-wide text-stone-100">
                     BASIC ATTACKS · {[def.basicCombo, ...(def.comboChains ?? [])].length} COMBO CHAINS · {[def.basicCombo, ...(def.comboChains ?? [])].flat().length} MOVES
                   </h4>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div className="bg-amber-500/8 border border-amber-400/20 rounded px-3 py-2">
+                    <div className="text-[10px] font-mono-num uppercase text-amber-400">Signature Move</div>
+                    <div className="text-sm font-bold text-stone-100">{def.signatureMove}</div>
+                  </div>
+                  <div className="bg-cyan-500/8 border border-cyan-400/20 rounded px-3 py-2">
+                    <div className="text-[10px] font-mono-num uppercase text-cyan-300">Unique Special</div>
+                    <div className="text-sm font-bold text-stone-100">{def.specialMove}</div>
+                  </div>
+                  <div className="bg-rose-500/8 border border-rose-400/20 rounded px-3 py-2">
+                    <div className="text-[10px] font-mono-num uppercase text-rose-300">Ultimate</div>
+                    <div className="text-sm font-bold text-stone-100">{def.ultimateMove}</div>
+                  </div>
                 </div>
                 {[def.basicCombo, ...(def.comboChains ?? [])].map((chain, chainIdx) => (
                 <div key={`chain-${chainIdx}`} className="flex flex-col gap-1">

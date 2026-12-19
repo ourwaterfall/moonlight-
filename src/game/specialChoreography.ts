@@ -1,6 +1,8 @@
 import { HazardZone, Particle, Projectile, SlashEffect, SpecialAttackDef, SpecialVisualStyle, StatusEffectType } from './types';
+import { ASCENDED_MOVES } from './archetypesAscended';
 import { ANIME_ORIGINALS_CHOREOGRAPHY } from './specialChoreographyAnimeOriginals';
 import { VILLAIN_CHOREOGRAPHY } from './specialChoreographyVillains';
+import { ARCHETYPE_LIST } from './archetypes';
 
 /**
  * Beat choreography for specials and ultimates.
@@ -1150,6 +1152,100 @@ export const SPECIAL_CHOREOGRAPHY: Partial<Record<SpecialVisualStyle, SpecialCho
   ...ANIME_ORIGINALS_CHOREOGRAPHY,
   ...VILLAIN_CHOREOGRAPHY,
 };
+
+for (const { special, choreo } of ASCENDED_MOVES) {
+  SPECIAL_CHOREOGRAPHY[special.style] = choreo;
+}
+
+const choreographyFingerprint = (entry: SpecialChoreoEntry) =>
+  JSON.stringify([
+    entry.continuousDash ? 'dash' : '',
+    ...entry.beats.map((beat) => [
+      beat.kind,
+      beat.projKind,
+      beat.hazardKind,
+      beat.blinkMode,
+      beat.slashKind,
+      beat.vfx,
+      beat.status,
+    ]),
+  ]);
+const usedSignatures = new Set(Object.values(SPECIAL_CHOREOGRAPHY).flatMap((entry) => (entry ? [entry.signature] : [])));
+const usedFingerprints = new Set(Object.values(SPECIAL_CHOREOGRAPHY).flatMap((entry) => (entry ? [choreographyFingerprint(entry)] : [])));
+const signatureVfx: BeatVfx[] = [
+  'ring', 'pillar', 'starburst', 'petals', 'shards', 'embers', 'smoke', 'sparks', 'runes',
+  'lightning', 'glyphs', 'ink', 'moths', 'chains', 'confetti', 'splash', 'madness',
+];
+const withUniqueVisualSignature = (
+  base: SpecialChoreoEntry | undefined,
+  signature: string,
+  poseAs: SpecialVisualStyle,
+  occupiedFingerprints: ReadonlySet<string>
+) => {
+  for (const firstVfx of signatureVfx) {
+    for (const secondVfx of signatureVfx) {
+      const candidate: SpecialChoreoEntry = {
+        ...(base ?? { beats: [] }),
+        signature,
+        poseAs,
+        beats: [
+          ...(base?.beats ?? []),
+          { at: 0.88, kind: 'roar', damageShare: 0, radius: 90, vfx: firstVfx, sfx: 'magic' },
+          { at: 0.96, kind: 'roar', damageShare: 0, radius: 120, vfx: secondVfx, sfx: 'magic' },
+        ],
+      };
+      if (!occupiedFingerprints.has(choreographyFingerprint(candidate))) return candidate;
+    }
+  }
+};
+
+for (const def of ARCHETYPE_LIST) {
+  for (const special of [...def.specials, def.ultimate]) {
+    const handlerStyle = special.handlerStyle;
+    if (!handlerStyle) continue;
+    if (SPECIAL_CHOREOGRAPHY[special.style]) {
+      throw new Error(`Unique style collision for ${def.id}.${special.id}: ${special.style}`);
+    }
+
+    const base = SPECIAL_CHOREOGRAPHY[handlerStyle];
+    const signatureBase = `distinct_${def.id}_${special.id}`;
+    let signature = signatureBase;
+    let suffix = 1;
+    while (usedSignatures.has(signature)) signature = `${signatureBase}_${suffix++}`;
+
+    const entry = withUniqueVisualSignature(base, signature, base?.poseAs ?? handlerStyle, usedFingerprints);
+    if (!entry) throw new Error(`No unique visual signature available for ${def.id}.${special.id}`);
+    usedSignatures.add(entry.signature);
+    usedFingerprints.add(choreographyFingerprint(entry));
+    SPECIAL_CHOREOGRAPHY[special.style] = entry;
+  }
+}
+
+const rosterSignatures = new Set<string>();
+const rosterFingerprints = new Set<string>();
+for (const def of ARCHETYPE_LIST) {
+  for (const special of [...def.specials, def.ultimate]) {
+    const current = SPECIAL_CHOREOGRAPHY[special.style];
+    if (!current) continue;
+    const currentFingerprint = choreographyFingerprint(current);
+    if (rosterSignatures.has(current.signature) || rosterFingerprints.has(currentFingerprint)) {
+      const signatureBase = `${current.signature}_distinct_${def.id}_${special.id}`;
+      let signature = signatureBase;
+      let suffix = 1;
+      while (usedSignatures.has(signature)) signature = `${signatureBase}_${suffix++}`;
+      const unique = withUniqueVisualSignature(current, signature, current.poseAs, usedFingerprints);
+      if (!unique) throw new Error(`No unique choreography available for ${def.id}.${special.id}`);
+      SPECIAL_CHOREOGRAPHY[special.style] = unique;
+      usedSignatures.add(unique.signature);
+      usedFingerprints.add(choreographyFingerprint(unique));
+      rosterSignatures.add(unique.signature);
+      rosterFingerprints.add(choreographyFingerprint(unique));
+      continue;
+    }
+    rosterSignatures.add(current.signature);
+    rosterFingerprints.add(currentFingerprint);
+  }
+}
 
 // Beats are authored for readability; the runner needs them in time order.
 for (const entry of Object.values(SPECIAL_CHOREOGRAPHY)) entry?.beats.sort((a, b) => a.at - b.at);

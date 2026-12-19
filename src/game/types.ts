@@ -1019,6 +1019,8 @@ export interface SpecialAttackDef {
   knockbackY: number;
   ragdollForce: number;
   style: SpecialVisualStyle;
+  /** Original native style when a roster duplicate receives a unique display style. */
+  handlerStyle?: SpecialVisualStyle;
   accentColor: string;
   unblockable?: boolean;
   status?: StatusEffectType;
@@ -1037,6 +1039,14 @@ export interface ArchetypeDef {
   title: string;
   role: string;
   about: string;
+  /** Original character identity and codex metadata. */
+  identity?: string;
+  backstory?: string;
+  visualProfile?: string;
+  signatureMove?: string;
+  specialMove?: string;
+  ultimateMove?: string;
+  vfxProfile?: string;
   tier: FighterTier;
   category: FighterCategory;
   isMonster?: boolean;
@@ -1082,6 +1092,8 @@ export interface ArchetypeDef {
   basicActive: number;
   basicKnockback: number;
   basicCombo: ComboStepDef[];
+  /** Additional named combo chains where the fighter has multiple sequences. */
+  comboChains?: ComboStepDef[][];
   weaponType: WeaponType;
   headStyle: HeadgearStyle;
   isClothBody?: boolean;
