@@ -102,7 +102,7 @@ function mon(s: MonSeed): ArchetypeDef {
     auraColor: s.colors[3],
     policy: s.policy,
     specials: s.specials,
-    ultimate: s.ultimate,
+    ultimate: { ...s.ultimate, isUltimate: true },
     finisher: s.finisher,
     accessories: s.accessories,
     trimPattern: s.trim ?? 'scales',
@@ -134,7 +134,12 @@ export const MONSTER_ARCHETYPES: Record<MonsterId, ArchetypeDef> = {
     accessories: ['scale_ridges', 'horns_gold'],
     surfaceTexture: 'reptile_scales',
     chains: [
-      [step('Bone Crush', 'bite', 1.0, 320, -180, 0.3, { status: 'armor_break', statusDuration: 1.2 }), step('Tail Slam', 'slam', 1.2, 360, -260, 0.5, { aoeRadius: 110 }), step('Apex Devour', 'bite', 1.45, 420, -320, 0.8, { lifestealRatio: 0.3 })],
+      [
+        step('Bone Crush', 'bite', 1.0, 320, -180, 0.3, { status: 'armor_break', statusDuration: 1.2 }),
+        step('Tail Slam', 'slam', 1.2, 360, -260, 0.5, { aoeRadius: 110 }),
+        step('Apex Devour', 'bite', 1.45, 420, -320, 0.8, { lifestealRatio: 0.3 }),
+        step('Ribcage Rake', 'claw', 1.3, 340, -220, 0.55, { status: 'bleed', statusDuration: 1.1 }),
+      ],
       [step('Rampage Claw', 'claw', 1.1, 280, -150, 0.25), step('Jaw Lock', 'bite', 1.3, 380, -200, 0.5, { status: 'cripple', statusDuration: 1 })],
       [step('Ground Stomp', 'sweep', 1.05, 240, -320, 0.4, { status: 'knockdown', statusDuration: 0.8 }), step('Colossal Roar', 'burst', 1.35, 340, -240, 0.6, { aoeRadius: 130, status: 'fear', statusDuration: 1 })],
     ],
@@ -157,6 +162,7 @@ export const MONSTER_ARCHETYPES: Record<MonsterId, ArchetypeDef> = {
     category: 'melee',
     personality: 'feral',
     policy: 'rushdown',
+    swarm: true,
     hp: 680,
     speed: 315,
     basic: [22, 88, 1.1],
@@ -167,7 +173,12 @@ export const MONSTER_ARCHETYPES: Record<MonsterId, ArchetypeDef> = {
     accessories: ['scale_ridges', 'bone_charms'],
     surfaceTexture: 'reptile_scales',
     chains: [
-      [step('Serrated Slash', 'claw', 1.0, 200, -110, 0.1, { status: 'bleed', statusDuration: 1 }), step('Sickle Kick', 'kick', 1.15, 240, -180, 0.22, { status: 'hemorrhage', statusDuration: 0.8 }), step('Throat Tear', 'bite', 1.35, 280, -220, 0.4, { lifestealRatio: 0.25 })],
+      [
+        step('Serrated Slash', 'claw', 1.0, 200, -110, 0.1, { status: 'bleed', statusDuration: 1 }),
+        step('Sickle Kick', 'kick', 1.15, 240, -180, 0.22, { status: 'hemorrhage', statusDuration: 0.8 }),
+        step('Throat Tear', 'bite', 1.35, 280, -220, 0.4, { lifestealRatio: 0.25 }),
+        step('Pack Snap Feint', 'spin', 1.25, 300, -170, 0.32, { status: 'daze', statusDuration: 0.7 }),
+      ],
       [step('Flank Pounce', 'dropkick', 1.1, 260, -200, 0.25), step('Raptor Frenzy', 'flurry', 0.95, 170, -90, 0.08, { hitCount: 3 })],
       [step('Tail Whip', 'sweep', 1.05, 180, -280, 0.25), step('Leaping Slice', 'overhead', 1.3, 320, -240, 0.45)],
     ],
@@ -200,7 +211,12 @@ export const MONSTER_ARCHETYPES: Record<MonsterId, ArchetypeDef> = {
     accessories: ['pauldrons', 'obsidian_spikes'],
     surfaceTexture: 'chiseled_stone',
     chains: [
-      [step('Tri-Horn Gore', 'thrust', 1.0, 320, -150, 0.3, { status: 'armor_break', statusDuration: 1 }), step('Crest Shove', 'backhand', 1.15, 300, -180, 0.35), step('Locomotive Smash', 'slam', 1.45, 420, -320, 0.7, { aoeRadius: 120 })],
+      [
+        step('Tri-Horn Gore', 'thrust', 1.0, 320, -150, 0.3, { status: 'armor_break', statusDuration: 1 }),
+        step('Crest Shove', 'backhand', 1.15, 300, -180, 0.35),
+        step('Locomotive Smash', 'slam', 1.45, 420, -320, 0.7, { aoeRadius: 120 }),
+        step('Crest Vault', 'uppercut', 1.28, 320, -420, 0.58),
+      ],
       [step('Trample Sweep', 'sweep', 1.1, 240, -320, 0.45, { status: 'knockdown', statusDuration: 0.8 }), step('Horn Uppercut', 'uppercut', 1.35, 280, -560, 0.6)],
       [step('Shield Charge', 'thrust', 1.2, 340, -200, 0.4), step('Titan Crush', 'overhead', 1.5, 480, -280, 0.85)],
     ],
@@ -233,7 +249,12 @@ export const MONSTER_ARCHETYPES: Record<MonsterId, ArchetypeDef> = {
     accessories: ['scale_ridges', 'water_drips'],
     surfaceTexture: 'reptile_scales',
     chains: [
-      [step('Crocodilian Snap', 'bite', 1.0, 300, -160, 0.25, { status: 'cripple', statusDuration: 1 }), step('Forelimb Rake', 'claw', 1.15, 280, -180, 0.3), step('River Guillotine', 'overhead', 1.45, 440, -300, 0.7)],
+      [
+        step('Crocodilian Snap', 'bite', 1.0, 300, -160, 0.25, { status: 'cripple', statusDuration: 1 }),
+        step('Forelimb Rake', 'claw', 1.15, 280, -180, 0.3),
+        step('River Guillotine', 'overhead', 1.45, 440, -300, 0.7),
+        step('Sail-Rudder Sweep', 'sweep', 1.25, 350, -260, 0.52),
+      ],
       [step('Sail Slap', 'backhand', 1.1, 260, -150, 0.28), step('Death Roll', 'spin', 1.3, 380, -260, 0.5, { status: 'hemorrhage', statusDuration: 1 })],
       [step('Marsh Sweep', 'sweep', 1.05, 220, -300, 0.35), step('Abyssal Dive', 'dropkick', 1.4, 400, -250, 0.6)],
     ],
@@ -267,7 +288,12 @@ export const MONSTER_ARCHETYPES: Record<MonsterId, ArchetypeDef> = {
     accessories: ['barnacles', 'scale_ridges'],
     surfaceTexture: 'reptile_scales',
     chains: [
-      [step('Colossal Bite', 'bite', 1.0, 340, -190, 0.28, { status: 'hemorrhage', statusDuration: 1.2 }), step('Fin Slashing', 'slash', 1.15, 280, -160, 0.3), step('Abyssal Ram', 'slam', 1.45, 440, -320, 0.7, { aoeRadius: 110 })],
+      [
+        step('Colossal Bite', 'bite', 1.0, 340, -190, 0.28, { status: 'hemorrhage', statusDuration: 1.2 }),
+        step('Fin Slashing', 'slash', 1.15, 280, -160, 0.3),
+        step('Abyssal Ram', 'slam', 1.45, 440, -320, 0.7, { aoeRadius: 110 }),
+        step('Undertow Ram', 'thrust', 1.25, 360, -220, 0.48),
+      ],
       [step('Oceanic Sweep', 'sweep', 1.1, 260, -320, 0.4), step('Depth Charge', 'uppercut', 1.4, 280, -580, 0.7)],
       [step('Tail Smash', 'overhead', 1.25, 360, -240, 0.5), step('Frenzied Snap', 'flurry', 1.05, 220, -120, 0.15, { hitCount: 3 })],
     ],
@@ -300,7 +326,12 @@ export const MONSTER_ARCHETYPES: Record<MonsterId, ArchetypeDef> = {
     accessories: ['barnacles', 'pauldrons'],
     surfaceTexture: 'cyborg_plating',
     chains: [
-      [step('Bone-Plate Snap', 'bite', 1.0, 300, -150, 0.28, { status: 'armor_break', statusDuration: 1 }), step('Plated Headbutt', 'thrust', 1.15, 280, -160, 0.35), step('Crushing Beak', 'slam', 1.4, 400, -300, 0.65)],
+      [
+        step('Bone-Plate Snap', 'bite', 1.0, 300, -150, 0.28, { status: 'armor_break', statusDuration: 1 }),
+        step('Plated Headbutt', 'thrust', 1.15, 280, -160, 0.35),
+        step('Crushing Beak', 'slam', 1.4, 400, -300, 0.65),
+        step('Armor-Plate Recoil', 'backhand', 1.25, 320, -210, 0.45),
+      ],
       [step('Armored Ram', 'backhand', 1.1, 260, -140, 0.3), step('Plate Spin', 'spin', 1.25, 320, -220, 0.45)],
       [step('Tail Sweep', 'sweep', 1.05, 200, -280, 0.35), step('Juggernaut Burst', 'burst', 1.35, 360, -240, 0.5, { aoeRadius: 100 })],
     ],
@@ -333,7 +364,12 @@ export const MONSTER_ARCHETYPES: Record<MonsterId, ArchetypeDef> = {
     accessories: ['barnacles', 'tentacle_frills'],
     surfaceTexture: 'reptile_scales',
     chains: [
-      [step('Serpentine Coil', 'thrust', 1.0, 320, -180, 0.3, { status: 'cripple', statusDuration: 1.2 }), step('Abyssal Slam', 'slam', 1.25, 400, -320, 0.6, { aoeRadius: 130 }), step('Constricting Snap', 'bite', 1.5, 460, -360, 0.9, { lifestealRatio: 0.35 })],
+      [
+        step('Serpentine Coil', 'thrust', 1.0, 320, -180, 0.3, { status: 'cripple', statusDuration: 1.2 }),
+        step('Abyssal Slam', 'slam', 1.25, 400, -320, 0.6, { aoeRadius: 130 }),
+        step('Constricting Snap', 'bite', 1.5, 460, -360, 0.9, { lifestealRatio: 0.35 }),
+        step('Abyssal Coil Sweep', 'spin', 1.3, 380, -240, 0.55),
+      ],
       [step('Tentacle Sweep', 'sweep', 1.15, 280, -340, 0.45), step('Depth Uppercut', 'uppercut', 1.4, 300, -600, 0.75)],
       [step('Tail Lash', 'backhand', 1.1, 300, -180, 0.35), step('Abyssal Whirl', 'spin', 1.35, 380, -260, 0.6)],
     ],
@@ -366,7 +402,12 @@ export const MONSTER_ARCHETYPES: Record<MonsterId, ArchetypeDef> = {
     accessories: ['marsh_lantern', 'tentacle_frills'],
     surfaceTexture: 'shadow_mist',
     chains: [
-      [step('Needle Teeth', 'bite', 1.0, 220, -130, 0.15, { status: 'blind', statusDuration: 0.8 }), step('Lure Flick', 'backhand', 1.1, 200, -140, 0.2), step('Abyssal Snap', 'slam', 1.35, 320, -260, 0.5, { aoeRadius: 90 })],
+      [
+        step('Needle Teeth', 'bite', 1.0, 220, -130, 0.15, { status: 'blind', statusDuration: 0.8 }),
+        step('Lure Flick', 'backhand', 1.1, 200, -140, 0.2),
+        step('Abyssal Snap', 'slam', 1.35, 320, -260, 0.5, { aoeRadius: 90 }),
+        step('Lure Hook', 'thrust', 1.2, 280, -190, 0.28, { status: 'daze', statusDuration: 0.65 }),
+      ],
       [step('Fin Flurry', 'flurry', 0.95, 160, -100, 0.1, { hitCount: 3 }), step('Shadow Drop', 'dropkick', 1.3, 300, -220, 0.45)],
       [step('Dark Sweep', 'sweep', 1.05, 180, -300, 0.35, { status: 'cripple', statusDuration: 0.6 }), step('Lantern Flare', 'burst', 1.25, 300, -200, 0.4, { aoeRadius: 100, status: 'blind', statusDuration: 1 })],
     ],
@@ -401,7 +442,12 @@ export const MONSTER_ARCHETYPES: Record<MonsterId, ArchetypeDef> = {
     headStyle: 'antler_hood',
     surfaceTexture: 'tattered_wool',
     chains: [
-      [step('Frost Rake', 'claw', 1.0, 240, -140, 0.12, { status: 'frostbite', statusDuration: 0.8 }), step('Starved Bite', 'bite', 1.15, 260, -160, 0.18, { lifestealRatio: 0.3 }), step('Antler Slam', 'slam', 1.4, 360, -280, 0.5, { aoeRadius: 100 })],
+      [
+        step('Frost Rake', 'claw', 1.0, 240, -140, 0.12, { status: 'frostbite', statusDuration: 0.8 }),
+        step('Starved Bite', 'bite', 1.15, 260, -160, 0.18, { lifestealRatio: 0.3 }),
+        step('Antler Slam', 'slam', 1.4, 360, -280, 0.5, { aoeRadius: 100 }),
+        step('Whiteout Sweep', 'sweep', 1.25, 300, -260, 0.42),
+      ],
       [step('Frenzied Flurry', 'flurry', 0.9, 170, -100, 0.08, { hitCount: 4, status: 'bleed', statusDuration: 0.8 }), step('Winter Drop', 'dropkick', 1.3, 340, -240, 0.45)],
       [step('Ice Sweep', 'sweep', 1.1, 190, -320, 0.35, { status: 'cripple', statusDuration: 0.8 }), step('Cannibal Uppercut', 'uppercut', 1.4, 240, -560, 0.6)],
     ],
@@ -435,7 +481,12 @@ export const MONSTER_ARCHETYPES: Record<MonsterId, ArchetypeDef> = {
     headStyle: 'faceless_pharaoh',
     surfaceTexture: 'shadow_mist',
     chains: [
-      [step('Faceless Slap', 'backhand', 1.0, 220, -130, 0.12, { status: 'daze', statusDuration: 0.6 }), step('Phantom Claw', 'claw', 1.15, 250, -150, 0.18), step('Mimic Smash', 'slam', 1.35, 340, -260, 0.5, { aoeRadius: 100 })],
+      [
+        step('Faceless Slap', 'backhand', 1.0, 220, -130, 0.12, { status: 'daze', statusDuration: 0.6 }),
+        step('Phantom Claw', 'claw', 1.15, 250, -150, 0.18),
+        step('Mimic Smash', 'slam', 1.35, 340, -260, 0.5, { aoeRadius: 100 }),
+        step('Borrowed-Face Riposte', 'counter', 1.24, 310, -200, 0.38, { status: 'curse', statusDuration: 0.8 }),
+      ],
       [step('Shift Flurry', 'flurry', 0.95, 170, -100, 0.08, { hitCount: 3 }), step('Mirror Counter', 'counter', 1.3, 360, -220, 0.5, { status: 'curse', statusDuration: 1 })],
       [step('Shadow Sweep', 'sweep', 1.1, 190, -300, 0.35), step('Doppelgänger Rise', 'uppercut', 1.4, 230, -540, 0.6)],
     ],
@@ -471,7 +522,12 @@ export const MONSTER_ARCHETYPES: Record<MonsterId, ArchetypeDef> = {
     surfaceTexture: 'cursed_silk',
     rangedBasicKind: 'soul_skull',
     chains: [
-      [step('Dream Touch', 'claw', 1.0, 200, -120, 0.1, { status: 'sleep', statusDuration: 0.8 }), step('Nightmare Sweep', 'sweep', 1.15, 180, -300, 0.4, { status: 'nightmare', statusDuration: 1 }), step('Dread Burst', 'burst', 1.35, 320, -220, 0.5, { aoeRadius: 100 })],
+      [
+        step('Dream Touch', 'claw', 1.0, 200, -120, 0.1, { status: 'sleep', statusDuration: 0.8 }),
+        step('Nightmare Sweep', 'sweep', 1.15, 180, -300, 0.4, { status: 'nightmare', statusDuration: 1 }),
+        step('Dread Burst', 'burst', 1.35, 320, -220, 0.5, { aoeRadius: 100 }),
+        step('Sleep-Spear Stab', 'thrust', 1.22, 290, -180, 0.3, { status: 'sleep', statusDuration: 0.75 }),
+      ],
       [step('Shroud Flurry', 'flurry', 0.95, 160, -100, 0.08, { hitCount: 3 }), step('Paralysis Bolt', 'shot', 1.1, 180, -90, 0.1, { status: 'tele_hold', statusDuration: 0.8 })],
       [step('Phantom Backhand', 'backhand', 1.05, 220, -140, 0.15), step('Sleep Drop', 'slam', 1.4, 260, -340, 0.6, { status: 'sleep', statusDuration: 1 })],
     ],
@@ -505,7 +561,12 @@ export const MONSTER_ARCHETYPES: Record<MonsterId, ArchetypeDef> = {
     headStyle: 'void_cowl',
     surfaceTexture: 'cosmic_void',
     chains: [
-      [step('Void Rake', 'claw', 1.0, 260, -140, 0.1, { status: 'silence', statusDuration: 0.8 }), step('Rift Slash', 'slash', 1.15, 300, -160, 0.15, { status: 'hemorrhage', statusDuration: 1 }), step('Dimension Guillotine', 'overhead', 1.45, 420, -280, 0.5)],
+      [
+        step('Void Rake', 'claw', 1.0, 260, -140, 0.1, { status: 'silence', statusDuration: 0.8 }),
+        step('Rift Slash', 'slash', 1.15, 300, -160, 0.15, { status: 'hemorrhage', statusDuration: 1 }),
+        step('Dimension Guillotine', 'overhead', 1.45, 420, -280, 0.5),
+        step('Nullspace Turn', 'spin', 1.3, 360, -240, 0.42, { status: 'cripple', statusDuration: 0.75 }),
+      ],
       [step('Shadow Flurry', 'flurry', 0.9, 180, -90, 0.06, { hitCount: 4 }), step('Singularity Drop', 'dropkick', 1.35, 380, -260, 0.45)],
       [step('Null Sweep', 'sweep', 1.1, 200, -320, 0.3, { status: 'cripple', statusDuration: 0.8 }), step('Abyss Uppercut', 'uppercut', 1.4, 250, -580, 0.55)],
     ],

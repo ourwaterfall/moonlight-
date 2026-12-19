@@ -50,7 +50,7 @@ import { isLowQuality, isPhoneDevice, particleKeepEvery, maxCanvasDpr, maxCanvas
 import { recordCrash } from './crashLog';
 import { advanceTeamDeathmatchOnKo, cloneTeamDeathmatchSnapshot, createTeamDeathmatchState, TeamDeathmatchState } from './teamDeathmatch';
 import { drawHorrorParticle, drawHorrorProjectile, drawHorrorZone, drawMadnessOverlay } from './horrorVfx';
-import { BeatVfx, getChoreography, getChoreographyForSpecial, SpecialBeatSpec } from './specialChoreography';
+import { BeatVfx, getChoreography, getChoreographyForSpecial, NATIVE_SPECIAL_STYLES, SpecialBeatSpec } from './specialChoreography';
 import { FINISHER_SEQUENCES, PendingFinisherStep, runFinisherStep } from './finishers';
 import { playFinaleFx, playImpactFx } from './comboKits';
 import { KitHost, moveKitProjectile, runKitBeat, spawnSkyfall, tickChannel, tickKitFighter, tryReflect } from './attackKit';
@@ -3929,10 +3929,10 @@ export class SandboxEngine {
 
     if (getChoreography(sp.style)) {
       this.startChoreography(f, sp);
-      return;
+      if (!sp.handlerStyle || !NATIVE_SPECIAL_STYLES.has(sp.handlerStyle) || getChoreography(sp.handlerStyle)) return;
     }
 
-    switch (sp.style) {
+    switch (sp.handlerStyle ?? sp.style) {
       case 'crescent_wave': {
         sound.playSlash(true);
         this.spawnProjectile(f, f.x + dir * 24, f.y - 18, dir * 640, 0, 22, sp.damage, sp.knockbackX, sp.knockbackY, sp.ragdollForce, sp.accentColor, 'crescent', false, true);
@@ -4802,7 +4802,7 @@ export class SandboxEngine {
 
   /** Start-of-active behaviour for bespoke styles whose work happens per tick (dashes, dives, channels). */
   private startTickNativeSpecial(f: Fighter, sp: SpecialAttackDef, dir: 1 | -1, target: Fighter | null) {
-    const st = sp.style;
+    const st = sp.handlerStyle ?? sp.style;
     const b = this.getBounds();
     if (st === 'bull_stampede' || st === 'crusader_ram') {
       sound.playHit(true);

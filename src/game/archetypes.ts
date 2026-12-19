@@ -1476,6 +1476,10 @@ const DISPLAY_NAMES: Partial<Record<ArchetypeId, { name?: string; shortName?: st
   shaman: { name: 'Ashka Stormdrum', shortName: 'Ashka', classTitle: 'The Shaman' },
   vampire: { name: 'Lord Varnis Crowe', shortName: 'Varnis', classTitle: 'The Vampire' },
   vharos: { name: undefined, shortName: 'Vharos', classTitle: undefined },
+  azathoth: { name: 'Nullwake, the Unmade', shortName: 'Nullwake', classTitle: undefined },
+  nyarlathotep: { name: 'Morrowveil, the Many-Masked', shortName: 'Morrowveil', classTitle: undefined },
+  cthulhu: { name: 'Dreadtide Colossus', shortName: 'Dreadtide', classTitle: undefined },
+  valak: { name: 'Veylith Coil', shortName: 'Veylith', classTitle: undefined },
   mirelle: { name: undefined, shortName: 'Mirelle', classTitle: undefined },
   nm_weeping_bride: { name: undefined, shortName: 'Weeping Bride', classTitle: undefined },
   nm_flesh_weaver: { name: undefined, shortName: 'Flesh-Weaver', classTitle: undefined },
@@ -1485,6 +1489,55 @@ const DISPLAY_NAMES: Partial<Record<ArchetypeId, { name?: string; shortName?: st
   marsh_butcher: { name: undefined, shortName: 'Marsh Butcher', classTitle: undefined },
 };
 
+const ORIGINAL_BACKSTORIES: Record<string, string> = {
+  trex_tyrant: 'Raised in the glassed basin of an ancient impact, Tyrant Rex guards its hunting ground with a patience that breaks only at the first trespass.',
+  raptor_pack: 'Shadow Raptor learned to hunt in a shifting flock, striking from the blind edge before its quarry can tell which silhouette is real.',
+  triceratops_titan: 'Titan Crest carries the scars of a dozen failed migrations and now turns every threat into one final, unstoppable charge.',
+  spinosaurus_dread: 'River Dreadnought rules the flooded ruins where land and water trade places, dragging intruders into its home turf.',
+  megalodon_shark: 'Abyssal Megalodon follows the deep-ocean tremors left by fallen cities, surfacing only when a rival claims its hunting lane.',
+  dunkleosteus_armor: 'Armored Terror Fish grew its ridged plating in a mineral trench, where every scrape became another sharpened defense.',
+  trench_leviathan: 'Trench Leviathan coils through pressure-black ravines, surfacing to reclaim anything that disturbs its silent territory.',
+  angler_horror: 'Deep-Sea Lantern Horror learned to turn its lure into a false beacon, drawing challengers toward a sudden close-range ambush.',
+  wendigo_stalker: 'Flesh-Eater Wendigo stalks the whiteout passes by scent and sound, driven onward by an endless winter hunger.',
+  skinwalker_fiend: 'Mimic Entity collects fragments of its rivals and reshapes them into convincing decoys before the real attack begins.',
+  nightmare_phantasm: 'Nightmare Phantasm escaped a shared fever-dream and now feeds on the hesitation that spreads through a crowded arena.',
+  void_stalker: 'Abyssal Void Stalker slipped through a collapsed star-gate and learned to use the gaps between shadows as its only map.',
+};
+
+const usedMoveNames = new Set<string>();
+const usedSpecialStyles = new Set<string>();
+const uniqueMoveName = (fighter: ArchetypeDef, moveName: string) => {
+  const normalize = (value: string) => value.trim().toLowerCase();
+  const original = moveName.trim();
+  if (!usedMoveNames.has(normalize(original))) {
+    usedMoveNames.add(normalize(original));
+    return original;
+  }
+
+  const owner = fighter.shortName ?? fighter.name;
+  let unique = `${owner} · ${original}`;
+  let suffix = 1;
+  while (usedMoveNames.has(normalize(unique))) {
+    unique = `${owner} · ${original} · ${fighter.id} ${suffix++}`;
+  }
+  usedMoveNames.add(normalize(unique));
+  return unique;
+};
+
+const uniqueSpecialStyle = (fighter: ArchetypeDef, special: ArchetypeDef['specials'][number]) => {
+  const sourceStyle = special.handlerStyle ?? special.style;
+  if (!usedSpecialStyles.has(special.style)) {
+    usedSpecialStyles.add(special.style);
+    return special;
+  }
+
+  let style = `${fighter.id}__${sourceStyle}__${special.id}`;
+  let suffix = 1;
+  while (usedSpecialStyles.has(style)) style = `${fighter.id}__${sourceStyle}__${special.id}_${suffix++}`;
+  usedSpecialStyles.add(style);
+  return { ...special, style, handlerStyle: sourceStyle };
+};
+
 for (const a of Object.values(ARCHETYPES)) {
   const dn = DISPLAY_NAMES[a.id];
   if (dn) {
@@ -1492,6 +1545,24 @@ for (const a of Object.values(ARCHETYPES)) {
     if (dn.shortName) a.shortName = dn.shortName;
     if (dn.classTitle) a.title = `${dn.classTitle} · ${a.title}`;
   }
+  a.basicCombo = a.basicCombo.map((step) => ({ ...step, name: uniqueMoveName(a, step.name) }));
+  a.comboChains = a.comboChains?.map((chain) =>
+    chain.map((step) => ({ ...step, name: uniqueMoveName(a, step.name) }))
+  );
+  a.specials = a.specials.map((special) =>
+    uniqueSpecialStyle(a, { ...special, name: uniqueMoveName(a, special.name) })
+  );
+  a.ultimate = uniqueSpecialStyle(a, { ...a.ultimate, name: uniqueMoveName(a, a.ultimate.name) });
+  a.finisher = { ...a.finisher, name: uniqueMoveName(a, a.finisher.name) };
+
+  a.identity = a.role || 'Original combat specialist';
+  a.about = a.about?.trim() || ORIGINAL_BACKSTORIES[a.id] || `${a.name} earned a place in the arena through a singular discipline: ${a.role.toLowerCase()}.`;
+  a.backstory = a.about;
+  a.visualProfile = `${a.headStyle.replaceAll('_', ' ')} silhouette · ${a.weaponType.replaceAll('_', ' ')} · ${a.primaryColor}/${a.secondaryColor} palette · ${a.trimPattern} trim`;
+  a.signatureMove = a.basicCombo[0]?.name ?? a.finisher.name;
+  a.specialMove = a.specials[0]?.name ?? a.ultimate.name;
+  a.ultimateMove = a.ultimate.name;
+  a.vfxProfile = `${a.specials[0]?.description ?? a.finisher.description} · ${a.specials[0]?.accentColor ?? a.glowColor} light · ${a.auraColor} aura`;
   // Balance pass multipliers (tuned with the headless round-robin sim, scripts/balance-sim.mts)
   const bal = BALANCE[a.id];
   if (bal) {

@@ -53,7 +53,7 @@ export const TitleScreen: React.FC<Props> = ({
         <div className="flex items-center gap-2">
           <span className="w-2 h-2 bg-amber-500 rotate-45 inline-block" aria-hidden="true" />
           <span className="tracking-widest uppercase text-stone-200 font-bold">
-            Verlet Ragdoll Arena
+            Original Combat Arena
           </span>
         </div>
         <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 text-stone-300">

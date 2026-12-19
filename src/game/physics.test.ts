@@ -385,11 +385,11 @@ test('no franchise characters remain and every special style is executable', () 
     assert.ok(NATIVE_SPECIAL_STYLES.has(entry!.poseAs), `${style} must borrow a bespoke pose`);
   }
   // Signature kits of the new fighters
-  assert.ok(ARCHETYPES.umbra.specials.some((s) => s.style === 'void_clone_tag'));
-  assert.ok(ARCHETYPES.umbra.specials.some((s) => s.style === 'umbral_drop'));
-  assert.ok(ARCHETYPES.umbra.specials.some((s) => s.style === 'void_portal'));
-  assert.ok(ARCHETYPES.harrow.specials.some((s) => s.style === 'chain_hook'));
-  assert.ok(ARCHETYPES.rime.specials.some((s) => s.style === 'frost_riposte'));
+  assert.ok(ARCHETYPES.umbra.specials.some((s) => s.style === 'void_clone_tag' || s.handlerStyle === 'void_clone_tag'));
+  assert.ok(ARCHETYPES.umbra.specials.some((s) => s.style === 'umbral_drop' || s.handlerStyle === 'umbral_drop'));
+  assert.ok(ARCHETYPES.umbra.specials.some((s) => s.style === 'void_portal' || s.handlerStyle === 'void_portal'));
+  assert.ok(ARCHETYPES.harrow.specials.some((s) => s.style === 'chain_hook' || s.handlerStyle === 'chain_hook'));
+  assert.ok(ARCHETYPES.rime.specials.some((s) => s.style === 'frost_riposte' || s.handlerStyle === 'frost_riposte'));
   assert.ok(ARCHETYPES.zephyra.weaponType === 'steel_fans');
   assert.ok(ARCHETYPES.vharos.maxHp >= 900, 'Vharos is a boss');
 });

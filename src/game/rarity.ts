@@ -117,7 +117,7 @@ export const RARITY: Record<string, Rarity> = {
   triceratops_titan: 'legendary',
   spinosaurus_dread: 'legendary',
   megalodon_shark: 'legendary',
-  trench_leviathan: 'mythic',
+  trench_leviathan: 'legendary',
   void_stalker: 'legendary',
 };
 

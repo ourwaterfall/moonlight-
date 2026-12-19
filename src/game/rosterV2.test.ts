@@ -103,6 +103,51 @@ test('every fighter has 3-6 specials (monsters 3-4) and all specials + ultimates
   assert.ok(total >= 350);
 });
 
+test('the playable roster has original codex identities and unique move/fx metadata', () => {
+  const forbidden = [
+    'Goku',
+    'Vegeta',
+    'Scorpion',
+    'Sub-Zero',
+    'Raiden',
+    'Kitana',
+    'Shao Kahn',
+    'Son Goku',
+  ];
+  const moveNames = new Set<string>();
+  const vfxProfiles = new Set<string>();
+  for (const def of ARCHETYPE_LIST) {
+    assert.ok(
+      def.identity &&
+        def.backstory &&
+        def.visualProfile &&
+        def.signatureMove &&
+        def.specialMove &&
+        def.ultimateMove &&
+        def.vfxProfile,
+      `${def.id} lacks codex metadata`
+    );
+    assert.ok(!vfxProfiles.has(def.vfxProfile), `${def.id} reuses a VFX profile`);
+    vfxProfiles.add(def.vfxProfile);
+    for (const term of forbidden) {
+      assert.ok(!`${def.name} ${def.about} ${def.inspiredBy ?? ''}`.includes(term), `${def.id} exposes forbidden name: ${term}`);
+    }
+
+    const moves = [
+      ...def.basicCombo,
+      ...(def.comboChains ?? []).flat(),
+      ...def.specials,
+      def.ultimate,
+      def.finisher,
+    ];
+    for (const move of moves) {
+      const key = move.name.trim().toLocaleLowerCase();
+      assert.ok(!moveNames.has(key), `${def.id} reuses move name: ${move.name}`);
+      moveNames.add(key);
+    }
+  }
+});
+
 test('uniqueness audit: no two specials share a style, signature or beat fingerprint', () => {
   const styles = new Map<string, string>();
   const signatures = new Map<string, string>();
